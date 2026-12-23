@@ -12,6 +12,8 @@ CONFIG_NAME = "agents-atlas.yml"
 
 _REPOSITORY = re.compile(r"[A-Za-z0-9][\w-]*/(?!\.{1,2}$)[\w.-]+", re.ASCII)
 _PREFIX = re.compile(r"[\w.-]+(?: [\w.-]+)*")
+COMMAND_NAME = r"[a-z][\w-]*"
+"""The word after a prefix that names a command."""
 
 
 class ConfigError(Exception):
@@ -26,6 +28,8 @@ class CommandRule:
     repository: str
     folders: dict[str, str]
     """Command name (the word after the prefix) to its folder in that repository."""
+    ignore: frozenset[str] = frozenset()
+    """Command names that are not listed."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +87,7 @@ def _config(data: Any) -> Config:
 
 
 def _rule(entry: Any, where: str) -> CommandRule:
-    _check_keys(entry, {"prefix", "repository", "folders"}, where)
+    _check_keys(entry, {"prefix", "repository", "folders", "ignore"}, where)
     prefix = _text(entry.get("prefix"), f"{where}.prefix")
     if not _PREFIX.fullmatch(prefix):
         raise ConfigError(f"{where}.prefix must be plain words")
@@ -101,7 +105,18 @@ def _rule(entry: Any, where: str) -> CommandRule:
             _text(name, f"{where}.folders"): _folder(folder, f"{where}.folders")
             for name, folder in folders.items()
         },
+        frozenset(
+            _command_name(item, f"{where}.ignore")
+            for item in _list(entry.get("ignore"), f"{where}.ignore")
+        ),
     )
+
+
+def _command_name(value: Any, where: str) -> str:
+    name = _text(value, where)
+    if not re.fullmatch(COMMAND_NAME, name):
+        raise ConfigError(f"{where}: {value!r} is not a command name (the word after the prefix)")
+    return name
 
 
 def _folder(value: Any, where: str) -> str:

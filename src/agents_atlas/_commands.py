@@ -4,7 +4,7 @@ import re
 from collections.abc import Sequence
 
 from . import _markdown
-from ._config import CommandRule
+from ._config import COMMAND_NAME, CommandRule
 from .model import Command
 
 _EXCERPT = 200
@@ -21,9 +21,11 @@ def find_commands(text: str, rules: Sequence[CommandRule]) -> tuple[Command, ...
     """
     found: dict[str, Command] = {}
     for rule in rules:
-        pattern = re.compile(rf"(?<![\w./-]){re.escape(rule.prefix)} +([a-z][\w-]*)")
+        pattern = re.compile(rf"(?<![\w./-]){re.escape(rule.prefix)} +({COMMAND_NAME})")
         for number, line, code in _code(text):
             for name in pattern.findall(code):
+                if name in rule.ignore:
+                    continue
                 command = f"{rule.prefix} {name}"
                 found.setdefault(command, _command(rule, name, number, line))
     return tuple(sorted(found.values(), key=lambda item: (item.line, item.command)))

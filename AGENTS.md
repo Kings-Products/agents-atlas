@@ -63,6 +63,7 @@ commands:                          # link commands in code, such as `tool disk`,
     repository: owner/tools
     folders:                       # optional: command name to folder of that repository
       disk: Scripts/Disk
+    ignore: [help]                 # optional: command names that are not listed
 exclude:                           # paths from the root; `*` also matches `/`
   - "plugins/*/evals"
 ```
