@@ -46,13 +46,15 @@ def build_shell(
         open_plugin: Plugin whose items the sidebar shows, if the page is one of its own.
     """
     model = ctx.model
+    icon = ctx.options.icon
     count = plural(len(model.plugins), "plugin")
     label = model.marketplace.name if model.marketplace else "Plugin"
     return Shell(
         title=f"{title} · {ctx.site_name}" if title else f"{ctx.site_name} · {PRODUCT_NAME}",
         description=description,
         site_name=ctx.site_name,
-        favicon=links.asset(FAVICON),
+        favicon=icon.uri if icon else links.asset(FAVICON),
+        favicon_type=icon.media_type if icon else "image/svg+xml",
         root=links.root,
         stylesheets=[links.asset(name) for name in stylesheets],
         data_script=links.asset(DATA_JS),
@@ -68,6 +70,7 @@ def build_shell(
         repository=_repository(ctx),
         guides=links.to(GUIDES_PATH) if ctx.guides else None,
         guide_tree=_guide_tree(ctx, links),
+        icon=icon.uri if icon else None,
     )
 
 

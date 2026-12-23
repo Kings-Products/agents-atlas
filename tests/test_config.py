@@ -58,6 +58,19 @@ class ConfigTests(RepoCase):
             with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
                 self.load(text)
 
+    def test_the_icon_is_a_path_or_nothing(self):
+        for text, icon in (("icon: docs/a.svg", "docs/a.svg"), ("icon: null", None)):
+            with self.subTest(text=text):
+                self.assertEqual(self.load(text).icon, icon)
+
+    def test_a_bad_icon_is_refused(self):
+        for text in ("icon: 3", "icon: ''", "icon: [a.svg]", "icon: {path: a.svg}"):
+            with (
+                self.subTest(text=text),
+                self.assertRaisesRegex(ConfigError, "icon must be a non-empty text"),
+            ):
+                self.load(text)
+
     def test_an_empty_file_gives_the_defaults(self):
         config = self.load("")
 

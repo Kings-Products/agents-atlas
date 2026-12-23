@@ -36,6 +36,7 @@ Inside `render/`:
 | `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, skill and agent pages, guides, Icons, and what surrounds every page |
 | `_wiki.py` | Reads the guides folder and its `_Sidebar.md` |
 | `_images.py` | The images of the guides, copied into the site |
+| `_icon.py` | Reads the icon of the config and turns it into a `data:` URI |
 | `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a skill |
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |
 | `_markdown.py`, `_text.py` | Safe Markdown, and the links of a repository's text |
@@ -46,7 +47,9 @@ Inside `render/`:
 A page is a list of `Section`s, each drawn by `templates/sections/<id>.html`: a new section is one
 entry of that list and one template. The sidebar shows the site's name (the marketplace's or plugin's) beside the
 product icon, in `templates/partials/brand.html`; the icon there and `static/favicon.svg` are one
-drawing, made for 16 and 20 px.
+drawing, made for 16 and 20 px. The `icon` of the config takes the place of both as a `data:` URI;
+in the sidebar it follows the theme picked on the site through the `color-scheme` of `site.css`,
+while the tab follows the browser.
 
 A leading underscore marks a module that is not public API. Tests mirror `src/`: `tests/test_<module>.py`
 (without the underscore) covers `src/agents_atlas/[_]<module>.py` (`tests/render/` covers
@@ -72,14 +75,15 @@ exclude:                           # paths from the root; `*` also matches `/`
 guides:
   path: wiki                       # folder of Markdown, relative to the config file
   home: 4                          # guides on Home: true (all), false (none) or the first N
+icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the product icon; same path rules
 ```
 
 ## Site rules
 
 - Text of a repository is untrusted: templates autoescape, Markdown goes only through
   `render/_markdown.py` (no raw HTML, web and mail links only; the only images are raster files of
-  the guides folder, copied into the site). A `guides.path` of the repository's own config stays
-  inside the repository.
+  the guides folder, copied into the site). A `guides.path` or `icon` of the repository's own config
+  stays inside the repository. The icon is embedded, never a file of the site, because it may be SVG.
 - A site without guides is byte for byte what it was without the feature: what only guides need,
   `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.

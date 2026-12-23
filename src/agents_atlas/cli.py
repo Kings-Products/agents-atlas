@@ -14,6 +14,7 @@ from ._discovery import RepositoryError
 from .model import Model
 from .reader import read_repository
 from .render import OptionsError, SiteOptions, build_site
+from .render._icon import Icon, load_icon
 from .render._wiki import Guides, load_guides
 
 USAGE_EXIT_CODE = 2
@@ -125,12 +126,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _usage_error(f"{args.repo} is not a folder")
     try:
         model = read_repository(args.repo, args.repository, args.config, dict(args.plugin_path))
-        guides = (
-            load_guides(args.repo, args.config, args.guides) if args.command == "build" else None
-        )
+        guides, icon = None, None
+        if args.command == "build":
+            guides = load_guides(args.repo, args.config, args.guides)
+            icon = load_icon(args.repo, args.config)
     except (ConfigError, RepositoryError) as error:
         return _usage_error(str(error))
-    return _build(model, guides, args) if args.command == "build" else _inspect(model, args)
+    return _build(model, guides, icon, args) if args.command == "build" else _inspect(model, args)
 
 
 def _inspect(model: Model, args: argparse.Namespace) -> int:
@@ -139,10 +141,14 @@ def _inspect(model: Model, args: argparse.Namespace) -> int:
     return _write_text(text, args.output)
 
 
-def _build(model: Model, guides: Guides | None, args: argparse.Namespace) -> int:
+def _build(model: Model, guides: Guides | None, icon: Icon | None, args: argparse.Namespace) -> int:
     """Write the site of the repository and report what could not be read."""
     options = SiteOptions(
-        style=args.style, site_name=args.site_name, base_url=args.base_url, guides=guides
+        style=args.style,
+        site_name=args.site_name,
+        base_url=args.base_url,
+        guides=guides,
+        icon=icon,
     )
     copies = [path for _, path in args.plugin_path]
     try:

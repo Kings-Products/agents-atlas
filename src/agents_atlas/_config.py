@@ -14,7 +14,7 @@ _REPOSITORY = re.compile(r"[A-Za-z0-9][\w-]*/(?!\.{1,2}$)[\w.-]+", re.ASCII)
 _PREFIX = re.compile(r"[\w.-]+(?: [\w.-]+)*")
 COMMAND_NAME = r"[a-z][\w-]*"
 """The word after a prefix that names a command."""
-FILE_KEYS = ("commands", "exclude", "guides")
+FILE_KEYS = ("commands", "exclude", "guides", "icon")
 """The keys of the config file."""
 RULE_KEYS = ("prefix", "repository", "folders", "ignore")
 """The keys of one rule of `commands`."""
@@ -57,6 +57,8 @@ class Config:
     commands: tuple[CommandRule, ...] = ()
     exclude: tuple[str, ...] = ()
     guides: GuideSettings | None = None
+    icon: str | None = None
+    """Image that replaces the icon of the product, relative to the folder of the config file."""
 
 
 def is_repository_name(text: str) -> bool:
@@ -75,6 +77,31 @@ def load_config(path: Path) -> Config:
     except (OSError, UnicodeDecodeError) as error:
         raise ConfigError(f"{path}: {error}") from error
     return parse_config(text, str(path))
+
+
+def configured_path(root: Path, config: Path | None, path: str, key: str, remedy: str) -> Path:
+    """Where a path written in a config points.
+
+    A config the user chose may point anywhere. The one inside the repository may come from
+    someone else, so it cannot publish files from outside the repository. Links are for the
+    caller to refuse, when it reads what is there.
+
+    Args:
+        root: The repository folder.
+        config: Config file chosen by the user; None for the one of the repository.
+        path: The path, relative to the folder of the config file.
+        key: Name of the setting in the error.
+        remedy: What the error tells to do about a path outside the repository.
+
+    Raises:
+        ConfigError: The config of the repository names a path outside it.
+    """
+    if config:
+        return config.parent / path
+    inside = PurePosixPath(path)
+    if inside.is_absolute() or ".." in inside.parts:
+        raise ConfigError(f"{key}: {path!r} is outside the repository; {remedy}")
+    return root.resolve() / inside
 
 
 def parse_config(text: str, label: str) -> Config:
@@ -102,7 +129,9 @@ def _config(data: Any) -> Config:
         for index, entry in enumerate(_list(data.get("commands"), "commands"))
     )
     exclude = tuple(_text(item, "exclude") for item in _list(data.get("exclude"), "exclude"))
-    return Config(rules, exclude, _guides(data.get("guides")))
+    icon = data.get("icon")
+    icon = None if icon is None else _text(icon, "icon")
+    return Config(rules, exclude, _guides(data.get("guides")), icon)
 
 
 def _guides(entry: Any) -> GuideSettings | None:

@@ -165,6 +165,7 @@ class Shell:
     description: str
     site_name: str
     favicon: str
+    favicon_type: str
     root: str
     stylesheets: list[str]
     data_script: str
@@ -183,6 +184,8 @@ class Shell:
     """Link to the Guides page; None on a site without guides."""
     guide_tree: list[GuideTree] | None = None
     """Takes the place of the plugins in the sidebar; only on the pages of Guides."""
+    icon: str | None = None
+    """Image beside the site name; None for the drawing of the product."""
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:

@@ -89,6 +89,28 @@ class CliTests(RepoCase):
         self.assertEqual(code, 0)
         self.assertNotIn("guides", json.loads(out))
 
+    def test_build_uses_the_icon_of_the_config(self):
+        self.write({PLUGIN: manifest(), "agents-atlas.yml": "icon: icon.png\n"})
+        (self.root / "icon.png").write_bytes(b"\x89PNG\r\n\x1a\nrest")
+
+        code, _, _ = self.run_cli("build", str(self.root), "-o", str(self.tmp / "site"))
+
+        self.assertEqual(code, 0)
+        page = (self.tmp / "site" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('type="image/png"', page)
+        self.assertIn('href="data:image/png;base64,', page)
+
+    def test_a_missing_icon_is_a_usage_error_of_build_only(self):
+        self.write({PLUGIN: manifest(), "agents-atlas.yml": "icon: nowhere.svg\n"})
+
+        code, _, err = self.run_cli("build", str(self.root), "-o", str(self.tmp / "site"))
+        inspected, out, _ = self.run_cli("inspect", str(self.root))
+
+        self.assertEqual(code, 2)
+        self.assertIn("agents-atlas: icon: 'nowhere.svg': file not found", err)
+        self.assertEqual(inspected, 0)
+        self.assertNotIn("icon", json.loads(out))
+
     def test_build_refuses_an_unknown_style_and_the_repository_as_output(self):
         self.write({PLUGIN: manifest()})
         for args in (("-o", str(self.tmp / "s"), "--style", "nope"), ("-o", str(self.root))):
