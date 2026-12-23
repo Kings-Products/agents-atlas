@@ -46,7 +46,7 @@ class CliTests(RepoCase):
         )
 
         self.assertEqual(code, 0)
-        self.assertIn("4 pages written", err)
+        self.assertIn("5 pages written", err)
         self.assertIn("Mine", (output / "index.html").read_text(encoding="utf-8"))
 
     def test_build_refuses_an_unknown_style_and_the_repository_as_output(self):

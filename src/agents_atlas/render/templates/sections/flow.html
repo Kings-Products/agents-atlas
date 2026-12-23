@@ -1,0 +1,6 @@
+{% from "partials/macros.html" import icon, ref, model, script %}
+<div class="flow"><div class="node skill">{{ ref(section.data.skill) }}<span class="muted">skill</span></div><ol class="flow-list">
+{% for item in section.data.called %}
+<li>{% if item.script %}{{ script(item.script, 'node') }}<div class="flow-say"><span class="flow-step">Script, outside this repository</span></div>{% else %}<div class="node {{ item.ref.kind }}">{{ ref(item.ref) }}<span class="muted">{% if item.model %}{{ model(item.model) }}{% else %}{{ item.ref.kind }}{% endif %}{% if item.owner %}, from {{ item.owner }}{% endif %}</span></div><div class="flow-say">{% if item.steps %}<span class="flow-step">{{ item.steps|join('; ') }}</span>{% endif %}<p>{{ item.summary }}</p></div>{% endif %}</li>
+{% endfor %}
+</ol></div>

@@ -8,6 +8,7 @@ from ._options import OptionsError, Style
 
 SITE_CSS = "site.css"
 SITE_JS = "site.js"
+FLOW_JS = "flow.js"
 STYLE_CSS = "style.css"
 FONTS_DIR = "fonts"
 LICENSES_DIR = "licenses"
@@ -44,7 +45,7 @@ def write_assets(output: Path, custom_style: Path | None) -> list[str]:
     target.mkdir(parents=True, exist_ok=True)
     package = files(__package__)
     static = package.joinpath("static")
-    for name in (SITE_CSS, SITE_JS):
+    for name in (SITE_CSS, SITE_JS, FLOW_JS):
         (target / name).write_bytes(static.joinpath(name).read_bytes())
     for folder, source in (
         (FONTS_DIR, static.joinpath(FONTS_DIR)),

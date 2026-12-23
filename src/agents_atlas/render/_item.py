@@ -6,11 +6,12 @@ from dataclasses import dataclass
 
 from markupsafe import Markup
 
-from ..model import Agent, ItemRef, Relation, Step
+from ..model import Agent, ItemRef, Relation
 from . import _sources
 from ._context import Item, SiteContext
 from ._evals import eval_rows
-from ._format import day, headline, service_use
+from ._flow import skill_flow
+from ._format import day, headline, service_use, step_label
 from ._links import PageLinks, github_url
 from ._markdown import Heading
 from ._text import Texts, source_of
@@ -218,6 +219,7 @@ def _skill_sections(
     ]
     return [
         _section("ask", "Ask for it like this", phrases),
+        _section("flow", "Flow", skill_flow(ctx, links, item)),
         _section("steps", "Steps", _steps(ctx, links, texts, item)),
         _section("touches", "What it touches", _access(ctx, links, item.ref)),
         _section("scripts", "Scripts used", _scripts(texts, item)),
@@ -250,10 +252,6 @@ def _agent_sections(
 def _section(ident: str, title: str, data: object) -> Section | None:
     """A section that is left out when it has nothing to show."""
     return Section(ident, title, data) if data else None
-
-
-def _step_label(step: Step | None) -> str | None:
-    return f"step {step.number}, {step.title.split(' — ')[0]}" if step else None
 
 
 def _steps(ctx: SiteContext, links: PageLinks, texts: Texts, item: Item) -> list[StepRow]:
@@ -331,7 +329,7 @@ def _evidence(
     return Evidence(
         ref=ref(ctx, links, who),
         verb=verb,
-        step=_step_label(relation.step) if verb else None,
+        step=step_label(relation.step) if verb else None,
         excerpt=texts.excerpt(relation.excerpt),
         where=f"{_relative(source.plugin.folder, relation.file)}:{relation.line}",
         href=github_url(source.plugin, relation.file, relation.line),

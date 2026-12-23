@@ -108,7 +108,9 @@ class Shell:
     stylesheets: list[str]
     data_script: str
     script: str
+    flow_script: str
     home: str
+    flow: str
     icons: str
     current: str
     """Path of the page."""

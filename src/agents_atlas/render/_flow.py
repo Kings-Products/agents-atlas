@@ -1,0 +1,591 @@
+"""The drawings of who calls whom: the Flow page, the Map of a plugin and the Flow of a skill.
+
+A drawing has one column per kind of node: scripts of other repositories, skills and agents. All
+positions are computed here; `static/flow.js` repeats the vertical part when files are opened or
+nodes are filtered out, so the two must stay alike. The same relations are also listed, which is
+what small screens show.
+"""
+
+from dataclasses import dataclass
+from math import ceil
+
+from markupsafe import Markup
+
+from ..model import Agent, Command, ItemKind, ItemRef, Plugin, Relation, Skill
+from . import _markdown
+from ._context import Item, SiteContext
+from ._format import headline, plural, step_label
+from ._links import PageLinks, github_url
+from ._text import Texts, source_of
+from ._views import Crumb, Model, Ref, Source, model_view, plugin_ref, ref
+
+WIDTH = 1070
+"""Width the horizontal positions refer to; the page scales them to the room it has."""
+MAX_COLUMN = 60
+MAX_LINES = 250
+"""A block with a longer column or more lines is only listed: its drawing could not be followed."""
+MAX_PLUGIN_CHIPS = 12
+
+_SCRIPTS, _SKILLS, _AGENTS = "scripts", "skills", "agents"
+# Left edge and width of each column, without and with a column of scripts.
+_PLACES = {
+    False: {_SKILLS: (72, 260), _AGENTS: (738, 260)},
+    True: {_SCRIPTS: (20, 256), _SKILLS: (427, 236), _AGENTS: (814, 236)},
+}
+# Characters of a name that surely fit in one line of a node, at the narrowest drawing.
+_CHARS = {False: 24, True: 21}
+_TOP = 45
+_GAP = 8
+_BOTTOM = 24
+_HEAD = 14
+_LINE = 20.3
+_FILES = 27
+_VERBS = {"calls": "calls", "mentions": "only mentions", "script": "runs"}
+
+
+@dataclass(frozen=True, slots=True)
+class ScriptNode:
+    """A command of another repository."""
+
+    command: str
+    repository: str
+    url: str
+
+
+@dataclass(frozen=True, slots=True)
+class Node:
+    """A box of a drawing."""
+
+    index: int
+    kind: str
+    ref: Ref | None
+    script: ScriptNode | None
+    owner: str | None
+    """The plugin of an item drawn outside its own block."""
+    files: list[tuple[str, str | None]]
+    text: str
+    """What the filter of the page matches."""
+    y: float
+    height: float
+
+
+@dataclass(frozen=True, slots=True)
+class Column:
+    """The nodes of one kind."""
+
+    kind: str
+    title: str
+    href: str | None
+    left: float
+    width: float
+    """`left` and `width` are percentages of the drawing."""
+    nodes: list[Node]
+
+
+@dataclass(frozen=True, slots=True)
+class Wire:
+    """A line of a drawing: every place where one node calls, runs or only mentions another."""
+
+    ident: str
+    kind: str
+    source: int
+    target: int
+    path: str
+    tip: str | None
+    x: str
+    """The horizontal positions of the path, for the script to redraw it."""
+    offsets: str
+    label: str
+    href: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Place:
+    """One place where a relation is written."""
+
+    excerpt: Markup
+    where: str
+    href: str | None
+    step: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Said:
+    """The entry of the list for one line."""
+
+    ident: str
+    kind: str
+    verb: str
+    source: Ref
+    target: Ref | None
+    script: ScriptNode | None
+    owner: str | None
+    step: str | None
+    places: list[Place]
+
+
+@dataclass(frozen=True, slots=True)
+class Row:
+    """An item of the list with what it calls and mentions."""
+
+    ref: Ref
+    files: list[tuple[str, str | None]]
+    calls: list[Said]
+    mentions: list[Said]
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class Graph:
+    """The drawing and the list of one plugin."""
+
+    name: str
+    height: float
+    columns: list[Column]
+    wires: list[Wire]
+    rows: list[Row]
+    mention_count: int
+    too_big: str | None
+    """Why there is no drawing."""
+
+
+@dataclass(frozen=True, slots=True)
+class Block:
+    """A plugin of the Flow page."""
+
+    ref: Ref
+    counts: str
+    source: Source | None
+    graph: Graph
+
+
+@dataclass(frozen=True, slots=True)
+class FlowPage:
+    """Everything the Flow template draws."""
+
+    lead: str
+    crumbs: list[Crumb]
+    blocks: list[Block]
+    plugins: list[Ref]
+    many_plugins: bool
+    mention_count: int
+    has_files: bool
+    has_scripts: bool
+    note: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Called:
+    """Something a skill calls, on the skill's own page."""
+
+    ref: Ref | None
+    script: ScriptNode | None
+    model: Model | None
+    owner: str | None
+    steps: list[str]
+    summary: Markup | None
+
+
+@dataclass(frozen=True, slots=True)
+class SkillFlow:
+    """The drawing of one skill."""
+
+    skill: Ref
+    called: list[Called]
+
+
+def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
+    """Build the data of the Flow page."""
+    plugins = [plugin for plugin in ctx.model.plugins if plugin.skills or plugin.agents]
+    blocks = [
+        Block(
+            plugin_ref(links, plugin.name),
+            f"{plural(len(plugin.skills), 'skill')}, {plural(len(plugin.agents), 'agent')}",
+            source_of(plugin),
+            _graph(ctx, links, plugin, f"g{number}"),
+        )
+        for number, plugin in enumerate(plugins)
+    ]
+    lead = "Which skill calls which agent"
+    if ctx.scripts:
+        lead += ", and which scripts come from another repository"
+    note = None
+    if not blocks:
+        note = "There is no skill or agent to draw."
+    elif not any(wire.kind != "mentions" for block in blocks for wire in _lines(block.graph)):
+        note = "No skill or agent calls another one or a script."
+    return FlowPage(
+        lead=f"{lead}.",
+        crumbs=[Crumb("Flow")],
+        blocks=blocks,
+        plugins=[block.ref for block in blocks],
+        many_plugins=len(blocks) > MAX_PLUGIN_CHIPS,
+        mention_count=sum(block.graph.mention_count for block in blocks),
+        has_files=any(row.files for block in blocks for row in block.graph.rows),
+        has_scripts=bool(ctx.scripts),
+        note=note,
+    )
+
+
+def plugin_map(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Graph:
+    """Build the drawing of one plugin."""
+    return _graph(ctx, links, plugin, "g0")
+
+
+def skill_flow(ctx: SiteContext, links: PageLinks, item: Item) -> SkillFlow | None:
+    """Build the drawing of one skill, or None when it calls nothing."""
+    found: dict[ItemRef, list[Relation]] = {}
+    for relation in ctx.calls(item.ref):
+        found.setdefault(relation.target, []).append(relation)
+    called = []
+    for target, relations in found.items():
+        data = ctx.items[target].data
+        steps = [step_label(r.step) for r in relations if r.step]
+        called.append(
+            Called(
+                ref=ref(ctx, links, target),
+                script=None,
+                model=model_view(data.model) if isinstance(data, Agent) else None,
+                owner=target.plugin if target.plugin != item.ref.plugin else None,
+                steps=[f"S{label[1:]}" for label in dict.fromkeys(steps)],
+                summary=_markdown.render_inline(headline(data.summary), links=False),
+            )
+        )
+    called += [Called(None, _script(command), None, None, [], None) for command in _commands(item)]
+    return SkillFlow(ref(ctx, links, item.ref), called) if called else None
+
+
+def _lines(graph: Graph) -> list[Said]:
+    return [said for row in graph.rows for said in (*row.calls, *row.mentions)]
+
+
+def _commands(item: Item) -> tuple[Command, ...]:
+    return item.data.commands if isinstance(item.data, Skill) else ()
+
+
+def _script(command: Command) -> ScriptNode:
+    return ScriptNode(command.command, command.repository, command.url)
+
+
+@dataclass
+class _Edge:
+    """A line before it has a place."""
+
+    kind: str
+    source: ItemRef
+    target: ItemRef | str
+    """An item, or the name of a command."""
+    places: list[Place]
+    step: str | None
+
+
+def _edges(ctx: SiteContext, links: PageLinks, own: list[ItemRef]) -> list[_Edge]:
+    """Every line that starts in those items, one per pair and kind."""
+    edges: list[_Edge] = []
+    for source in own:
+        item = ctx.items[source]
+        texts = Texts(ctx, links, item.plugin, item)
+        folder = f"{item.plugin.folder}/" if item.plugin.folder else ""
+        for kind, relations in (("calls", ctx.calls(source)), ("mentions", ctx.mentions(source))):
+            grouped: dict[ItemRef, list[Relation]] = {}
+            for relation in relations:
+                if relation.target != source:
+                    grouped.setdefault(relation.target, []).append(relation)
+            for target, same in grouped.items():
+                places = [
+                    Place(
+                        texts.excerpt(r.excerpt),
+                        f"{r.file.removeprefix(folder)}:{r.line}",
+                        github_url(item.plugin, r.file, r.line),
+                        step_label(r.step),
+                    )
+                    for r in same
+                ]
+                step = next((place.step for place in places if place.step), None)
+                edges.append(_Edge(kind, source, target, places, step))
+        for command in _commands(item):
+            path = item.data.source
+            place = Place(
+                texts.excerpt(command.excerpt),
+                f"{path.removeprefix(folder)}:{command.line}",
+                github_url(item.plugin, path, command.line),
+                None,
+            )
+            edges.append(_Edge("script", source, command.command, [place], None))
+    return edges
+
+
+def _files(ctx: SiteContext, target: ItemRef) -> list[tuple[str, str | None]]:
+    item = ctx.items[target]
+    if not isinstance(item.data, Skill):
+        return []
+    return [
+        (file, github_url(item.plugin, f"{item.folder}/{file}" if item.folder else file))
+        for file in item.data.files
+    ]
+
+
+def _ordered(keys: list, users: dict, place: dict[ItemRef, int]) -> list:
+    """Sort a column so that each node is near the ones that reach it."""
+
+    def middle(key: object) -> float:
+        found = [place[user] for user in users.get(key, ()) if user in place]
+        return sum(found) / len(found) if found else len(place)
+
+    return sorted(keys, key=lambda key: (middle(key), str(key)))
+
+
+def _graph(ctx: SiteContext, links: PageLinks, plugin: Plugin, prefix: str) -> Graph:
+    own = [ref_ for ref_ in ctx.items if ref_.plugin == plugin.name]
+    edges = _edges(ctx, links, own)
+    scripts = {
+        command.command: _script(command)
+        for target in own
+        for command in _commands(ctx.items[target])
+    }
+    users: dict[object, list[ItemRef]] = {}
+    for edge in edges:
+        if edge.kind != "mentions":
+            users.setdefault(edge.target, []).append(edge.source)
+    skills = [target for target in own if target.kind == ItemKind.SKILL]
+    agents = [target for target in own if target.kind == ItemKind.AGENT]
+    place = {target: number for number, target in enumerate(skills)}
+    outside = dict.fromkeys(
+        edge.target
+        for edge in edges
+        if isinstance(edge.target, ItemRef) and edge.target.plugin != plugin.name
+    )
+    agents = _ordered(agents, users, place)
+    columns: dict[str, list[ItemRef | str]] = {
+        _SCRIPTS: _ordered(list(scripts), users, place),
+        _SKILLS: [*skills, *(t for t in outside if t.kind == ItemKind.SKILL)],
+        _AGENTS: [*agents, *(t for t in outside if t.kind == ItemKind.AGENT)],
+    }
+    rows = _rows(ctx, links, plugin, own, edges, scripts, prefix)
+    mentions = sum(edge.kind == "mentions" for edge in edges)
+    longest = max(len(keys) for keys in columns.values())
+    if longest > MAX_COLUMN or len(edges) > MAX_LINES:
+        reason = (
+            f"Too big to draw so that it can be read ({plural(longest, 'node')} in one column, "
+            f"{plural(len(edges), 'line')}), so it is only listed."
+        )
+        return Graph(plugin.name, 0, [], [], rows, mentions, reason)
+    drawn, height = _columns(ctx, links, plugin, columns, scripts)
+    wires = _wires(drawn, columns, edges, prefix)
+    return Graph(plugin.name, height, drawn, wires, rows, mentions, None)
+
+
+def _columns(
+    ctx: SiteContext,
+    links: PageLinks,
+    plugin: Plugin,
+    columns: dict[str, list[ItemRef | str]],
+    scripts: dict[str, ScriptNode],
+) -> tuple[list[Column], float]:
+    """Give every node its height and place."""
+    wide = bool(columns[_SCRIPTS])
+    chars = _CHARS[wide]
+    files = {
+        key: _files(ctx, key)
+        for key in columns[_SKILLS]
+        if isinstance(key, ItemRef) and key.plugin == plugin.name
+    }
+    heights: dict[str, list[float]] = {}
+    for kind, keys in columns.items():
+        heights[kind] = []
+        for key in keys:
+            name = key if isinstance(key, str) else key.name
+            lines = ceil(len(name) / chars)
+            foreign = isinstance(key, ItemRef) and key.plugin != plugin.name
+            extra = (_FILES if files.get(key) else 0) + (_LINE if foreign else 0)
+            heights[kind].append(round(_HEAD + _LINE * lines + extra, 1))
+    inner = max(sum(h) + _GAP * max(len(h) - 1, 0) for h in heights.values())
+    drawn, index = [], 0
+    for kind, keys in columns.items():
+        if kind not in _PLACES[wide] or not keys:
+            continue
+        x, width = _PLACES[wide][kind]
+        free = inner - sum(heights[kind]) - _GAP * (len(keys) - 1)
+        y = _TOP + free / (2 * len(keys))
+        nodes = []
+        for key, tall in zip(keys, heights[kind], strict=True):
+            foreign = None
+            if isinstance(key, str):
+                kind_name, link, script = "script", None, scripts[key]
+                words = [key, scripts[key].url.partition("/tree/HEAD/")[2]]
+            else:
+                kind_name, link, script = str(key.kind), ref(ctx, links, key), None
+                foreign = key.plugin if key.plugin != plugin.name else None
+                words = [key.name, *(name for name, _ in files.get(key, []))]
+            nodes.append(
+                Node(
+                    index,
+                    kind_name,
+                    link,
+                    script,
+                    foreign,
+                    files.get(key, []) if isinstance(key, ItemRef) else [],
+                    " ".join(words).lower().strip(),
+                    round(y, 1),
+                    tall,
+                )
+            )
+            index += 1
+            y += tall + _GAP + free / len(keys)
+        drawn.append(
+            Column(
+                kind,
+                *_column_title(kind, scripts),
+                left=round(100 * x / WIDTH, 3),
+                width=round(100 * width / WIDTH, 3),
+                nodes=nodes,
+            )
+        )
+    return drawn, round(_TOP + inner + _BOTTOM, 1)
+
+
+def _column_title(kind: str, scripts: dict[str, ScriptNode]) -> tuple[str, str | None]:
+    if kind != _SCRIPTS:
+        return kind.capitalize(), None
+    repositories = sorted({script.repository for script in scripts.values()})
+    if len(repositories) > 1:
+        return "Scripts of other repositories", None
+    return repositories[0], f"https://github.com/{repositories[0]}"
+
+
+def _wires(
+    drawn: list[Column],
+    columns: dict[str, list[ItemRef | str]],
+    edges: list[_Edge],
+    prefix: str,
+) -> list[Wire]:
+    """Route the lines. Each gets its own point on the side of both nodes it joins."""
+    keys = [key for column in drawn for key in columns[column.kind]]
+    nodes = [node for column in drawn for node in column.nodes]
+    at = {key: number for number, key in enumerate(keys)}
+    wide = bool(columns[_SCRIPTS])
+    spans = {column.kind: _PLACES[wide][column.kind] for column in drawn}
+    kind_of = {node.index: column.kind for column in drawn for node in column.nodes}
+    ordered = [
+        (number, edge)
+        for number, edge in enumerate(edges)
+        if edge.source in at and edge.target in at
+    ]
+    ordered.sort(key=lambda pair: pair[1].kind != "mentions")
+    ends: dict[tuple[int, str], list[tuple[float, int, str]]] = {}
+    sides = {}
+    for number, edge in ordered:
+        a, b = at[edge.source], at[edge.target]
+        ka, kb = kind_of[a], kind_of[b]
+        if ka == kb:
+            side_a = side_b = "r" if ka == _AGENTS else "l"
+        else:
+            forward = spans[ka][0] < spans[kb][0]
+            side_a, side_b = ("r", "l") if forward else ("l", "r")
+        sides[number] = side_a, side_b
+        ends.setdefault((a, side_a), []).append((nodes[b].y, number, "a"))
+        ends.setdefault((b, side_b), []).append((nodes[a].y, number, "b"))
+    shift = {}
+    for found in ends.values():
+        gap = min(6, 24 / len(found))
+        for position, (_, number, end) in enumerate(sorted(found)):
+            shift[number, end] = round((position - (len(found) - 1) / 2) * gap, 2)
+    wires = []
+    for number, edge in ordered:
+        a, b = at[edge.source], at[edge.target]
+        side_a, side_b = sides[number]
+        ax, aw = spans[kind_of[a]]
+        bx, bw = spans[kind_of[b]]
+        x1 = ax + aw if side_a == "r" else ax
+        x2 = bx + bw + 3 if side_b == "r" else bx - 3
+        middle = _HEAD / 2 + _LINE / 2
+        y1 = round(nodes[a].y + middle + shift[number, "a"], 1)
+        y2 = round(nodes[b].y + middle + shift[number, "b"], 1)
+        if kind_of[a] == kind_of[b]:
+            out = _bulge(kind_of[a], wide, abs(y1 - y2), number)
+            c1, c2 = x1 + out, x2 + out
+        else:
+            half = (x2 - x1) / 2
+            c1, c2 = x1 + half, x2 - half
+        head = -1 if side_b == "r" else 1
+        tip = None
+        if edge.kind != "mentions":
+            tip = f"M{x2 - 6 * head} {y2 - 4:.1f}L{x2} {y2}L{x2 - 6 * head} {y2 + 4:.1f}"
+        source = edge.source.name
+        target = edge.target if isinstance(edge.target, str) else edge.target.name
+        wires.append(
+            Wire(
+                ident=f"{prefix}-{number}",
+                kind=edge.kind,
+                source=a,
+                target=b,
+                path=f"M{x1} {y1}C{c1} {y1} {c2} {y2} {x2} {y2}",
+                tip=tip,
+                x=f"{x1} {c1} {c2} {x2} {head}",
+                offsets=f"{shift[number, 'a']} {shift[number, 'b']}",
+                label=f"{source} {_VERBS[edge.kind]} {target}",
+                href=edge.places[0].href,
+            )
+        )
+    return wires
+
+
+def _bulge(kind: str, wide: bool, distance: float, number: int) -> float:
+    """How far a line between two nodes of one column leaves it, to the outside."""
+    if kind == _AGENTS:
+        room = 16 if wide else 66
+        side = 1
+    else:
+        room = 70 if wide or kind == _SKILLS else 16
+        side = -1
+    return side * round(min(room + number % 3 * 2, 14 + distance / 9), 1)
+
+
+def _rows(
+    ctx: SiteContext,
+    links: PageLinks,
+    plugin: Plugin,
+    own: list[ItemRef],
+    edges: list[_Edge],
+    scripts: dict[str, ScriptNode],
+    prefix: str,
+) -> list[Row]:
+    """The same lines as a list, under the item each one starts at."""
+    said: dict[ItemRef, list[Said]] = {}
+    for number, edge in enumerate(edges):
+        script = scripts[edge.target] if isinstance(edge.target, str) else None
+        target = None if script else ref(ctx, links, edge.target)
+        owner = None
+        if not script and edge.target.plugin != plugin.name:
+            owner = edge.target.plugin
+        said.setdefault(edge.source, []).append(
+            Said(
+                f"{prefix}-{number}",
+                edge.kind,
+                _VERBS[edge.kind],
+                ref(ctx, links, edge.source),
+                target,
+                script,
+                owner,
+                edge.step,
+                edge.places,
+            )
+        )
+    rows = []
+    for source in own:
+        found = said.get(source, [])
+        if source.kind == ItemKind.AGENT and not found:
+            continue
+        files = _files(ctx, source)
+        words = [plugin.name, source.name, *(name for name, _ in files)]
+        words += [s.target.name if s.target else s.script.command for s in found]
+        rows.append(
+            Row(
+                ref(ctx, links, source),
+                files,
+                [s for s in found if s.kind != "mentions"],
+                [s for s in found if s.kind == "mentions"],
+                " ".join(words).lower(),
+            )
+        )
+    return rows

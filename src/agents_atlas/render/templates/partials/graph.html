@@ -1,0 +1,64 @@
+{% from "partials/macros.html" import icon, ref, outside, script %}
+
+{% macro legend(scripts) -%}
+<ul class="legend"><li>{{ icon('skill') }}Skill</li><li>{{ icon('agent') }}Agent</li>{% if scripts %}<li class="lg-out">{{ icon('script') }}Script, another repository{{ icon('out') }}</li>{% endif %}<li><svg class="lg" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h30M27 1l4 4-4 4"/></svg>Calls</li><li><svg class="lg dash" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32"/></svg>Only mentions</li></ul>
+{%- endmacro %}
+
+{% macro views() -%}
+<div class="chips views js-only" role="group" aria-label="View"><button type="button" class="chip" data-view="drawing" aria-pressed="true">Drawing</button><button type="button" class="chip" data-view="list" aria-pressed="false">List</button></div>
+{%- endmacro %}
+
+{% macro files(items) -%}
+{% if items %}<details class="node-files"><summary>{{ icon('chevron') }}{{ items|length }} file{{ 's' if items|length > 1 }}</summary><ul>{% for name, href in items %}<li>{% if href %}<a href="{{ href }}"><code>{{ name }}</code></a>{% else %}<code>{{ name }}</code>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+{%- endmacro %}
+
+{% macro line(said) -%}
+<li><span class="said-target">{% if said.script %}{{ script(said.script) }}{% else %}{{ ref(said.target) }}{% endif %}{% if said.owner %}<span class="muted">from {{ said.owner }}</span>{% endif %}{% if said.step %}<span class="muted">{{ said.step }}</span>{% endif %}</span>
+<details class="said"><summary>{{ icon('chevron') }}where<span class="sr"> it is written: {{ said.source.name }} {{ said.verb }} {{ said.script.command if said.script else said.target.name }}</span></summary><div class="said-body" id="{{ said.ident }}">
+<p class="wire-who">{{ ref(said.source) }}<span class="muted">{{ said.verb }}</span>{% if said.script %}<a class="ref script" href="{{ said.script.url }}">{{ icon('script') }}<code>{{ said.script.command }}</code>{{ icon('out') }}</a>{% else %}{{ ref(said.target) }}{% endif %}{% if said.step %}<span class="muted">in {{ said.step }}</span>{% endif %}</p>
+{% for place in said.places %}
+<p class="excerpt">{{ place.excerpt }}</p>{% if place.href %}<a class="where" href="{{ place.href }}"><code>{{ place.where }}</code></a>{% else %}<span class="where"><code>{{ place.where }}</code></span>{% endif %}
+{% endfor %}
+</div></details></li>
+{%- endmacro %}
+
+{% macro drawing(graph) -%}
+<div class="fscroll"><div class="fdraw" data-draw style="height:{{ graph.height }}px">
+{% for column in graph.columns %}
+<div class="fcol {{ column.kind }}" style="left:{{ column.left }}%;width:{{ column.width }}%"><p class="label">{% if column.href %}<a class="outside-title" href="{{ column.href }}"><span class="outside-repo">{{ column.title }}</span>{{ icon('out') }}</a>{% else %}{{ column.title }}{% endif %}</p><ul>
+{% for node in column.nodes %}
+<li class="fnode {{ node.kind }}" data-node="{{ node.index }}" data-text="{{ node.text }}" data-h="{{ node.height }}" style="top:{{ node.y }}px;height:{{ node.height }}px">
+{%- if node.script %}<a class="ref script" href="{{ node.script.url }}" title="{{ node.script.repository }}">{{ icon('script') }}<code>{{ node.script.command }}</code>{{ icon('out') }}</a>{% else %}{{ ref(node.ref) }}{% endif %}
+{%- if node.owner %}<span class="node-from">from {{ node.owner }}</span>{% endif %}{{ files(node.files) }}</li>
+{% endfor %}
+</ul></div>
+{% endfor %}
+<svg class="wires" viewBox="0 0 1070 {{ graph.height }}" preserveAspectRatio="none" role="group" aria-label="Lines of {{ graph.name }}">
+{% for wire in graph.wires %}
+<{{ 'a' if wire.href else 'g' }} class="wire {{ wire.kind }}" data-w="{{ wire.ident }}" data-a="{{ wire.source }}" data-b="{{ wire.target }}" data-x="{{ wire.x }}" data-o="{{ wire.offsets }}" aria-label="{{ wire.label }}: where it is written"{% if wire.href %} href="{{ wire.href }}"{% else %} tabindex="0" role="button"{% endif %}><title>{{ wire.label }}</title><path class="hit" d="{{ wire.path }}"/><path class="ink" d="{{ wire.path }}"/>{% if wire.tip %}<path class="tip" d="{{ wire.tip }}"/>{% endif %}</{{ 'a' if wire.href else 'g' }}>
+{% endfor %}
+</svg>
+</div></div>
+{%- endmacro %}
+
+{% macro graph(value) -%}
+{% if value.too_big %}
+<p class="too-big muted">{{ value.too_big }}</p>
+{% else %}
+{{ drawing(value) }}
+{% endif %}
+<ul class="flist">
+{% for row in value.rows %}
+<li class="lrow{{ ' only-mentions' if row.ref.kind == 'agent' and not row.calls }}" data-text="{{ row.text }}">{{ ref(row.ref) }}{{ files(row.files) }}
+{% if row.calls %}
+<p class="label">Calls</p><ul>{% for said in row.calls %}{{ line(said) }}{% endfor %}</ul>
+{% elif row.ref.kind == 'skill' %}
+<p class="muted">Calls no agent or script</p>
+{% endif %}
+{% if row.mentions %}
+<div class="lm"><p class="label">Only mentions</p><ul>{% for said in row.mentions %}{{ line(said) }}{% endfor %}</ul></div>
+{% endif %}
+</li>
+{% endfor %}
+</ul>
+{%- endmacro %}

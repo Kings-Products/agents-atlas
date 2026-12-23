@@ -8,6 +8,7 @@ from ..model import Agent, ItemKind, ItemRef, Plugin
 from . import _markdown
 from ._context import SiteContext
 from ._evals import eval_rows
+from ._flow import plugin_map
 from ._format import LOCAL_SERVICES, Day, day, headline, service_use
 from ._links import PageLinks, github_url
 from ._text import Texts, source_of
@@ -119,6 +120,7 @@ def _sections(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> list[Sectio
     installs = _installs(ctx, plugin)
     return [
         Section("install", "Install", installs) if installs else None,
+        Section("map", "Map", plugin_map(ctx, links, plugin)) if skills or agents else None,
         Section("skills", "Skills", skills, len(skills)) if skills else None,
         Section("agents", "Agents", agents, len(agents)) if agents else None,
         Section("permissions", "Permissions", permissions) if permissions else None,

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, ref, source, crumbs %}
+{% from "partials/graph.html" import graph, legend, views %}
+
+{% block scripts %}<script src="{{ shell.flow_script }}"></script>{% endblock %}
+
+{% block main %}
+<div class="wide">
+{{ crumbs(page.crumbs, shell.home) }}
+<header class="head"><h1>Flow</h1><p class="lead">{{ page.lead }} Click a name to open its page<span class="wide-only">, or a line to see where it was written</span>.</p></header>
+<div class="flow-tools js-only" data-flow-tools><div class="flow-row"><label class="field">{{ icon('search') }}<span class="sr">Filter the drawing</span><input type="search" data-flow-q placeholder="Filter by name, command or file" autocomplete="off"></label>{{ views() }}{% if page.mention_count %}<button type="button" class="chip" data-mentions aria-pressed="false">Show mentions <span>{{ page.mention_count }}</span></button>{% endif %}{% if page.has_files %}<button type="button" class="chip" data-files aria-pressed="false">Open all files</button>{% endif %}</div>
+{% if page.many_plugins %}
+<div class="flow-row"><label class="field select">{{ icon('plugin') }}<span class="sr">Plugin</span><select data-flow-select><option value="">All plugins</option>{% for plugin in page.plugins %}<option>{{ plugin.name }}</option>{% endfor %}</select></label></div>
+{% elif page.plugins|length > 1 %}
+<div class="chips" role="group" aria-label="Plugin"><button type="button" class="chip" data-flow-plugin="" aria-pressed="true">All</button>{% for plugin in page.plugins %}<button type="button" class="chip" data-flow-plugin="{{ plugin.name }}" aria-pressed="false">{{ icon('plugin') }}{{ plugin.name }}</button>{% endfor %}</div>
+{% endif %}
+</div>
+{{ legend(page.has_scripts) }}
+{% if page.note %}
+<p class="note muted">{{ page.note }}</p>
+{% endif %}
+<div class="empty" data-flow-empty hidden><h2>Nothing in the drawing matches</h2><button type="button" class="btn" data-flow-clear>Clear filters</button></div>
+<div class="fgroups">
+{% for block in page.blocks %}
+<div class="fgroup" data-graph="{{ block.ref.name }}"><header class="fhead"><h2>{{ ref(block.ref) }}</h2><span class="muted">{{ block.counts }}</span>{{ source(block.source) }}</header>
+{{ graph(block.graph) }}
+</div>
+{% endfor %}
+</div>
+</div>
+{% endblock %}

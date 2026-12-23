@@ -10,10 +10,11 @@ from ..model import Model
 from ._assets import resolve_style, write_assets
 from ._context import SiteContext
 from ._environment import create_environment
+from ._flow import build_flow_page
 from ._home import build_home
 from ._item import build_item_page
 from ._legend import build_icons_page
-from ._links import ICONS_PATH, INDEX_PATH, PageLinks
+from ._links import FLOW_PATH, ICONS_PATH, INDEX_PATH, PageLinks
 from ._options import SiteOptions
 from ._output import prepare_output, publish
 from ._plugin_page import build_plugin_page
@@ -114,6 +115,9 @@ def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[s
     links = ctx.links(INDEX_PATH)
     home = build_home(ctx, links)
     writer.write(links, "home.html", home, None, home.lead)
+    links = ctx.links(FLOW_PATH)
+    flow = build_flow_page(ctx, links)
+    writer.write(links, "flow.html", flow, "Flow", flow.lead)
     links = ctx.links(ICONS_PATH)
     legend = "Legend of icons, colours and borders."
     writer.write(links, "icons.html", build_icons_page(ctx, links), "Icons", legend)

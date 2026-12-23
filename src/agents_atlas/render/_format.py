@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
+from ..model import Step
+
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _LOGOS = (
     ("claude", re.compile(r"claude|haiku|sonnet|opus|fable", re.IGNORECASE)),
@@ -61,6 +63,14 @@ def model_logo(model: str) -> str | None:
 def service_use(service: str) -> str:
     """What the tools of a service are for."""
     return _SERVICE_USES.get(service) or f"Uses the tools of the {service} server"
+
+
+def step_label(step: Step | None) -> str | None:
+    """How a numbered step is named beside a call: its number and the start of its title."""
+    if not step:
+        return None
+    title = step.title.split(" \u2014 ")[0]
+    return f"step {step.number}, {title}"
 
 
 def headline(summary: str) -> str:
