@@ -49,7 +49,7 @@ class EvalRowTests(SiteCase):
             rules[1:],
             [
                 "<p>Claude does not call <code>Bash</code></p>",
-                "<p>The final message does not have text that matches <code>&lt;x&gt;</code></p>",
+                "<p>The final message does not match a pattern</p><p><code>&lt;x&gt;</code></p>",
             ],
         )
         self.assertEqual(rules[0], "<p>Claude calls the <code>a</code> or <code>b</code> skill</p>")

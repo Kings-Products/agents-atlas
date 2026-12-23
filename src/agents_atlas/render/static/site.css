@@ -10,13 +10,13 @@
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 36px; --section: 48px;
   --page: 1080px; --measure: 720px; --rail: 220px; --gap: 48px; --r: 6px; --side: 288px; --anchor: 24px; --rail-top: 24px;
   /* colour: skill, agent and plugin each have their own, so the accent is neutral */
-  --bg: #ffffff; --panel: #f6f7f9; --raised: #ffffff; --hover: #eceef1; --line: #dfe2e7; --strong: #87909a;
+  --bg: #ffffff; --panel: #f6f7f9; --raised: #ffffff; --hover: #eceef1; --line: #dfe2e7; --strong: #7d8690;
   --text: #14171a; --soft: #40474f; --muted: #57606a; --under: #a4acb5; --code: #eceef1;
   --accent: #1b1f24; --accent-2: #3a4149; --on-accent: #ffffff; --picked: #e3e6ea;
   --skill: #b3400f; --agent: #0b659b; --plugin: #a41c6c; --script: #4a5870;
 }
 [data-theme="dark"] {
-  --bg: #0e1012; --panel: #15181b; --raised: #1c2024; --hover: #1f2428; --line: #2a2f35; --strong: #636d78;
+  --bg: #0e1012; --panel: #15181b; --raised: #1c2024; --hover: #1f2428; --line: #2a2f35; --strong: #6b7580;
   --text: #e6e8eb; --soft: #bcc3ca; --muted: #9ba4ae; --under: #6b7580; --code: #22272c;
   --accent: #e6e8eb; --accent-2: #ffffff; --on-accent: #0e1012; --picked: #2c3238;
   --skill: #ff927c; --agent: #74c4f7; --plugin: #ee8bc3; --script: #aab6ca;

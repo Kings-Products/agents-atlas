@@ -160,6 +160,20 @@ class WholeSiteTests(SiteCase):
         for page in iter_html(site):
             self.assertNotIn("flow.html", page.read_text(encoding="utf-8"))
 
+    def test_a_phrase_with_a_part_left_out_is_not_offered_to_copy(self):
+        description = 'Mails. Say "send my CV to …", "it shows {x=...} here" or "mail it".'
+        site = self.build(
+            {PLUGIN: manifest("solo"), "skills/mail/SKILL.md": skill("mail", f"'{description}'")}
+        )
+
+        page = read_page(site, "skills/mail.html")
+
+        self.assertEqual(
+            [b.attrs["data-copy"] for b in page.find("button") if "data-copy" in b.attrs],
+            ["mail it"],
+        )
+        self.assertIn("send my CV to …", page.text())
+
 
 class PageContentTests(SiteCase):
     def setUp(self):

@@ -12,7 +12,7 @@ from ._text import Texts
 _ENTRY = re.compile(r"(?:(\d+)\.|[-*]) (.*)")
 _VERDICT = re.compile(r"(PASS|FAIL)\b")
 _CALLED_NAME = re.compile(r"\?(?:\(\?:([^()]+)\)|([\w-]+))\"$")
-_CONTAINS = {"contains": "has", "not_contains": "does not have"}
+_CONTAINS = {"contains": "matches", "not_contains": "does not match"}
 _CAPITALIZED_KINDS = ("trigger", "safety")
 
 
@@ -110,7 +110,7 @@ def _regex(grader: Grader) -> Markup | None:
         return None
     if settings.get("target", "last_message") != "last_message":
         return None
-    return Markup("<p>The final message {} text that matches <code>{}</code></p>").format(
+    return Markup("<p>The final message {} a pattern</p><p><code>{}</code></p>").format(
         _CONTAINS[match], pattern
     )
 

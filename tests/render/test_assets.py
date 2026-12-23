@@ -46,7 +46,7 @@ class ContrastTests(unittest.TestCase):
 
     def test_the_border_of_controls_reaches_3_where_controls_sit_in_both_themes(self):
         for theme, tokens in self.themes.items():
-            for background in ("--bg", "--panel", "--raised"):
+            for background in ("--bg", "--panel", "--raised", "--hover", "--code"):
                 with self.subTest(theme=theme, background=background):
                     self.assertGreaterEqual(contrast(tokens["--strong"], tokens[background]), 3.0)
 

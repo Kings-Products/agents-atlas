@@ -210,7 +210,12 @@ def _skill_sections(
     ctx: SiteContext, links: PageLinks, texts: Texts, item: Item
 ) -> list[Section | None]:
     data = item.data
-    phrases = [Copy(text, f"Copy: {text}", code=False) for text in data.phrases]
+    phrases = [
+        Copy(text, f"Copy: {text}", code=False)
+        for text in data.phrases
+        # A phrase with a part left out is an example of wording, not something to paste.
+        if "\u2026" not in text and "..." not in text
+    ]
     return [
         _section("ask", "Ask for it like this", phrases),
         _section("steps", "Steps", _steps(ctx, links, texts, item)),
