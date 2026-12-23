@@ -130,6 +130,17 @@ builds the site from the wiki with Zensical into `build/docs-site` and checks it
 A new command, option or config key fails the build until its wiki page lists it. A text change goes
 in the wiki branch `pr-<number>` of its pull request.
 
+## Releases
+
+| Workflow | Does |
+|---|---|
+| `main.yml` | On a push to `main`: tag and GitHub Release (from the PR title), `deploy / pypi`, then the site |
+| `site-publish.yml` | Publishes the documentation on GitHub Pages; called by the release, or run by hand from `main` |
+| `wiki-sync.yml` | Publishes the wiki branch of a merged PR |
+
+PyPI trusts `main.yml` and the `pypi` environment (trusted publishing, project `agents-atlas`): renaming
+either one breaks publishing. `README.md` is also the PyPI page, so its links are absolute.
+
 ## Commands
 
 - Install: `pip install -e . ruff`; for the documentation, `pip install -e '.[docs]'`
@@ -142,7 +153,7 @@ in the wiki branch `pr-<number>` of its pull request.
 - Everything committed is in English.
 - Workflow YAML never holds inline script logic: it only calls reusable workflows and actions. A step
   that needs multi-line shell is a stop-and-ask, not a `run:` block.
-- One workflow per PR (`pr.yml`: Verify, Tests, Result). Automatic runs only on ready (non-draft) PRs.
+- One workflow per PR (`pr.yml`: Verify, Tests and Docs, Result). Automatic runs only on ready (non-draft) PRs.
   `title-recheck.yml` depends on the job name `Verify` and the step name `PR title`.
 - CI runs on PRs to `main` and `epic/**`: work that takes several PRs goes through an epic branch.
 - The version comes from git tags (hatch-vcs); never write it in a file.
