@@ -77,7 +77,8 @@
   const said = document.createElement('p');
   said.className = 'sr';
   said.setAttribute('role', 'status');
-  document.body.append(said);
+  /* inside the page: after the body it would add to the height of a short one */
+  ($('main') || document.body).append(said);
   document.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-copy],[data-copy-code]');
     if (!button) return;

@@ -199,7 +199,7 @@ details[open] > summary .i-chevron, [aria-expanded=true] > .i-chevron { transfor
 .md li + li, .md li > * + * { margin-top: var(--s2); }
 .md li::marker { color: var(--muted); }
 .md li > .table-wrap, .md li > .code { margin-block: var(--s3); }
-.md .task { list-style: none; position: relative; }
+.task { list-style: none; position: relative; }
 .box { display: inline-block; position: absolute; left: -1.5em; top: .32em; width: 1em; height: 1em; border: 1px solid var(--strong); border-radius: 3px; line-height: .9em; text-align: center; }
 .md blockquote { padding: var(--s3) var(--s4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
 .md blockquote > * + * { margin-top: var(--s2); }
@@ -428,7 +428,7 @@ section:not(.folded) + .folded { margin-top: var(--section); }
 
 /* Skill and agent pages */
 .description { max-width: 68ch; margin-top: var(--s5); color: var(--soft); line-height: 1.6; }
-.description + .folded { margin-top: var(--section); }
+.description + .folded, .doc-body > .facts + .folded { margin-top: var(--section); }
 #instructions { margin-top: calc(var(--section) * 2); }
 .file { border: 1px solid var(--strong); border-radius: var(--r); }
 .file-bar { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--strong); border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0; font-size: var(--t-ui); }

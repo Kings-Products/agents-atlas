@@ -157,6 +157,8 @@ button.click();
 await wait(100);
 out.label = button.getAttribute('aria-label');
 out.said = [...document.querySelectorAll('[role=status]')].map((e) => e.textContent).join('');
+await wait(1700);
+out.restored = [button.textContent, button.getAttribute('aria-label')];
 """
 
 HASH_SCRIPT = """
@@ -176,6 +178,7 @@ $('[data-menu]').click();
 out.opened = shown('.side-body');
 document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 out.escaped = shown('.side-body');
+out.focused = document.activeElement === $('[data-menu]');
 document.documentElement.classList.remove('js');
 out.noScript = ['.side-body', '.side-nav a', '.acc-body', '.finder', '.burger'].map(shown);
 """
@@ -194,6 +197,77 @@ for (const page of PAGES) {
   frame.remove();
 }
 """
+
+
+# Every task box is on the line of its item, in the place of the marker.
+BOXES = """
+document.querySelectorAll('details').forEach((d) => { d.open = true; });
+const boxes = [...document.querySelectorAll('.box')].filter((b) => b.getClientRects().length);
+out.sections = [...new Set(boxes.map((b) => b.closest('section').id))].sort();
+out.astray = boxes.filter((box) => {
+  const b = box.getBoundingClientRect(), item = box.closest('li').getBoundingClientRect();
+  return !(b.right <= item.left + 1 && b.left >= item.left - 26
+    && b.top >= item.top - 1 && b.bottom <= item.top + 30);
+}).map((b) => b.closest('li').textContent.trim());
+"""
+
+LISTS = """- [ ] top `code` and [link](https://example.com)
+- never do
+    - [ ] nested never
+"""
+TASKS = {
+    PLUGIN: manifest("solo"),
+    "agents/a.md": agent("a", body=f"## Never\n\n{LISTS}\n## Inputs\n\n{LISTS}"),
+    "skills/plain/SKILL.md": skill("plain", "One sentence.", body="Text.\n"),
+    "skills/other/SKILL.md": skill("other", body="See `plain`.\n"),
+}
+
+SPACE = """
+const first = document.querySelector('.doc-body > .facts + section');
+out.first = [first.classList.contains('folded'), getComputedStyle(first).marginTop];
+"""
+
+HEIGHT = """
+const page = document.documentElement;
+out.extra = page.scrollHeight - Math.ceil(document.body.getBoundingClientRect().height);
+"""
+
+
+@unittest.skipUnless(CHROME, "no Chrome on this machine")
+class LayoutBrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        case = RepoCase()
+        case.setUp()
+        cls.addClassCleanup(case.doCleanups)
+        case.write(TASKS)
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.site = Path(tmp.name)
+        build_site(read_repository(case.root, "acme/tools"), cls.site)
+
+    def run_on(self, page: str, script: str, **options) -> dict:
+        out = run_page(CHROME, self.site / page, script, **options)
+        self.assertNotIn("error", out)
+        return out
+
+    def test_the_box_of_a_task_stays_by_its_item_in_every_section(self):
+        for width in (500, 1400):
+            with self.subTest(width=width):
+                out = self.run_on("agents/a.html", BOXES, width=width)
+
+                self.assertEqual(out["sections"], ["instructions", "never", "receives"])
+                self.assertEqual(out["astray"], [])
+
+    def test_a_folded_section_right_after_the_facts_keeps_its_distance(self):
+        out = self.run_on("skills/plain.html", SPACE, width=1400)
+
+        self.assertEqual(out["first"], [True, "48px"])
+
+    def test_the_status_of_the_copy_buttons_adds_no_height(self):
+        out = self.run_on("icons.html", HEIGHT, width=1200, height=900)
+
+        self.assertEqual(out["extra"], 0)
 
 
 @unittest.skipUnless(CHROME, "no Chrome on this machine")
@@ -258,6 +332,7 @@ class HostileBrowserTests(unittest.TestCase):
 
         self.assertIsNone(out["label"])
         self.assertEqual(out["said"], "Copied")
+        self.assertEqual(out["restored"], ["Copy", "Copy it"])
 
     def test_a_folded_section_opens_for_the_address_and_when_it_changes(self):
         out = self.run_on(
@@ -271,6 +346,7 @@ class HostileBrowserTests(unittest.TestCase):
 
         self.assertEqual(out["small"], [True, False])
         self.assertEqual((out["opened"], out["escaped"]), (True, False))
+        self.assertTrue(out["focused"])
         self.assertEqual(out["noScript"], [True, True, True, False, False])
 
     def test_no_page_scrolls_sideways_on_a_phone(self):
