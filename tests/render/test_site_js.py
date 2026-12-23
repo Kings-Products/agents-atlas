@@ -205,15 +205,22 @@ document.querySelectorAll('details').forEach((d) => { d.open = true; });
 const boxes = [...document.querySelectorAll('.box')].filter((b) => b.getClientRects().length);
 out.sections = [...new Set(boxes.map((b) => b.closest('section').id))].sort();
 out.astray = boxes.filter((box) => {
-  const b = box.getBoundingClientRect(), item = box.closest('li').getBoundingClientRect();
-  return !(b.right <= item.left + 1 && b.left >= item.left - 26
+  const owner = box.closest('.task');
+  const b = box.getBoundingClientRect(), item = owner.getBoundingClientRect();
+  const text = item.left + parseFloat(getComputedStyle(owner).paddingLeft);
+  return !(b.right <= text + 1 && b.left >= item.left - 26
     && b.top >= item.top - 1 && b.bottom <= item.top + 30);
-}).map((b) => b.closest('li').textContent.trim());
+}).map((b) => b.closest('.task').textContent.trim());
+const count = (id) => document.querySelectorAll(`#${id} .box`).length;
+out.boxes = ['never', 'receives', 'instructions'].map(count);
+out.marks = ['never', 'receives']
+  .filter((id) => /\\[[ x]\\]/.test(document.getElementById(id).textContent));
 """
 
 LISTS = """- [ ] top `code` and [link](https://example.com)
 - never do
     - [ ] nested never
+- [x] **mode**: done already
 """
 TASKS = {
     PLUGIN: manifest("solo"),
@@ -258,6 +265,9 @@ class LayoutBrowserTests(unittest.TestCase):
 
                 self.assertEqual(out["sections"], ["instructions", "never", "receives"])
                 self.assertEqual(out["astray"], [])
+                # Both lists of the file, in each place that shows them.
+                self.assertEqual(out["boxes"], [3, 3, 6])
+                self.assertEqual(out["marks"], [])
 
     def test_a_folded_section_right_after_the_facts_keeps_its_distance(self):
         out = self.run_on("skills/plain.html", SPACE, width=1400)

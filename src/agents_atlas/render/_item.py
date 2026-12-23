@@ -13,7 +13,7 @@ from ._evals import eval_rows
 from ._flow import skill_flow
 from ._format import day, headline, relative_to_plugin, service_use, step_label
 from ._links import PageLinks, github_url
-from ._markdown import Heading
+from ._markdown import Heading, split_task
 from ._text import Texts, source_of
 from ._views import (
     KIND_TITLES,
@@ -112,6 +112,16 @@ class InputRow:
 
     name: Markup | None
     text: Markup
+    box: Markup | None
+    """The box of a task list entry."""
+
+
+@dataclass(frozen=True, slots=True)
+class Limit:
+    """One thing an item never does."""
+
+    text: Markup
+    box: Markup | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,8 +304,11 @@ def _scripts(texts: Texts, item: Item) -> list[Script]:
 
 
 def _never(texts: Texts, item: Item) -> Section | None:
-    entries = [texts.blocks(entry) for entry in _sources.limits(item.data.body)]
-    entries = entries or [Markup.escape(limit) for limit in item.data.limits]
+    entries = []
+    for entry in _sources.limits(item.data.body):
+        box, rest = split_task(entry)
+        entries.append(Limit(texts.blocks(rest), box))
+    entries = entries or [Limit(Markup.escape(limit), None) for limit in item.data.limits]
     return _section(SectionId.NEVER, "What it never does", entries)
 
 
@@ -389,15 +402,16 @@ def _impact(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Impact | Non
 def _inputs(texts: Texts, item: Item) -> list[InputRow]:
     rows = []
     for entry in _sources.inputs(item.data.body):
+        box, entry = split_task(entry)
         found = _INPUT.match(entry)
         if not found:
-            rows.append(InputRow(None, texts.blocks(entry)))
+            rows.append(InputRow(None, texts.blocks(entry), box))
             continue
         name = found[1].strip()
         if "`" not in name:
             name = re.sub(r"^[^(]+?(?= ?\(|$)", lambda m: f"`{m[0]}`", name)
-        rows.append(InputRow(texts.inline(name), texts.blocks(found[2])))
-    return rows or [InputRow(None, Markup.escape(text)) for text in item.data.inputs]
+        rows.append(InputRow(texts.inline(name), texts.blocks(found[2]), box))
+    return rows or [InputRow(None, Markup.escape(text), None) for text in item.data.inputs]
 
 
 def _tools(data: Agent) -> Tools:

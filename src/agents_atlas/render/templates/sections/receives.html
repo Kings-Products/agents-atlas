@@ -1,5 +1,6 @@
 <dl class="inputs">
 {% for row in section.data %}
-<div><dt>{% if row.name %}{{ row.name }}{% endif %}</dt><dd>{{ row.text }}</dd></div>
+{# The box opens the row: before the name, or before the text of a row without one. #}
+<div><dt{% if row.box and row.name %} class="task inside"{% endif %}>{% if row.name %}{{ row.box or '' }}{{ row.name }}{% endif %}</dt><dd{% if row.box and not row.name %} class="task inside"{% endif %}>{% if not row.name %}{{ row.box or '' }}{% endif %}{{ row.text }}</dd></div>
 {% endfor %}
 </dl>

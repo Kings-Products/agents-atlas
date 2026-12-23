@@ -303,11 +303,23 @@ def _task(tokens: list[Token], start: int) -> None:
         return
     first = inline.children[0]
     first.content = first.content[found.end() :]
-    done = found[1] != " "
     box = Token("html_inline", "", 0)
-    box.content = (
-        f'<span class="box" role="img" aria-label="{"Done" if done else "To do"}">'
-        f"{_CHECK if done else ''}</span> "
-    )
+    box.content = f"{_box(found[1])} "
     inline.children.insert(0, box)
     tokens[start].attrSet("class", "task")
+
+
+def _box(mark: str) -> str:
+    done = mark != " "
+    return (
+        f'<span class="box" role="img" aria-label="{"Done" if done else "To do"}">'
+        f"{_CHECK if done else ''}</span>"
+    )
+
+
+def split_task(text: str) -> tuple[Markup | None, str]:
+    """The box of an entry that starts with `[ ]` or `[x]`, and the entry without that mark."""
+    found = _TASK.match(text)
+    if not found:
+        return None, text
+    return Markup(_box(found[1])), text[found.end() :]

@@ -200,6 +200,10 @@ details[open] > summary .i-chevron, [aria-expanded=true] > .i-chevron { transfor
 .md li::marker { color: var(--muted); }
 .md li > .table-wrap, .md li > .code { margin-block: var(--s3); }
 .task { list-style: none; position: relative; }
+.task.inside { padding-left: 1.5em; }
+.task.inside > .box { left: 0; }
+/* the box takes no room, so what follows it starts the entry */
+.never li > .box + *, .inputs .task > .box + * { margin-top: 0; }
 .box { display: inline-block; position: absolute; left: -1.5em; top: .32em; width: 1em; height: 1em; border: 1px solid var(--strong); border-radius: 3px; line-height: .9em; text-align: center; }
 .md blockquote { padding: var(--s3) var(--s4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
 .md blockquote > * + * { margin-top: var(--s2); }
