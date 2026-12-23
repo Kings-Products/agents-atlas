@@ -11,7 +11,12 @@ requires-python = ">=3.11"
 license = "Apache-2.0 AND OFL-1.1 AND ISC AND MIT"
 license-files = ["LICENSE", "NOTICE", "src/agents_atlas/render/licenses/*"]
 authors = [{name = "Guilherme Reis"}]
+keywords = ["claude-code", "claude-code-plugins", "agent-skills", "subagents", "documentation", "static-site-generator"]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Topic :: Documentation",
+    "Topic :: Software Development :: Documentation",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -24,8 +29,13 @@ dependencies = [
     "PyYAML>=6.0",
 ]
 
+[project.optional-dependencies]
+docs = ["zensical==0.1.7"]
+
 [project.urls]
+Documentation = "https://kings-products.github.io/agents-atlas/"
 Repository = "https://github.com/Kings-Products/agents-atlas"
+Issues = "https://github.com/Kings-Products/agents-atlas/issues"
 
 [project.scripts]
 agents-atlas = "agents_atlas.cli:main"
