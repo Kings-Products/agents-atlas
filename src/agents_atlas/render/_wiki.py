@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
-from .._config import HOME_GUIDES, ConfigError
+from .._config import HOME_GUIDES, ConfigError, configured_path
 from .._files import FileError, Tree
 from .._markdown import lines
 from .._unicode import clean
@@ -143,26 +143,18 @@ def read_guides(folder: Path, home: bool | int = HOME_GUIDES, root: Path | None 
 
 
 def _configured_folder(root: Path, config: Path | None, path: str) -> Path:
-    """The folder of `guides.path`.
-
-    A config the user chose may point anywhere. The one inside the repository may come from
-    someone else, so it cannot publish files from outside the repository.
-    """
+    """The folder of `guides.path`."""
+    remedy = "pass the folder with --guides"
+    folder = configured_path(root, config, path, "guides.path", remedy)
     if config:
-        folder = config.parent / path
         if not folder.is_dir():
             raise ConfigError(f"{config}: guides.path: {folder} is not a folder")
         return folder
-    inside = PurePosixPath(path)
     tree = Tree(root.resolve(), [])
-    if inside.is_absolute() or ".." in inside.parts:
-        raise ConfigError(
-            f"guides.path: {path!r} is outside the repository; pass the folder with --guides"
-        )
-    if not tree.folder(inside.as_posix()):
+    if not tree.folder(PurePosixPath(path).as_posix()):
         reason = tree.problems[0].reason if tree.problems else "not a folder"
         raise ConfigError(f"guides.path: {path!r}: {reason}")
-    return tree.root / inside
+    return folder
 
 
 def _repository_of(folder: Path, root: Path | None) -> Path | None:

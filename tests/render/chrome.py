@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 TIMEOUT_SECONDS = 60
@@ -93,6 +94,50 @@ def run_page(
     )
     copy = page.with_name(f"smoke-{page.name}")
     copy.write_text(source.replace("</body>", f"{test}</body>"), encoding="utf-8")
+    size = f"--window-size={width},{height}"
+    done = _headless(chrome, copy, size, "--virtual-time-budget=8000", "--dump-dom")
+    found = _RESULT.search(done.stdout)
+    if done.returncode != 0 or not found:
+        raise RuntimeError(f"Chrome gave no result (exit {done.returncode}): {done.stderr[-400:]}")
+    return json.loads(html.unescape(found.group(1)))
+
+
+def corner_colour(chrome: str | None, page: Path, first_script: str) -> tuple[int, int, int]:
+    """The RGB of the top left pixel of a page as Chrome paints it.
+
+    Args:
+        chrome: Path of the Chrome executable.
+        page: A built page of a site; it is copied next to itself, the original is untouched.
+        first_script: Code that runs before anything of the page, the theme included.
+
+    Raises:
+        RuntimeError: Chrome failed or timed out.
+    """
+    if not chrome:
+        raise RuntimeError("No Chrome or Chromium found; set CHROME to its path")
+    source = page.read_text(encoding="utf-8")
+    copy = page.with_name(f"shot-{page.name}")
+    copy.write_text(
+        source.replace("<head>", f"<head><script>{first_script}</script>", 1), encoding="utf-8"
+    )
+    shot = page.with_name("shot.png")
+    shot.unlink(missing_ok=True)
+    done = _headless(chrome, copy, "--virtual-time-budget=2000", f"--screenshot={shot}")
+    if done.returncode != 0 or not shot.is_file():
+        raise RuntimeError(f"Chrome gave no screenshot (exit {done.returncode})")
+    data, pixels, at = shot.read_bytes(), b"", 8
+    while at < len(data):
+        length = int.from_bytes(data[at : at + 4])
+        if data[at + 4 : at + 8] == b"IDAT":
+            pixels += data[at + 8 : at + 8 + length]
+        at += length + 12
+    # The first pixel of the first row has no neighbour, so every PNG filter leaves it as it is.
+    red, green, blue = zlib.decompress(pixels)[1:4]
+    return red, green, blue
+
+
+def _headless(chrome: str, page: Path, *flags: str) -> subprocess.CompletedProcess[str]:
+    """Run headless Chrome on a page from disk with an empty profile."""
     with tempfile.TemporaryDirectory(prefix="agents-atlas-chrome-") as profile:
         command = [
             chrome,
@@ -103,15 +148,13 @@ def run_page(
             "--disable-background-networking",
             "--allow-file-access-from-files",
             f"--user-data-dir={profile}",
-            f"--window-size={width},{height}",
-            "--virtual-time-budget=8000",
-            "--dump-dom",
-            copy.as_uri(),
+            *flags,
+            page.as_uri(),
         ]
         if os.environ.get("CI"):
             command.insert(1, "--no-sandbox")
         try:
-            done = subprocess.run(
+            return subprocess.run(
                 command,
                 capture_output=True,
                 text=True,
@@ -121,7 +164,3 @@ def run_page(
             )
         except subprocess.TimeoutExpired as error:
             raise RuntimeError(f"Chrome did not finish in {TIMEOUT_SECONDS} seconds") from error
-    found = _RESULT.search(done.stdout)
-    if done.returncode != 0 or not found:
-        raise RuntimeError(f"Chrome gave no result (exit {done.returncode}): {done.stderr[-400:]}")
-    return json.loads(html.unescape(found.group(1)))
