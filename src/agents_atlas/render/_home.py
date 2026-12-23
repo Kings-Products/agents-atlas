@@ -7,7 +7,8 @@ from markupsafe import Markup
 from ..model import Agent, ItemKind, ItemRef, Plugin, Skill
 from . import _markdown
 from ._context import Item, SiteContext
-from ._format import Day, day, headline, plural
+from ._format import Day, day, headline, plural, subject
+from ._guides import HomeGuides, home_guides
 from ._links import PageLinks
 from ._text import source_of
 from ._views import Copy, Model, Ref, Source, model_view, plugin_ref, ref
@@ -80,6 +81,7 @@ class HomePage:
     kinds: list[Chip]
     access: list[Chip]
     plugins: list[Accordion]
+    guides: HomeGuides | None
 
 
 def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
@@ -97,7 +99,7 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
     install = None
     if market and market.install:
         install = Copy(market.install, "Copy marketplace command")
-    where = f"the {market.name} marketplace" if market else _lone(model.plugins)
+    where = subject(model)
     kinds = [
         Chip("", "All", len(ctx.items)),
         Chip("skill", "Skills", len(skills), "skill"),
@@ -114,15 +116,12 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
         kinds=kinds,
         access=[Chip("", "Any", len(ctx.items)), *access] if access else [],
         plugins=[_accordion(ctx, links, plugin) for plugin in model.plugins],
+        guides=home_guides(ctx, links),
     )
 
 
 def _word(number: int, word: str) -> str:
     return plural(number, word).split(" ", 1)[1]
-
-
-def _lone(plugins: list[Plugin]) -> str:
-    return f"the {plugins[0].name} plugin" if len(plugins) == 1 else "this repository"
 
 
 def short_description(description: str | None) -> str:

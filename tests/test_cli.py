@@ -59,6 +59,36 @@ class CliTests(RepoCase):
         self.assertIn("5 pages written", err)
         self.assertIn("Mine", (output / "index.html").read_text(encoding="utf-8"))
 
+    def test_build_takes_the_guides_folder_and_reports_what_it_left_out(self):
+        self.write({PLUGIN: manifest(), "skills/brew/SKILL.md": skill()})
+        self.write({"_Sidebar.md": "[A](A)\n", "A.md": "A.\n", "B.md": "B.\n"}, self.tmp / "wiki")
+        output = self.tmp / "site"
+
+        code, _, err = self.run_cli(
+            "build", str(self.root), "-o", str(output), "--guides", str(self.tmp / "wiki")
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn("guides: B.md: not listed in _Sidebar.md", err)
+        self.assertIn("7 pages written", err)
+        self.assertTrue((output / "guides" / "A.html").is_file())
+
+    def test_a_missing_guides_folder_is_a_usage_error(self):
+        self.write({PLUGIN: manifest(), "agents-atlas.yml": "guides: {path: nowhere}\n"})
+
+        code, _, err = self.run_cli("build", str(self.root), "-o", str(self.tmp / "site"))
+
+        self.assertEqual(code, 2)
+        self.assertIn("agents-atlas: guides.path: 'nowhere'", err)
+
+    def test_inspect_does_not_need_the_guides(self):
+        self.write({PLUGIN: manifest(), "agents-atlas.yml": "guides: {path: nowhere}\n"})
+
+        code, out, _ = self.run_cli("inspect", str(self.root))
+
+        self.assertEqual(code, 0)
+        self.assertNotIn("guides", json.loads(out))
+
     def test_build_refuses_an_unknown_style_and_the_repository_as_output(self):
         self.write({PLUGIN: manifest()})
         for args in (("-o", str(self.tmp / "s"), "--style", "nope"), ("-o", str(self.root))):

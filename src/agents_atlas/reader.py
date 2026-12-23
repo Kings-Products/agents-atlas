@@ -37,7 +37,7 @@ def read_repository(
     """
     root = root.resolve()
     tree = Tree(root, [])
-    settings = load_config(config) if config else _repository_config(tree)
+    settings = read_config(root, config)
     tree.exclude = settings.exclude
     repository = repository or _gitinfo.repository_name(root)
     listing, found = discover(tree, repository, plugin_paths or {})
@@ -68,6 +68,19 @@ def read_repository(
     model.relations = find_relations(documents)
     model.problems.sort(key=lambda item: (item.plugin or "", item.path, item.reason))
     return model
+
+
+def read_config(root: Path, config: Path | None = None) -> Config:
+    """The settings of a repository.
+
+    Args:
+        root: The repository folder.
+        config: Config file. Defaults to `agents-atlas.yml` at the repository root, if any.
+
+    Raises:
+        ConfigError: The config file is invalid.
+    """
+    return load_config(config) if config else _repository_config(Tree(root.resolve(), []))
 
 
 def _repository_config(tree: Tree) -> Config:

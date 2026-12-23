@@ -70,25 +70,33 @@ class Tree:
             self.report(path, str(error))
             return False
 
-    def text(self, path: str) -> str:
-        """Return the UTF-8 text of the file at `path`, with Unix line ends and no BOM.
+    def data(self, path: str, limit: int = MAX_FILE_BYTES) -> bytes:
+        """Return the bytes of the file at `path`.
 
         Raises:
-            FileError: It is missing, a link, not a regular file, too large or not UTF-8.
+            FileError: It is missing, a link, not a regular file or larger than `limit`.
         """
         try:
             found = self._stat(path)
             if not stat.S_ISREG(found.st_mode):
                 raise FileError("not a regular file")
-            if found.st_size > MAX_FILE_BYTES:
-                raise FileError(f"larger than {MAX_FILE_BYTES} bytes")
-            content = (self.root / path).read_bytes()
+            if found.st_size > limit:
+                raise FileError(f"larger than {limit} bytes")
+            return (self.root / path).read_bytes()
         except FileNotFoundError as error:
             raise FileError("file not found") from error
         except OSError as error:
             raise FileError(f"unreadable: {error.strerror or type(error).__name__}") from error
         except ValueError as error:
             raise FileError("not a usable file name") from error
+
+    def text(self, path: str) -> str:
+        """Return the UTF-8 text of the file at `path`, with Unix line ends and no BOM.
+
+        Raises:
+            FileError: It is missing, a link, not a regular file, too large or not UTF-8.
+        """
+        content = self.data(path)
         try:
             text = content.decode("utf-8-sig")
         except UnicodeDecodeError as error:

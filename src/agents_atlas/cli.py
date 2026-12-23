@@ -11,6 +11,7 @@ from pathlib import Path
 from . import __version__
 from ._config import ConfigError, is_repository_name
 from ._discovery import RepositoryError
+from ._guides import Guides, load_guides
 from .model import Model
 from .reader import read_repository
 from .render import OptionsError, SiteOptions, build_site
@@ -77,6 +78,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=base_url,
         help="prefix of every internal link and asset: http(s)://... or a path that starts with /",
     )
+    build.add_argument(
+        "--guides",
+        type=Path,
+        metavar="PATH",
+        help="folder of Markdown guides; wins over guides.path of the config file",
+    )
     return parser
 
 
@@ -118,9 +125,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _usage_error(f"{args.repo} is not a folder")
     try:
         model = read_repository(args.repo, args.repository, args.config, dict(args.plugin_path))
+        guides = (
+            load_guides(args.repo, args.config, args.guides) if args.command == "build" else None
+        )
     except (ConfigError, RepositoryError) as error:
         return _usage_error(str(error))
-    return _build(model, args) if args.command == "build" else _inspect(model, args)
+    return _build(model, guides, args) if args.command == "build" else _inspect(model, args)
 
 
 def _inspect(model: Model, args: argparse.Namespace) -> int:
@@ -129,9 +139,11 @@ def _inspect(model: Model, args: argparse.Namespace) -> int:
     return _write_text(text, args.output)
 
 
-def _build(model: Model, args: argparse.Namespace) -> int:
+def _build(model: Model, guides: Guides | None, args: argparse.Namespace) -> int:
     """Write the site of the repository and report what could not be read."""
-    options = SiteOptions(style=args.style, site_name=args.site_name, base_url=args.base_url)
+    options = SiteOptions(
+        style=args.style, site_name=args.site_name, base_url=args.base_url, guides=guides
+    )
     copies = [path for _, path in args.plugin_path]
     try:
         written = build_site(
@@ -150,6 +162,8 @@ def _build(model: Model, args: argparse.Namespace) -> int:
     for problem in model.problems:
         where = f"{problem.plugin}: {problem.path}" if problem.plugin else problem.path
         print(f"agents-atlas: {where}: {problem.reason}", file=sys.stderr)
+    for problem in guides.problems if guides else []:
+        print(f"agents-atlas: guides: {problem.path}: {problem.reason}", file=sys.stderr)
     print(f"{len(written)} pages written to {args.output}", file=sys.stderr)
     return 0
 

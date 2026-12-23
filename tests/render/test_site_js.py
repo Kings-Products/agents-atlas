@@ -5,7 +5,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 from agents_atlas import read_repository
-from agents_atlas.render import build_site
+from agents_atlas._guides import read_guides
+from agents_atlas.render import SiteOptions, build_site
 from helpers import PLUGIN, RepoCase, agent, manifest, skill
 from render.chrome import find_chrome, needs_chrome, run_page
 from render.support import FULL_FILES
@@ -48,6 +49,41 @@ out.themes = [before, document.documentElement.dataset.theme];
 document.querySelector('[data-tree]').click();
 out.tree = document.querySelectorAll('.tree a.ref').length;
 """
+
+
+GUIDE_SCRIPT = """
+const input = document.querySelector('[data-search]');
+input.value = 'grinding'; input.dispatchEvent(new Event('input'));
+out.hits = [...document.querySelectorAll('#hits [role=option]')].map((a) => a.textContent);
+out.icon = document.querySelector('#hits use').getAttribute('href');
+const columns = getComputedStyle(document.querySelector('.guide-cards')).gridTemplateColumns;
+out.columns = columns.split(' ').length;
+"""
+
+
+@needs_chrome
+class GuideBrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        case = RepoCase()
+        case.setUp()
+        cls.addClassCleanup(case.doCleanups)
+        case.write(FULL_FILES)
+        case.write({"Setup.md": "Start here.\n\n## Grinding\n", "Use.md": "Use.\n"}, case.tmp / "w")
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.site = Path(tmp.name)
+        guides = read_guides(case.tmp / "w")
+        build_site(read_repository(case.root, "acme/tools"), cls.site, SiteOptions(guides=guides))
+
+    def test_the_search_finds_a_guide_by_a_heading_and_cards_fit_the_width(self):
+        for width, columns in ((1400, 2), (500, 1)):
+            with self.subTest(width=width):
+                out = run_page(CHROME, self.site / "index.html", GUIDE_SCRIPT, width=width)
+
+                self.assertNotIn("error", out)
+                self.assertEqual(out["hits"], ["SetupGuideStart here."])
+                self.assertEqual((out["icon"], out["columns"]), ("#i-guide", columns))
 
 
 @needs_chrome

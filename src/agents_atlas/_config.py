@@ -14,10 +14,14 @@ _REPOSITORY = re.compile(r"[A-Za-z0-9][\w-]*/(?!\.{1,2}$)[\w.-]+", re.ASCII)
 _PREFIX = re.compile(r"[\w.-]+(?: [\w.-]+)*")
 COMMAND_NAME = r"[a-z][\w-]*"
 """The word after a prefix that names a command."""
-FILE_KEYS = ("commands", "exclude")
+FILE_KEYS = ("commands", "exclude", "guides")
 """The keys of the config file."""
 RULE_KEYS = ("prefix", "repository", "folders", "ignore")
 """The keys of one rule of `commands`."""
+GUIDES_KEYS = ("path", "home")
+"""The keys of `guides`."""
+HOME_GUIDES = 4
+"""How many guides Home shows when `guides.home` is not given."""
 
 
 class ConfigError(Exception):
@@ -37,11 +41,22 @@ class CommandRule:
 
 
 @dataclass(frozen=True, slots=True)
+class GuideSettings:
+    """Where the hand-written guides are and how many of them Home shows."""
+
+    path: str
+    """Folder of Markdown, relative to the folder of the config file."""
+    home: bool | int = HOME_GUIDES
+    """True for every guide, False for none, a number for the first ones."""
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     """The settings of a repository."""
 
     commands: tuple[CommandRule, ...] = ()
     exclude: tuple[str, ...] = ()
+    guides: GuideSettings | None = None
 
 
 def is_repository_name(text: str) -> bool:
@@ -87,7 +102,20 @@ def _config(data: Any) -> Config:
         for index, entry in enumerate(_list(data.get("commands"), "commands"))
     )
     exclude = tuple(_text(item, "exclude") for item in _list(data.get("exclude"), "exclude"))
-    return Config(rules, exclude)
+    return Config(rules, exclude, _guides(data.get("guides")))
+
+
+def _guides(entry: Any) -> GuideSettings | None:
+    if entry is None:
+        return None
+    _check_keys(entry, GUIDES_KEYS, "guides")
+    path = _text(entry.get("path"), "guides.path")
+    home = entry.get("home")
+    home = HOME_GUIDES if home is None else home
+    # `bool` is a subclass of `int`: it is told apart before the range is checked.
+    if not isinstance(home, bool) and not (isinstance(home, int) and home > 0):
+        raise ConfigError("guides.home must be true, false or a number from 1")
+    return GuideSettings(path, home)
 
 
 def _rule(entry: Any, where: str) -> CommandRule:

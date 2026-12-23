@@ -1,17 +1,19 @@
 """Markdown of a repository rendered as HTML that is safe to publish.
 
 The text may come from someone else. Raw HTML is shown as text, a link is kept only for the web,
-email, the pages of this site and the files of the repository, and no image is ever loaded.
+email, the pages of this site and the files of the repository, and the only images loaded are
+those a resolver copies into the site.
 """
 
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import islice
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from markdown_it import MarkdownIt
 from markdown_it.common.utils import escapeHtml
+from markdown_it.rules_inline import StateInline
 from markdown_it.token import Token
 from markupsafe import Markup
 
@@ -21,6 +23,8 @@ _CHECK = "\u00d7"
 _NOT_SLUG = re.compile(r"[^\w\s-]")
 _NOTE = re.compile(r"^\[!(\w+)\]\s*")
 _TASK = re.compile(r"^\[([ xX])\] +")
+_WIKI = re.compile(r"\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?\]\]")
+_SUMMARY_LENGTH = 140
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,10 +63,14 @@ class Resolver:
     Attributes:
         link: Turns a relative link into a target; None leaves only its label.
         code: Turns a code span that names something into a link; None leaves it as code.
+        image: Turns a relative image source into the address of its copy; None leaves its text.
+        wiki: Whether `[[Page]]` and `[[Name|Page]]` are links.
     """
 
     link: Callable[[str], str | None] = lambda href: None
     code: Callable[[str], Link | None] = lambda text: None
+    image: Callable[[str], str | None] = lambda source: None
+    wiki: bool = False
 
 
 def render_blocks(
@@ -76,7 +84,7 @@ def render_blocks(
         id_prefix: Gives headings the ids `<prefix><slug>`; empty gives them none.
         top_level: The HTML level of the highest heading of the text.
     """
-    parser = _parser()
+    parser = _parser(resolver.wiki)
     tokens = parser.parse(text)
     headings = _headings(tokens, id_prefix, top_level)
     anchors = {heading.ident for heading in headings}
@@ -93,24 +101,84 @@ def render_inline(text: str, resolver: Resolver | None = None, links: bool = Tru
         resolver: Where its links and code spans go.
         links: Off inside something that is already a link: every link is left as its label.
     """
-    parser = _parser()
+    parser = _parser(bool(resolver and resolver.wiki))
     tokens = parser.parseInline(text)
     _walk(tokens, resolver if resolver and links else Resolver(), set(), "", links)
     return Markup(parser.renderer.render(tokens, parser.options, {}))
 
 
-def heading_ids(text: str, id_prefix: str) -> frozenset[str]:
+def heading_ids(text: str, id_prefix: str, wiki: bool = False) -> frozenset[str]:
     """The ids `render_blocks` gives the headings of a text."""
-    return frozenset(h.ident for h in _headings(_parser().parse(text), id_prefix, 3))
+    return frozenset(h.ident for h in _headings(_parser(wiki).parse(text), id_prefix, 3))
 
 
-def _parser() -> MarkdownIt:
+def heading_slug(title: str) -> str:
+    """The anchor GitHub gives a heading with this title."""
+    return re.sub(r"\s", "-", _NOT_SLUG.sub("", title.lower()).strip())
+
+
+def heading_titles(text: str, wiki: bool = False) -> list[str]:
+    """The headings of a text as plain text, in order."""
+    tokens = _parser(wiki).parse(text)
+    return [_words(tokens[n + 1]) for n, token in enumerate(tokens) if token.type == "heading_open"]
+
+
+def first_paragraph(text: str, wiki: bool = False) -> str:
+    """The first paragraph outside lists, quotes and tables, as plain text cut to a short length.
+
+    A paragraph with no words, such as a row of badges, is passed over.
+    """
+    tokens = _parser(wiki).parse(text)
+    for n, token in enumerate(tokens):
+        if token.type != "paragraph_open" or token.level:
+            continue
+        found = " ".join(_words(tokens[n + 1]).split())
+        if not found:
+            continue
+        if len(found) <= _SUMMARY_LENGTH:
+            return found
+        cut = found[:_SUMMARY_LENGTH].rsplit(" ", 1)[0]
+        return f"{cut.rstrip(' .,;:—-')}…"
+    return ""
+
+
+def _words(inline: Token) -> str:
+    """The text a reader sees in a line or paragraph, images left out."""
+    parts = []
+    for child in inline.children or []:
+        if child.type in ("text", "code_inline"):
+            parts.append(child.content)
+        elif child.type in ("softbreak", "hardbreak"):
+            parts.append(" ")
+    return "".join(parts)
+
+
+def _parser(wiki: bool = False) -> MarkdownIt:
     parser = MarkdownIt("commonmark", {"html": False}).enable("table")
+    if wiki:
+        parser.inline.ruler.before("link", "wiki_link", _wiki_link)
     rules = parser.renderer.rules
     rules["code_inline"] = _code_inline
     rules["fence"] = _code_block
     rules["code_block"] = _code_block
     return parser
+
+
+def _wiki_link(state: StateInline, silent: bool) -> bool:
+    """Read `[[Page]]` or `[[Name|Page]]` as a link to the page."""
+    found = _WIKI.match(state.src, state.pos, state.posMax)
+    if not found:
+        return False
+    if not silent:
+        target = (found[2] or found[1]).strip()
+        if not (_WEB.match(target) or target.startswith("#")):
+            # `./` keeps a page name with a colon from reading as a scheme.
+            target = "./" + quote(target.replace(" ", "-"), safe="#/")
+        state.push("link_open", "a", 1).attrs = {"href": target}
+        state.push("text", "", 0).content = found[1].strip()
+        state.push("link_close", "a", -1)
+    state.pos = found.end()
+    return True
 
 
 def _code_inline(tokens: list[Token], index: int, *_: object) -> str:
@@ -158,8 +226,7 @@ def _headings(tokens: list[Token], id_prefix: str, top_level: int) -> list[Headi
             for child in tokens[n + 1].children or []
             if child.type in ("text", "code_inline")
         )
-        slug = re.sub(r"\s", "-", _NOT_SLUG.sub("", title.lower()).strip())
-        base = f"{id_prefix}{slug}"
+        base = f"{id_prefix}{heading_slug(title)}"
         number = repeats.get(base, 0)
         ident = f"{base}-{number}" if number else base
         while ident in taken:
@@ -234,7 +301,7 @@ def _inline(
             if not open_links.pop():
                 continue
         elif child.type == "image":
-            kept.extend(_image(child, inside_link=not links or any(open_links)))
+            kept.extend(_image(child, resolver, inside_link=not links or any(open_links)))
             continue
         elif child.type == "code_inline" and not any(open_links):
             child.meta = {"link": resolver.code(child.content)}
@@ -254,9 +321,17 @@ def _href(href: str, resolver: Resolver, anchors: set[str], id_prefix: str) -> s
     return resolver.link(href)
 
 
-def _image(token: Token, inside_link: bool) -> list[Token]:
-    """An image as its text, linked to its address when that is on the web."""
+def _image(token: Token, resolver: Resolver, inside_link: bool) -> list[Token]:
+    """An image as its text, linked to its address when that is on the web.
+
+    A relative one that the resolver copies into the site stays an image.
+    """
     source = str(token.attrGet("src") or "")
+    if source and not _SCHEME.match(source) and not source.startswith(("/", "\\", "#")):
+        copy = resolver.image(source)
+        if copy:
+            token.attrs = {"src": copy, "alt": "", "loading": "lazy"}
+            return [token]
     label = Token("text", "", 0, content=token.content or "Image")
     if inside_link or not _WEB.match(source):
         return [label]

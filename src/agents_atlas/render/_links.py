@@ -12,6 +12,8 @@ from ..model import ItemRef, Plugin
 INDEX_PATH = "index.html"
 ICONS_PATH = "icons.html"
 FLOW_PATH = "flow.html"
+GUIDES_PATH = "guides/index.html"
+GUIDES_DIR = "guides"
 ASSETS_DIR = "assets"
 _PLUGINS_DIR = "plugins"
 _UNSAFE = re.compile(r"[^\w.-]+")
@@ -21,15 +23,18 @@ _MAX_NAME_BYTES = 80
 
 
 class PageIndex:
-    """Gives every plugin, skill and agent its own page path.
+    """Gives every plugin, skill, agent and guide its own page path.
 
     A skill or agent is `skills/<name>.html` or `agents/<name>.html`. When two names would be the
     same file, also on a disk that ignores case, both take the plugin's name in front, and a
     number is added until the path is free.
     """
 
-    def __init__(self, plugins: Sequence[Plugin], items: Sequence[ItemRef]) -> None:
-        self._taken: set[str] = set()
+    def __init__(
+        self, plugins: Sequence[Plugin], items: Sequence[ItemRef], guides: Sequence[str] = ()
+    ) -> None:
+        self._taken: set[str] = {_folded(GUIDES_PATH)}
+        self._guides = {name: self._claim(GUIDES_DIR, _slug(name)) for name in guides}
         self._plugins = {
             plugin.name: self._claim(_PLUGINS_DIR, _slug(plugin.name)) for plugin in plugins
         }
@@ -49,6 +54,10 @@ class PageIndex:
         """Path of the page of a skill or agent."""
         return self._items[ref]
 
+    def guide(self, name: str) -> str:
+        """Path of the page of a guide."""
+        return self._guides[name]
+
     def _claim(self, folder: str, stem: str) -> str:
         path, number = f"{folder}/{stem}.html", 1
         while _folded(path) in self._taken:
@@ -56,6 +65,12 @@ class PageIndex:
             path = f"{folder}/{stem}-{number}.html"
         self._taken.add(_folded(path))
         return path
+
+
+def safe_name(name: str) -> str:
+    """A file name that every file system takes, extension kept."""
+    stem, dot, extension = name.rpartition(".")
+    return f"{_slug(stem)}{dot}{_slug(extension)}" if dot else _slug(name)
 
 
 def _slug(name: str) -> str:
@@ -104,6 +119,10 @@ class PageLinks:
     def item(self, ref: ItemRef) -> str:
         """Link to the page of a skill or agent."""
         return self.to(self.pages.item(ref))
+
+    def guide(self, name: str) -> str:
+        """Link to the page of a guide."""
+        return self.to(self.pages.guide(name))
 
     def asset(self, name: str) -> str:
         """Link to a file of the assets folder."""

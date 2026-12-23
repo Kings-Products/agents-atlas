@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import icon, ref, copy, day, model, source %}
+{% from "partials/guides.html" import cards %}
 
 {% macro chips(group, title, options) %}
 <div class="chips" role="group" aria-label="{{ title }}"><span class="label">{{ title }}</span>
@@ -19,6 +20,14 @@
 </ul></header>
 {% if page.install %}
 <div class="install"><p class="label">Add the {{ page.marketplace }} marketplace</p>{{ copy(page.install) }}</div>
+{% endif %}
+{% if page.guides %}
+<nav class="guide-block" aria-label="Guides on Home"><p class="label">Guides</p>
+{{ cards(page.guides.cards) }}
+{% if page.guides.all %}
+<p class="guide-all"><a href="{{ page.guides.all }}">View all {{ page.guides.total }} guides</a></p>
+{% endif %}
+</nav>
 {% endif %}
 <div class="finder"><label class="field">{{ icon('search') }}<span class="sr">Find a skill or agent</span><input type="search" data-find placeholder="Find a skill or agent" autocomplete="off"></label>
 <button type="button" class="btn filter-toggle" data-filter-toggle aria-expanded="false" aria-controls="filters"><span data-filter-name>Filter</span>{{ icon('chevron') }}</button>

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import crumbs %}
+{% from "partials/guides.html" import cards %}
+
+{% block main %}
+<div class="wide guides">
+{{ crumbs(page.crumbs, shell.home) }}
+<header class="head"><h1>Guides</h1><p class="lead">{{ page.lead }}</p></header>
+<nav class="guide-block" aria-label="All guides">
+{% for group in page.groups %}
+{% if group.title %}
+<h2>{{ group.title }}</h2>
+{% endif %}
+{{ cards(group.cards) }}
+{% endfor %}
+</nav>
+</div>
+{% endblock %}

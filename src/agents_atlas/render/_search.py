@@ -10,13 +10,13 @@ from ..model import Skill
 from ._context import SiteContext
 from ._format import headline
 from ._links import ASSETS_DIR
-from ._markdown import render_inline
+from ._markdown import heading_titles, render_inline
 
 DATA_JS = "data.js"
 
 
 def write_search_data(ctx: SiteContext, output: Path) -> None:
-    """Write the entries of every plugin, skill, agent and script into the assets folder.
+    """Write the entries of every plugin, skill, agent, script and guide into the assets folder.
 
     Each entry has its name (`n`), kind (`k`), address from the root of the site (`u`), summary
     (`s`) and searched text (`t`); skills and agents also name their plugin (`p`) and its page
@@ -58,6 +58,17 @@ def write_search_data(ctx: SiteContext, output: Path) -> None:
                 "u": command.url,
                 "s": f"Used by {used}",
                 "t": command.folder or "",
+            }
+        )
+    for guide in ctx.guides.pages if ctx.guides else []:
+        entries.append(
+            {
+                "n": guide.title,
+                "k": "guide",
+                "p": "Guide",
+                "u": pages.guide(guide.name),
+                "s": ctx.guide_summaries[guide.name],
+                "t": " ".join(heading_titles(guide.body, wiki=True)),
             }
         )
     text = json.dumps({"find": entries}, ensure_ascii=False, separators=(",", ":"))
