@@ -51,6 +51,8 @@ class Page(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag in ("script", "style"):
             self._ignore -= 1
+        if tag in _VOID:
+            return
         while self._open:
             if self._open.pop().tag == tag:
                 break
@@ -73,9 +75,9 @@ class Page(HTMLParser):
             and all(e.attrs.get(name) == value for name, value in wanted.items())
         ]
 
-    def section_titles(self) -> list[str]:
-        """Titles of the `<section class="section">` blocks, in order."""
-        return [" ".join(h.text.split()) for h in self.find("h2", cls="h2")]
+    def sections(self) -> list[str]:
+        """Ids of the `<section>` blocks, in order."""
+        return [e.attrs.get("id") or "" for e in self.find("section")]
 
     def hrefs(self) -> list[str]:
         """Every link, stylesheet and script target."""
