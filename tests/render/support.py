@@ -51,6 +51,8 @@ class Page(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag in ("script", "style"):
             self._ignore -= 1
+        if tag in _VOID:
+            return
         while self._open:
             if self._open.pop().tag == tag:
                 break
@@ -73,9 +75,9 @@ class Page(HTMLParser):
             and all(e.attrs.get(name) == value for name, value in wanted.items())
         ]
 
-    def section_titles(self) -> list[str]:
-        """Titles of the `<section class="section">` blocks, in order."""
-        return [" ".join(h.text.split()) for h in self.find("h2", cls="h2")]
+    def sections(self) -> list[str]:
+        """Ids of the `<section>` blocks, in order."""
+        return [e.attrs.get("id") or "" for e in self.find("section")]
 
     def hrefs(self) -> list[str]:
         """Every link, stylesheet and script target."""
@@ -293,4 +295,73 @@ FULL_FILES = {
     "bar/.claude-plugin/plugin.json": manifest("bar"),
     "bar/skills/brew/SKILL.md": skill("brew", "Brews beer."),
     "bar/agents/grinder.md": agent("grinder", "Grinds malt."),
+}
+
+
+RICH_BODY = """
+# Pack
+
+## 1. Weigh
+
+Call the `weigher` agent and see `label`.
+
+## 2. Seal
+
+Call the `sealer-agent` agent. Run `kit seal now`.
+
+## Never
+
+- Never pack **wet** beans.
+"""
+WEIGHER_BODY = """
+You weigh for the `pack-it` skill, which calls you.
+
+## Input
+
+- `BEANS`: what to weigh
+- `SCALE`: which one
+
+## Output
+
+One weight in grams.
+
+## Never
+
+- Never round up.
+"""
+RICH_FILES = {
+    "agents-atlas.yml": (
+        "commands:\n  - prefix: kit\n    repository: acme/scripts\n"
+        "    folders: {seal: Scripts/Seal}\n"
+    ),
+    MARKETPLACE: marketplace(
+        {"name": "pack", "source": "./pack", "description": "Packing — and more: all of it."},
+        {"name": "Café", "source": "./cafe"},
+        name="depot",
+    ),
+    "pack/.claude-plugin/plugin.json": manifest("pack"),
+    "pack/skills/pack-it/SKILL.md": skill(
+        "pack-it", 'Packs the beans. Use when the user says "pack it".', RICH_BODY
+    ),
+    "pack/skills/pack-it/guide.md": "Guide.\n",
+    "pack/skills/label/SKILL.md": skill("label", "Labels a bag."),
+    "pack/skills/ship/SKILL.md": skill("ship", "Ships.", "See `pack-it`.\n"),
+    "pack/agents/weigher.md": agent(
+        "weigher",
+        "Weighs.",
+        WEIGHER_BODY,
+        "model: haiku\ntools: Read, mcp__claude_ai_Gmail__search_threads, WebFetch\n",
+    ),
+    "pack/agents/sealer-agent.md": agent(
+        "sealer-agent", "Seals.", extra="model: inherit\ntools: mcp__claude_ai_Notion__fetch\n"
+    ),
+    "pack/agents/free.md": agent("free", "Does anything."),
+    "pack/agents/idle.md": agent("idle", "Does nothing.", extra='tools: ""\n'),
+    "pack/evals/pack-it-first/prompt.md": "---\ndescription: It weighs first\n---\n\nPack.\n",
+    "pack/evals/pack-it-first/graders/seen.md": (
+        "---\ntype: tool_used\ntool: Skill\nmin: 1\n---\n"
+    ),
+    "pack/evals/whole/prompt.md": "---\ndescription: The whole depot\n---\n\nOpen.\n",
+    "cafe/.claude-plugin/plugin.json": manifest("Café"),
+    "cafe/skills/brew/SKILL.md": skill("brew", "Brews a crème."),
 }
