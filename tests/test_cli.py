@@ -1,0 +1,61 @@
+import contextlib
+import io
+import json
+
+from agents_atlas.cli import main
+from helpers import PLUGIN, RepoCase, manifest, marketplace, skill
+
+
+class CliTests(RepoCase):
+    def run_cli(self, *args: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = main(list(args))
+            except SystemExit as exit_:
+                code = exit_.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_inspect_prints_the_model(self):
+        self.write({PLUGIN: manifest()})
+
+        code, out, _ = self.run_cli("inspect", str(self.root), "--repository", "a/b")
+
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["repository"], "a/b")
+
+    def test_output_and_plugin_path_options_are_used(self):
+        remote = {"name": "far", "source": {"source": "github", "repo": "a/far"}}
+        self.write({".claude-plugin/marketplace.json": marketplace(remote)})
+        self.write({"skills/brew/SKILL.md": skill()}, self.tmp / "far")
+        output = self.tmp / "model.json"
+
+        code, _, _ = self.run_cli(
+            "inspect", str(self.root), "-o", str(output), "--plugin-path", f"far={self.tmp / 'far'}"
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.read_text())["plugins"][0]["skills"][0]["name"], "brew")
+
+    def test_usage_errors_exit_with_2(self):
+        self.write({"agents-atlas.yml": "nope: 1"})
+        cases = (
+            ("inspect", str(self.tmp / "missing")),
+            ("inspect", str(self.root)),
+            ("inspect", str(self.root), "--repository", "bad"),
+            ("inspect", str(self.root), "--plugin-path", "bad"),
+        )
+        for args in cases:
+            with self.subTest(args=args):
+                code, _, err = self.run_cli(*args)
+
+                self.assertEqual(code, 2)
+                self.assertTrue(err)
+
+    def test_an_output_that_cannot_be_written_exits_with_1(self):
+        self.write({PLUGIN: manifest()})
+
+        code, _, err = self.run_cli("inspect", str(self.root), "-o", str(self.tmp))
+
+        self.assertEqual(code, 1)
+        self.assertIn("cannot write", err)
