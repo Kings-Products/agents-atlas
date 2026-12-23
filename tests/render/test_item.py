@@ -136,5 +136,20 @@ class SiteOrderTests(SiteCase):
         self.assertLess(touches.text.index("second"), touches.text.index("first"))
 
 
+class TaskEntryTests(SiteCase):
+    def test_a_task_under_never_or_inputs_has_a_box_in_place_of_its_mark(self):
+        entries = "- [ ] `mode`: how\n- [x] done already\n"
+        body = f"## Never\n\n{entries}\n## Inputs\n\n{entries}"
+        files = {PLUGIN: manifest("solo"), "agents/a.md": agent("a", body=body)}
+        page = read_page(self.build(files), "agents/a.html")
+
+        for ident in ("never", "receives"):
+            with self.subTest(section=ident):
+                (section,) = page.find("section", id=ident)
+                self.assertNotIn("[", section.text)
+        labels = [e.attrs["aria-label"] for e in page.find("span", cls="box")]
+        self.assertEqual(labels, ["To do", "Done"] * 4)
+
+
 if __name__ == "__main__":
     unittest.main()
