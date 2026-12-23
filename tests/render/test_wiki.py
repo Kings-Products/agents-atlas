@@ -1,7 +1,10 @@
+import time
 import unittest
+from unittest.mock import patch
 
 from agents_atlas import ConfigError
-from agents_atlas._guides import load_guides, page_key, read_guides
+from agents_atlas._files import Tree
+from agents_atlas.render._wiki import load_guides, page_key, read_guides
 from helpers import RepoCase
 
 SIDEBAR = """
@@ -116,6 +119,90 @@ class SidebarTests(GuidesCase):
 
     def test_names_that_differ_in_case_and_spaces_are_one_page(self):
         self.assertEqual(page_key("./Named Paths.MD"), page_key("named-paths"))
+
+
+class TitleTests(GuidesCase):
+    def guide(self, text: str):
+        return read_guides(self.wiki({"Page.md": text})).pages[0]
+
+    def test_a_title_is_read_as_markdown(self):
+        for written, title in (
+            ("# Working with C#", "Working with C#"),
+            ("# A *new* `tool` ##", "A new tool"),
+            ("# Read &amp; write", "Read & write"),
+            ("# See [[the rules|Rules]]", "See the rules"),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(self.guide(f"{written}\n\nText.\n").title, title)
+
+    def test_labels_and_section_titles_of_the_sidebar_are_read_as_markdown(self):
+        sidebar = (
+            "## Using C#\n- [*New* &amp; C#](Page)\n**A `b` &amp; c**\n- [![b](x.png)](Other)\n"
+        )
+
+        guides = read_guides(self.wiki({"_Sidebar.md": sidebar, "Page.md": "x", "Other.md": "x"}))
+
+        self.assertEqual(self.titles(guides), [("Using C#", ["New & C#"]), ("A b & c", ["Other"])])
+
+    def test_indented_code_and_a_list_item_are_no_title(self):
+        for text in ("    # x\n\nText.\n", "- item\n===\n\nText.\n"):
+            with self.subTest(text=text):
+                found = self.guide(text)
+
+                self.assertEqual((found.title, found.heading, found.body), ("Page", "", text))
+
+    def test_a_title_after_a_comment_is_found(self):
+        found = self.guide("<!-- note -->\n# Title\n\nText.\n")
+
+        self.assertEqual((found.title, found.body.count("Title")), ("Title", 0))
+
+    def test_front_matter_is_left_out(self):
+        found = self.guide("---\ntitle: Other\ntags: [a]\n---\n\n# Real\n\nText.\n")
+
+        self.assertEqual((found.title, found.body.strip()), ("Real", "Text."))
+
+    def test_prose_between_two_rules_is_not_front_matter(self):
+        text = "---\n\nJust words.\n\n---\n\nMore.\n"
+
+        self.assertEqual(self.guide(text).body, text)
+
+    def test_a_file_name_that_is_not_utf8_gives_a_clean_title(self):
+        children = [("caf\udce9.md", False)]
+        with (
+            patch.object(Tree, "children", return_value=children),
+            patch.object(Tree, "text", return_value="Text.\n"),
+        ):
+            guides = read_guides(self.wiki({}))
+
+        self.assertEqual(guides.pages[0].title, "caf\ufffd")
+        self.assertEqual(guides.pages[0].name, "caf\udce9")
+
+
+class PageNameTests(GuidesCase):
+    def test_two_files_of_one_page_name_publish_the_first(self):
+        guides = read_guides(self.wiki({"A-b.md": "first", "a b.md": "second"}))
+
+        self.assertEqual(len(guides.pages), 1)
+        ((_, reason),) = self.reported(guides)
+        self.assertRegex(reason, "same page name as .*, not published")
+
+    def test_links_in_fenced_code_of_the_sidebar_are_not_listed(self):
+        sidebar = "[A](A)\n```\n[B](B)\n**Not a section**\n```\n"
+
+        guides = read_guides(self.wiki({"_Sidebar.md": sidebar, "A.md": "a", "B.md": "b"}))
+
+        self.assertEqual(self.titles(guides), [("", ["A"])])
+
+
+class SidebarSpeedTests(GuidesCase):
+    def test_a_link_left_open_before_many_spaces_is_read_at_once(self):
+        wiki = self.wiki({"_Sidebar.md": "[a](" + " " * 100_000 + "\n[A](A)\n", "A.md": "a"})
+
+        start = time.monotonic()
+        guides = read_guides(wiki)
+
+        self.assertLess(time.monotonic() - start, 3.0)
+        self.assertEqual([g.name for g in guides.pages], ["A"])
 
 
 class HomeSettingTests(GuidesCase):

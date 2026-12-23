@@ -10,11 +10,14 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
-from ._config import HOME_GUIDES, ConfigError
-from ._files import FileError, Tree
-from ._markdown import Line, heading, lines, plain
-from .model import Problem
-from .reader import read_config
+from .._config import HOME_GUIDES, ConfigError
+from .._files import FileError, Tree
+from .._markdown import lines
+from .._unicode import clean
+from .._yaml import split_front_matter
+from ..model import Problem
+from ..reader import read_config
+from ._markdown import heading_text, plain_text, split_title
 
 SIDEBAR = "_Sidebar.md"
 _SUFFIX = ".md"
@@ -23,12 +26,10 @@ _BOLD = re.compile(r"^(?:[-*+][ \t]+)?(\*\*|__)(.+)\1:?$")
 _LINK = re.compile(
     r"\[\[(?P<first>[^\[\]|]+)(?:\|(?P<second>[^\[\]]+))?\]\]"
     r"|(?<!!)\[(?P<label>(?:[^\[\]]|\[[^\[\]]*\])*)\]"
-    r"\([ \t]*(?P<address><[^<>]*>|(?:[^()\s]|\([^()\s]*\))*)(?:[ \t]+\"[^\"]*\")?[ \t]*\)"
+    r"\([ \t]*(?P<address><[^<>]*>|(?:[^()\s]|\([^()\s]*\))+)(?:[ \t]+\"[^\"]*\")?[ \t]*\)"
 )
 _SCHEME = re.compile(r"[a-z][a-z0-9+.-]*:|//", re.IGNORECASE)
 _WEB = re.compile(r"[a-z][a-z0-9+.-]*://|mailto:", re.IGNORECASE)
-_IMAGE = re.compile(r"!\[[^\[\]]*\]\([^()]*\)")
-_UNDERLINE = re.compile(r"^ {0,3}=+[ \t]*$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,7 +206,7 @@ def _listed_sections(tree: Tree, files: dict[str, str]) -> list[tuple[str, list[
             continue
         links = list(_LINK.finditer(line.text))
         if not links:
-            title = _section_title(line)
+            title = _section_title(line.text.strip())
             if title:
                 sections.append((title, []))
             continue
@@ -231,14 +232,10 @@ def _without_comments(text: str) -> str:
     return first + "".join(part.partition("-->")[2] for part in rest)
 
 
-def _section_title(line: Line) -> str:
+def _section_title(line: str) -> str:
     """The title a line of the sidebar gives, as a heading or in bold; empty for any other."""
-    found = heading(line)
-    text = found[1] if found else line.text.strip()
-    bold = _BOLD.match(text)
-    if not found and not bold:
-        return ""
-    return plain(bold[2] if bold else text)
+    bold = _BOLD.match(line)
+    return plain_text(bold[2]) if bold else heading_text(line)
 
 
 def _target(link: re.Match[str]) -> tuple[str | None, str]:
@@ -254,7 +251,7 @@ def _target(link: re.Match[str]) -> tuple[str | None, str]:
     path = unquote(address.partition("#")[0])
     if external or not path:
         return None, ""
-    return path, plain(_IMAGE.sub("", label))
+    return path, plain_text(label)
 
 
 def _guide(tree: Tree, name: str, label: str | None) -> Guide | None:
@@ -263,19 +260,15 @@ def _guide(tree: Tree, name: str, label: str | None) -> Guide | None:
     except FileError as error:
         tree.report(f"{name}{_SUFFIX}", str(error))
         return None
-    heading, body = _split_title(text)
-    return Guide(name, label or heading or name.replace("-", " "), body, heading)
+    heading, body = split_title(_without_front_matter(text))
+    # A file name that is not UTF-8 carries characters that no page can be written with.
+    title = clean(label or heading or name.replace("-", " "))
+    return Guide(name, title, body, heading)
 
 
-def _split_title(text: str) -> tuple[str, str]:
-    """The level 1 heading that opens a text and the text without it."""
-    rows = text.split("\n")
-    start = next((n for n, row in enumerate(rows) if row.strip()), len(rows))
-    if start == len(rows):
-        return "", text
-    found = heading(Line(start, rows[start].lstrip(" "), fenced=False))
-    if found and found[0] == 1:
-        return plain(found[1]), "\n".join(rows[start + 1 :])
-    if start + 1 < len(rows) and _UNDERLINE.match(rows[start + 1]):
-        return plain(rows[start]), "\n".join(rows[start + 2 :])
-    return "", text
+def _without_front_matter(text: str) -> str:
+    """The text without the YAML block that opens it; two rules around prose are not one."""
+    found = split_front_matter(text)
+    if found.data is None or (found.error and not found.data):
+        return text
+    return found.body

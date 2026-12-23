@@ -19,7 +19,7 @@
 {% elif shell.guide_tree|length == 1 %}
 <p class="label">Guides</p>
 {% endif %}
-<ul class="tree guide-list">
+<ul class="tree guide-list"{% if not group.title and shell.guide_tree|length > 1 %} aria-label="Guides"{% endif %}>
 {% for entry in group.entries %}
 <li><a class="ref guide" href="{{ entry.href }}"{% if entry.current %} aria-current="page"{% endif %}>{{ icon('guide') }}<span>{{ entry.title }}</span></a></li>
 {% endfor %}

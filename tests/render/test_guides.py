@@ -1,9 +1,10 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from agents_atlas._guides import load_guides
 from agents_atlas.render import OptionsError, SiteOptions, build_site
+from agents_atlas.render._wiki import load_guides
 from render.support import (
     FULL_FILES,
     SiteCase,
@@ -249,7 +250,7 @@ class LinkTests(GuidesSiteCase):
 
         self.assertEqual(
             page.find("img")[0].attrs["src"],
-            "https://docs.test/atlas/guides/files/images/flow.png",
+            "https://docs.test/atlas/guides/files/flow.png",
         )
         internal = [h for h in page.hrefs() if not h.startswith(("https://", "#"))]
         self.assertEqual(internal, [])
@@ -270,6 +271,113 @@ class LinkTests(GuidesSiteCase):
         self.assertNotIn("</script>", (site / "assets" / "data.js").read_text(encoding="utf-8"))
 
 
+class IntroTests(GuidesSiteCase):
+    def described(self, text: str) -> list[str]:
+        site = self.site_of({"Page.md": text})
+        return [e.text for e in read_page(site, "guides/index.html").find("small")]
+
+    def test_only_a_paragraph_before_the_first_heading_describes_a_page(self):
+        self.assertEqual(self.described("# T\n\nIntro.\n\n## A\n\nLater.\n"), ["Intro."])
+        self.assertEqual(self.described("# T\n\n#### Index\n\n- [A](#a)\n\nLater.\n"), [])
+
+    def test_a_long_introduction_is_cut_at_a_word(self):
+        for length, expected in ((140, "a" * 140), (141, "word " * 27 + "word…")):
+            with self.subTest(length=length):
+                text = "a" * 140 if length == 140 else ("word " * 40).strip()
+
+                self.assertEqual(self.described(text), [expected])
+
+    def test_comments_are_left_out_except_in_code(self):
+        text = (
+            "<!-- top -->\nBefore <!-- inline --> after.\n\n<!--\nblock\n\nstill\n--> tail\n\n"
+            "`<!-- span -->`\n\n```\n<!-- fenced -->\n```\n\n    <!-- indented -->\n\n"
+            "## Head <!-- h -->\n\n<!-- open\nhidden\n"
+        )
+
+        site = self.site_of({"Page.md": text})
+
+        shown = read_page(site, "guides/Page.html").text()
+        for gone in ("top", "inline", "block", "still", "open", "hidden"):
+            self.assertNotIn(f" {gone} ", f" {shown} ")
+        for kept in ("Before after.", "tail", "<!-- span -->", "<!-- fenced -->"):
+            self.assertIn(kept, shown)
+        self.assertIn("<!-- indented -->", shown)
+        self.assertIn("text-head", read_page(site, "guides/Page.html").ids())
+
+
+class RemovedTitleTests(GuidesSiteCase):
+    def test_the_title_keeps_its_anchor_and_a_link_to_it_goes_to_the_top(self):
+        page = "# Install\n\n[top](#install) [second](#install-1)\n\n## Install\n"
+        other = "[top](Page#install) [second](Page#install-1)\n"
+
+        site = self.site_of({"Page.md": page, "Other.md": other})
+
+        found = self.links(site, "guides/Page.html")
+        self.assertEqual((found["top"], found["second"]), ("#content", "#text-install-1"))
+        found = self.links(site, "guides/Other.html")
+        self.assertEqual((found["top"], found["second"]), ("Page.html", "Page.html#text-install-1"))
+        self.assertEqual(broken_links(site), [])
+
+
+class WikiLinkTests(GuidesSiteCase):
+    def test_a_page_name_with_spaces_or_a_colon_is_found(self):
+        site = self.site_of(
+            {
+                "Start.md": "[[Named paths]] [[Note: x]]\n",
+                "Named-paths.md": "# First\n",
+                "Note:-x.md": "# Second\n",
+            }
+        )
+
+        found = self.links(site, "guides/Start.html")
+
+        self.assertEqual(found["Named paths"], "Named-paths.html")
+        self.assertEqual(found["Note: x"], "Note--x.html")
+
+
+class RepositoryLinkTests(GuidesSiteCase):
+    def linked(self, text: str, files: dict[str, str]) -> dict[str, str]:
+        self.write({**files, "docs/Guide.md": text, "agents-atlas.yml": "guides: {path: docs}\n"})
+        model = self.read(FULL_FILES, repository="acme/tools")
+        site = self.build_model(model, guides=load_guides(self.root, None, None))
+        return self.links(site, "guides/Guide.html")
+
+    def test_a_decoded_absolute_path_is_never_linked(self):
+        (self.root / "docs").mkdir()
+        found = self.linked(
+            "[a](%2Fetc/passwd) [b](back%5Cslash.txt)\n", {"docs/back\\slash.txt": "x"}
+        )
+
+        self.assertNotIn("a", found)
+        self.assertNotIn("b", found)
+
+    def test_an_existing_file_outside_the_repository_is_not_linked(self):
+        self.write({"x.md": "x"}, self.tmp)
+        (self.root / "away").symlink_to(self.tmp, target_is_directory=True)
+
+        found = self.linked("[out](../../x.md) [link](../away/x.md)\n", {})
+
+        self.assertNotIn("out", found)
+        self.assertNotIn("link", found)
+
+    def test_a_hidden_file_is_not_linked(self):
+        found = self.linked("[env](../.env)\n", {".env": "x"})
+
+        self.assertNotIn("env", found)
+
+
+class SidebarLabelTests(GuidesSiteCase):
+    def lists(self, sidebar: str) -> list[str | None]:
+        site = self.site_of({"_Sidebar.md": sidebar, "A.md": "a", "B.md": "b"})
+        return [
+            e.attrs.get("aria-label")
+            for e in read_page(site, "guides/A.html").find("ul", cls="guide-list")
+        ]
+
+    def test_the_untitled_list_is_named_when_others_have_titles(self):
+        self.assertEqual(self.lists("[A](A)\n**More**\n[B](B)\n"), ["Guides", None])
+
+
 class ImageTests(GuidesSiteCase):
     def test_an_image_of_the_folder_is_copied_and_a_web_one_stays_a_link(self):
         site = self.site_of(WIKI, images={"images/flow.png": PNG})
@@ -277,11 +385,9 @@ class ImageTests(GuidesSiteCase):
         page = read_page(site, "guides/Install.html")
 
         image = page.find("img")[0]
-        self.assertEqual(
-            (image.attrs["src"], image.attrs["alt"]), ("files/images/flow.png", "diagram")
-        )
+        self.assertEqual((image.attrs["src"], image.attrs["alt"]), ("files/flow.png", "diagram"))
         self.assertEqual(len(page.find("img")), 1)
-        self.assertEqual((site / "guides/files/images/flow.png").read_bytes(), PNG)
+        self.assertEqual((site / "guides/files/flow.png").read_bytes(), PNG)
 
     def test_nothing_outside_the_folder_is_copied(self):
         (self.tmp / "secret.png").write_bytes(PNG)
@@ -317,6 +423,38 @@ class ImageTests(GuidesSiteCase):
                 "image 'missing.png' not copied: file not found",
             ],
         )
+
+    def test_a_file_and_a_folder_of_one_name_are_both_copied(self):
+        site = self.site_of(
+            {"Page.md": "![a](x%20.png) ![b](x.png/y.png)\n"},
+            images={"x .png": PNG, "x.png/y.png": PNG},
+        )
+
+        copies = sorted(p.name for p in (site / "guides" / "files").iterdir())
+
+        self.assertEqual(copies, ["x.png", "y.png"])
+
+    def test_names_that_differ_only_in_case_do_not_collide(self):
+        site = self.site_of(
+            {"Page.md": "![a](a/flow.png) ![b](b/Flow.png)\n"},
+            images={"a/flow.png": PNG, "b/Flow.png": PNG + b"2"},
+        )
+
+        copies = sorted(p.name for p in (site / "guides" / "files").iterdir())
+
+        self.assertEqual(copies, ["Flow-2.png", "flow.png"])
+
+    def test_an_image_over_the_limit_is_not_copied(self):
+        with patch("agents_atlas.render._images.MAX_IMAGE_BYTES", len(PNG) - 1):
+            site = self.site_of({"Page.md": "![a](a.png)\n"}, images={"a.png": PNG})
+
+        self.assertFalse((site / "guides" / "files").exists())
+        self.assertIn("larger than", self.guides.problems[0].reason)
+
+    def test_an_image_name_with_a_backslash_is_refused(self):
+        site = self.site_of({"Page.md": "![a](a%5Cb.png)\n"}, images={"a\\b.png": PNG})
+
+        self.assertFalse((site / "guides" / "files").exists())
 
     def test_names_that_fit_no_file_system_do_not_collide(self):
         site = self.site_of(
@@ -393,7 +531,7 @@ class SearchTests(GuidesSiteCase):
                 "k": "guide",
                 "p": "Guide",
                 "u": "guides/Rules.html",
-                "s": "Text.",
+                "s": "",
                 "t": "Named paths",
             },
         )

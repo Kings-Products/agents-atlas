@@ -5,13 +5,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from .._guides import Guides
 from ..model import Agent, Command, ItemKind, ItemRef, Model, Plugin, Relation, RelationKind, Skill
 from . import _markdown
 from ._format import LOCAL_SERVICES
 from ._images import GuideImages
 from ._links import PageIndex, PageLinks
 from ._options import SiteOptions
+from ._wiki import Guides
 
 
 @dataclass(frozen=True, slots=True)

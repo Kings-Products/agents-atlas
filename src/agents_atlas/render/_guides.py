@@ -1,21 +1,23 @@
 """The pages of Guides: their home, one page per guide and the block of Home."""
 
-import os
 import posixpath
+import stat
 from dataclasses import dataclass
 from urllib.parse import quote, unquote
 
 from markupsafe import Markup
 
-from .._files import is_ignored
-from .._guides import Guide, page_key
+from .._files import Tree, is_ignored
+from .._unicode import clean
 from ..model import ItemKind, ItemRef, Plugin
 from ._context import SiteContext
 from ._format import subject
+from ._images import is_absolute
 from ._links import GUIDES_PATH, PageLinks, github_url
 from ._markdown import Heading, Resolver, heading_ids, heading_slug, render_blocks
 from ._text import TEXT_PREFIX
 from ._views import Crumb, GuideCard, GuideGroup
+from ._wiki import Guide, page_key
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +85,11 @@ def build_guide_page(ctx: SiteContext, links: PageLinks, guide: Guide) -> GuideP
     order = ctx.guides.pages
     index = order.index(guide)
     rendered = render_blocks(
-        guide.body, _GuideLinks(ctx, links, guide).resolver(), id_prefix=TEXT_PREFIX, top_level=2
+        guide.body,
+        _GuideLinks(ctx, links, guide).resolver(),
+        id_prefix=TEXT_PREFIX,
+        top_level=2,
+        title=guide.heading,
     )
     return GuidePage(
         name=guide.title,
@@ -143,7 +149,7 @@ class _GuideLinks:
         if not fragment or fragment.lower() == heading_slug(guide.heading):
             return page
         if guide.name not in self.ctx.guide_anchors:
-            found = heading_ids(guide.body, TEXT_PREFIX, wiki=True)
+            found = heading_ids(guide.body, TEXT_PREFIX, wiki=True, title=guide.heading)
             self.ctx.guide_anchors[guide.name] = found
         ids = self.ctx.guide_anchors[guide.name]
         for anchor in (fragment, fragment.lower()):
@@ -169,19 +175,21 @@ class _GuideLinks:
         if root is None:
             return None
         inside = self.ctx.guides.tree.root.relative_to(root).as_posix()
-        full = posixpath.normpath(posixpath.join(inside, path))
-        if full == ".." or full.startswith("../"):
+        if is_absolute(path):
             return None
+        full = posixpath.normpath(posixpath.join(inside, path))
         full = "" if full == "." else full
         source = self._source(full)
         if source:
             return self.links.item(source)
         if any(is_ignored(part) for part in full.split("/") if part):
             return None
-        if not os.path.lexists(root / full):
+        # Refuses `..` and links, so nothing tells what exists outside the repository.
+        found = Tree(root, []).info(full)
+        if found is None:
             return None
         here = Plugin("", "", None, None, "", model.repository, False, True, None, None, model.ref)
-        url = github_url(here, full, folder=folder or (root / full).is_dir())
+        url = github_url(here, clean(full), folder=folder or stat.S_ISDIR(found.st_mode))
         return f"{url}#{quote(fragment)}" if url and fragment else url
 
     def _source(self, path: str) -> ItemRef | None:

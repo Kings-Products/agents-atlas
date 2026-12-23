@@ -1,6 +1,6 @@
 """The images of the guides, copied into the site."""
 
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .._files import FileError, Tree, is_ignored
 from ._links import GUIDES_DIR, safe_name
@@ -9,6 +9,11 @@ MAX_IMAGE_BYTES = 10_000_000
 # No SVG: opened by its address, it can run scripts in the origin of the site.
 _SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif"})
 _DIR = f"{GUIDES_DIR}/files"
+
+
+def is_absolute(path: str) -> bool:
+    """Whether a decoded link could start anywhere but where it is written, on any system."""
+    return path.startswith("/") or "\\" in path or bool(PureWindowsPath(path).anchor)
 
 
 class GuideImages:
@@ -35,13 +40,15 @@ class GuideImages:
             return self._paths[path]
         if any(part != ".." and is_ignored(part) for part in parts):
             return self._refuse(guide, path, "hidden file")
+        if is_absolute(path):
+            return self._refuse(guide, path, "absolute path or backslash")
         if PurePosixPath(path).suffix.lower() not in _SUFFIXES:
             return self._refuse(guide, path, "not a PNG, JPEG, GIF, WebP or AVIF image")
         try:
             data = self._tree.data(path, MAX_IMAGE_BYTES)
         except FileError as error:
             return self._refuse(guide, path, str(error))
-        target = self._claim([safe_name(part) for part in parts])
+        target = self._claim(safe_name(parts[-1]))
         self._paths[path] = target
         self._data[target] = data
         return target
@@ -56,9 +63,12 @@ class GuideImages:
     def _refuse(self, guide: str, path: str, reason: str) -> None:
         self._tree.report(guide, f"image {path!r} not copied: {reason}")
 
-    def _claim(self, parts: list[str]) -> str:
-        """A path no other image takes, also on a disk that ignores case."""
-        name = PurePosixPath(*parts)
+    def _claim(self, file: str) -> str:
+        """A path no other image takes, also on a disk that ignores case.
+
+        All copies share one folder, so no name is wanted both for a file and for a folder.
+        """
+        name = PurePosixPath(file)
         target, number = f"{_DIR}/{name}", 1
         while target.casefold() in self._taken:
             number += 1

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from .._guides import Guides
+from ._wiki import Guides
 
 PRODUCT_NAME = "Agents Atlas"
 """The generator, named in the title of Home. Its icon is in `static/favicon.svg`."""

@@ -20,7 +20,6 @@ comes from the files and from git.
 | `_tools.py` | Groups the tools of an agent by service |
 | `_commands.py` | Finds the commands named by the config rules |
 | `_config.py` | The `agents-atlas.yml` config |
-| `_guides.py` | Reads the guides folder and its `_Sidebar.md` |
 | `_files.py` | The only reader of repository files: no links, no paths outside, size and encoding checks |
 | `_yaml.py` | YAML 1.2 loading, front matter and its tolerant fallback |
 | `_unicode.py` | Replaces the lone surrogates that must not reach the model |
@@ -35,6 +34,7 @@ Inside `render/`:
 | `_context.py` | Indexes of the model shared by every page: items, callers, services, code span lookup |
 | `_links.py` | Page paths (collision free), relative links and GitHub addresses |
 | `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, skill and agent pages, guides, Icons, and what surrounds every page |
+| `_wiki.py` | Reads the guides folder and its `_Sidebar.md` |
 | `_images.py` | The images of the guides, copied into the site |
 | `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a skill |
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |

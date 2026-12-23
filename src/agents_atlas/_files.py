@@ -39,11 +39,15 @@ class Tree:
     """Name put on the problems, for a tree of another repository."""
     exclude: Sequence[str] = field(default=())
     """Glob patterns of paths from the root; `*` also matches `/`."""
+    _reported: set[tuple[str, str, str | None]] = field(default_factory=set, init=False, repr=False)
+    """What this tree put in `problems`: looking it up there would get slower with each one."""
 
     def report(self, path: str, reason: str) -> None:
         """Record a problem of the file at `path`."""
         problem = Problem(clean(path), clean(reason), self.plugin)
-        if problem not in self.problems:
+        key = (problem.path, problem.reason, problem.plugin)
+        if key not in self._reported:
+            self._reported.add(key)
             self.problems.append(problem)
 
     def excluded(self, path: str) -> bool:
@@ -55,6 +59,13 @@ class Tree:
     def exists(self, path: str) -> bool:
         """Whether something, a broken link included, is at `path`."""
         return os.path.lexists(self.root / path)
+
+    def info(self, path: str) -> os.stat_result | None:
+        """Stat of `path`, or None when it is missing, leaves the root or goes through a link."""
+        try:
+            return self._stat(path)
+        except (FileError, OSError, ValueError):
+            return None
 
     def folder(self, path: str) -> bool:
         """Whether `path` is a real folder inside the root; a link or an escape is reported."""

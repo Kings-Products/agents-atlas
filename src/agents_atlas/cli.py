@@ -11,10 +11,10 @@ from pathlib import Path
 from . import __version__
 from ._config import ConfigError, is_repository_name
 from ._discovery import RepositoryError
-from ._guides import Guides, load_guides
 from .model import Model
 from .reader import read_repository
 from .render import OptionsError, SiteOptions, build_site
+from .render._wiki import Guides, load_guides
 
 USAGE_EXIT_CODE = 2
 WRITE_ERROR_EXIT_CODE = 1

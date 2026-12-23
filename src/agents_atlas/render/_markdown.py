@@ -13,6 +13,7 @@ from urllib.parse import quote, unquote
 
 from markdown_it import MarkdownIt
 from markdown_it.common.utils import escapeHtml
+from markdown_it.rules_block import StateBlock
 from markdown_it.rules_inline import StateInline
 from markdown_it.token import Token
 from markupsafe import Markup
@@ -25,6 +26,8 @@ _NOTE = re.compile(r"^\[!(\w+)\]\s*")
 _TASK = re.compile(r"^\[([ xX])\] +")
 _WIKI = re.compile(r"\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?\]\]")
 _SUMMARY_LENGTH = 140
+_TOP = "#content"
+"""The element of every page that holds its title."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +67,8 @@ class Resolver:
         link: Turns a relative link into a target; None leaves only its label.
         code: Turns a code span that names something into a link; None leaves it as code.
         image: Turns a relative image source into the address of its copy; None leaves its text.
-        wiki: Whether `[[Page]]` and `[[Name|Page]]` are links.
+        wiki: Whether the text is a wiki page: `[[Page]]` and `[[Name|Page]]` are links and
+            HTML comments are left out.
     """
 
     link: Callable[[str], str | None] = lambda href: None
@@ -74,7 +78,7 @@ class Resolver:
 
 
 def render_blocks(
-    text: str, resolver: Resolver, id_prefix: str = "", top_level: int = 3
+    text: str, resolver: Resolver, id_prefix: str = "", top_level: int = 3, title: str = ""
 ) -> Rendered:
     """Render a text of several blocks.
 
@@ -83,11 +87,15 @@ def render_blocks(
         resolver: Where its links and code spans go.
         id_prefix: Gives headings the ids `<prefix><slug>`; empty gives them none.
         top_level: The HTML level of the highest heading of the text.
+        title: Heading taken from the top of the text: its anchor stays taken, and a link to it
+            goes to the top of the page.
     """
     parser = _parser(resolver.wiki)
     tokens = parser.parse(text)
-    headings = _headings(tokens, id_prefix, top_level)
-    anchors = {heading.ident for heading in headings}
+    headings = _headings(tokens, id_prefix, top_level, title)
+    anchors = {heading.ident: f"#{heading.ident}" for heading in headings}
+    if title:
+        anchors.setdefault(f"{id_prefix}{heading_slug(title)}", _TOP)
     _walk(tokens, resolver, anchors, id_prefix)
     html = parser.renderer.render(tokens, parser.options, {})
     return Rendered(Markup(html), _index(headings))
@@ -103,13 +111,13 @@ def render_inline(text: str, resolver: Resolver | None = None, links: bool = Tru
     """
     parser = _parser(bool(resolver and resolver.wiki))
     tokens = parser.parseInline(text)
-    _walk(tokens, resolver if resolver and links else Resolver(), set(), "", links)
+    _walk(tokens, resolver if resolver and links else Resolver(), {}, "", links)
     return Markup(parser.renderer.render(tokens, parser.options, {}))
 
 
-def heading_ids(text: str, id_prefix: str, wiki: bool = False) -> frozenset[str]:
+def heading_ids(text: str, id_prefix: str, wiki: bool = False, title: str = "") -> frozenset[str]:
     """The ids `render_blocks` gives the headings of a text."""
-    return frozenset(h.ident for h in _headings(_parser(wiki).parse(text), id_prefix, 3))
+    return frozenset(h.ident for h in _headings(_parser(wiki).parse(text), id_prefix, 3, title))
 
 
 def heading_slug(title: str) -> str:
@@ -123,13 +131,40 @@ def heading_titles(text: str, wiki: bool = False) -> list[str]:
     return [_words(tokens[n + 1]) for n, token in enumerate(tokens) if token.type == "heading_open"]
 
 
-def first_paragraph(text: str, wiki: bool = False) -> str:
-    """The first paragraph outside lists, quotes and tables, as plain text cut to a short length.
+def plain_text(text: str) -> str:
+    """One line of a wiki page as a reader sees it, without marks, entities or images."""
+    return " ".join(_words(_parser(wiki=True).parseInline(text)[0]).split())
 
-    A paragraph with no words, such as a row of badges, is passed over.
+
+def heading_text(line: str) -> str:
+    """The plain text of a line that is a heading; empty for any other line."""
+    tokens = _parser(wiki=True).parse(line)
+    if not tokens or tokens[0].type != "heading_open":
+        return ""
+    return " ".join(_words(tokens[1]).split())
+
+
+def split_title(text: str) -> tuple[str, str]:
+    """The level 1 heading that opens a wiki page, as plain text, and the page without it."""
+    text = text.replace("\r", "\n")
+    tokens = _parser(wiki=True).parse(text)
+    if not tokens or tokens[0].type != "heading_open" or tokens[0].tag != "h1":
+        return "", text
+    start, end = tokens[0].map
+    rows = text.split("\n")
+    return " ".join(_words(tokens[1]).split()), "\n".join(rows[:start] + rows[end:])
+
+
+def first_paragraph(text: str, wiki: bool = False) -> str:
+    """The introduction of a text as plain text cut to a short length.
+
+    That is its first paragraph outside lists, quotes and tables, before any heading; empty when
+    there is none. A paragraph with no words, such as a row of badges, is passed over.
     """
     tokens = _parser(wiki).parse(text)
     for n, token in enumerate(tokens):
+        if token.type == "heading_open" and not token.level:
+            break
         if token.type != "paragraph_open" or token.level:
             continue
         found = " ".join(_words(tokens[n + 1]).split())
@@ -157,6 +192,14 @@ def _parser(wiki: bool = False) -> MarkdownIt:
     parser = MarkdownIt("commonmark", {"html": False}).enable("table")
     if wiki:
         parser.inline.ruler.before("link", "wiki_link", _wiki_link)
+        parser.inline.ruler.before("link", "comment", _comment)
+        # Before `html_block`: indented and fenced code are read first, so theirs stay.
+        parser.block.ruler.before(
+            "html_block",
+            "comment",
+            _comment_block,
+            {"alt": ["paragraph", "reference", "blockquote"]},
+        )
     rules = parser.renderer.rules
     rules["code_inline"] = _code_inline
     rules["fence"] = _code_block
@@ -172,12 +215,49 @@ def _wiki_link(state: StateInline, silent: bool) -> bool:
     if not silent:
         target = (found[2] or found[1]).strip()
         if not (_WEB.match(target) or target.startswith("#")):
-            # `./` keeps a page name with a colon from reading as a scheme.
-            target = "./" + quote(target.replace(" ", "-"), safe="#/")
+            # Quoted, so that a page name with a colon does not read as a scheme.
+            target = quote(target, safe="#/")
         state.push("link_open", "a", 1).attrs = {"href": target}
         state.push("text", "", 0).content = found[1].strip()
         state.push("link_close", "a", -1)
     state.pos = found.end()
+    return True
+
+
+def _comment(state: StateInline, silent: bool) -> bool:
+    """Leave out an HTML comment inside a line or paragraph."""
+    if not state.src.startswith("<!--", state.pos) or getattr(state, "no_comment_end", False):
+        return False
+    end = state.src.find("-->", state.pos + 2, state.posMax)
+    if end < 0:
+        # None further on either: not looking again keeps many open comments linear.
+        state.no_comment_end = True
+        return False
+    state.pos = end + 3
+    return True
+
+
+def _comment_block(state: StateBlock, start: int, end: int, silent: bool) -> bool:
+    """Leave out a comment that opens a line, to its end or, left open, to the end of the text."""
+    begin = state.bMarks[start] + state.tShift[start]
+    if state.is_code_block(start) or not state.src.startswith("<!--", begin):
+        return False
+    if silent:
+        return True
+    line, rest = start, ""
+    while line < end:
+        first = begin + 2 if line == start else state.bMarks[line]
+        close = state.src.find("-->", first, state.eMarks[line])
+        if close >= 0:
+            rest = state.src[close + 3 : state.eMarks[line]].strip()
+            break
+        line += 1
+    state.line = min(line + 1, end)
+    if rest:
+        state.push("paragraph_open", "p", 1).map = [line, state.line]
+        inline = state.push("inline", "", 0)
+        inline.content, inline.children, inline.map = rest, [], [line, state.line]
+        state.push("paragraph_close", "p", -1)
     return True
 
 
@@ -204,13 +284,15 @@ def _code_block(tokens: list[Token], index: int, *_: object) -> str:
     )
 
 
-def _headings(tokens: list[Token], id_prefix: str, top_level: int) -> list[Heading]:
+def _headings(
+    tokens: list[Token], id_prefix: str, top_level: int, title: str = ""
+) -> list[Heading]:
     """Give each heading its HTML level, classes and id."""
     opens = [n for n, token in enumerate(tokens) if token.type == "heading_open"]
     if not opens:
         return []
     highest = min(int(tokens[n].tag[1]) for n in opens)
-    taken: set[str] = set()
+    taken = {f"{id_prefix}{heading_slug(title)}"} if title else set()
     repeats: dict[str, int] = {}
     found = []
     for n in opens:
@@ -256,7 +338,7 @@ def _index(headings: list[Heading]) -> tuple[Heading, ...]:
 def _walk(
     tokens: list[Token],
     resolver: Resolver,
-    anchors: set[str],
+    anchors: dict[str, str],
     id_prefix: str,
     links: bool = True,
 ) -> None:
@@ -282,7 +364,7 @@ def _walk(
 def _inline(
     children: list[Token],
     resolver: Resolver,
-    anchors: set[str],
+    anchors: dict[str, str],
     id_prefix: str,
     links: bool,
 ) -> list[Token]:
@@ -309,13 +391,13 @@ def _inline(
     return kept
 
 
-def _href(href: str, resolver: Resolver, anchors: set[str], id_prefix: str) -> str | None:
+def _href(href: str, resolver: Resolver, anchors: dict[str, str], id_prefix: str) -> str | None:
     """The address a link may have, or None to leave only its label."""
     if _SCHEME.match(href):
         return href if _WEB.match(href) else None
     if href.startswith("#"):
         ident = id_prefix + unquote(href[1:])
-        return f"#{ident}" if ident in anchors else None
+        return anchors.get(ident)
     if href.startswith(("/", "\\")):
         return None
     return resolver.link(href)

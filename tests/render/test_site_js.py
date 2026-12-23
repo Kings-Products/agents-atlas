@@ -5,8 +5,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 from agents_atlas import read_repository
-from agents_atlas._guides import read_guides
 from agents_atlas.render import SiteOptions, build_site
+from agents_atlas.render._wiki import read_guides
 from helpers import PLUGIN, RepoCase, agent, manifest, skill
 from render.chrome import find_chrome, needs_chrome, run_page
 from render.support import FULL_FILES
