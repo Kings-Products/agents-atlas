@@ -32,6 +32,9 @@ def dense() -> dict[str, str]:
         body += f"Run `kit tool{n % 4}`.\n"
         if n == 0:
             body += "See `bar:a-bartender-with-a-rather-long-hyphenated-name`.\n"
+        if n == 1:
+            # A command as long as a box of the drawing takes in one line.
+            body += "Run `kit git-prreview-all`.\n"
         files[f"lab/skills/skill-{n}/SKILL.md"] = skill(f"skill-{n}", body=body)
         files[f"lab/skills/skill-{n}/notes.md"] = "Notes.\n"
         # Names of several lengths, so that a narrower box wraps some of them once more.
@@ -434,6 +437,41 @@ class StateBrowserTests(unittest.TestCase):
         self.assertTrue(out["open"])
 
 
+# The narrowest windows that draw: every column in view, names whole, lines on their boxes.
+FITS = (
+    GEOMETRY
+    + """
+const state = () => ({
+  sideways: [...document.querySelectorAll('.fscroll')].filter((s) => s.scrollWidth > s.clientWidth).length,
+  outside: [...document.querySelectorAll('.fnode, .fcol .label')].filter((n) => {
+    if (!n.getClientRects().length) return false;
+    const r = n.getBoundingClientRect(), all = n.closest('.fscroll').getBoundingClientRect();
+    return r.left < all.left - 1 || r.right > all.right + 1 || n.scrollWidth > n.clientWidth + 1;
+  }).map((n) => n.textContent.trim()).slice(0, 5),
+  spilled: [...document.querySelectorAll('.fnode')]
+    .filter((n) => n.getClientRects().length && n.scrollHeight > n.clientHeight + 1)
+    .map((n) => n.textContent.trim()).slice(0, 5),
+  overlaps: overlaps(),
+  ends: ends(),
+  lines: [...document.querySelectorAll('.wires .hit')].filter((p) => p.getClientRects().length)
+    .filter((p) => {
+      const box = p.getBoundingClientRect(), all = p.closest('.fscroll').getBoundingClientRect();
+      return box.left < all.left - 1 || box.right > all.right + 1;
+    }).length,
+});
+out.width = document.querySelector('.fdraw').clientWidth;
+out.states = [state()];
+press('[data-mentions]');
+out.states.push(state());
+press('[data-files]');
+await wait(100);
+out.states.push(state());
+press('[data-mentions]');
+out.states.push(state());
+"""
+)
+
+
 @needs_chrome
 class BrowserTests(unittest.TestCase):
     @classmethod
@@ -491,6 +529,21 @@ class BrowserTests(unittest.TestCase):
 
         self.assertEqual(out["views"], [0, 2])
         self.assertEqual(out["overflow"], 0)
+
+    def test_the_whole_drawing_fits_the_narrowest_windows_that_draw(self):
+        for width in (1101, 1200, 1280):
+            with self.subTest(width=width):
+                out = self.run_on("flow.html", FITS, width=width, height=1000)
+
+                self.assertGreater(out["width"], 600)
+                for state in out["states"]:
+                    count, wrong = state.pop("ends")
+                    self.assertGreater(count, 30)
+                    self.assertEqual(wrong, [])
+                    self.assertEqual(
+                        state,
+                        {"sideways": 0, "outside": [], "spilled": [], "overlaps": 0, "lines": 0},
+                    )
 
     def test_lines_stay_on_their_boxes_when_boxes_move(self):
         out = self.run_on("flow.html", MOVES, before_site_script=OBSERVER, width=1920, height=1000)

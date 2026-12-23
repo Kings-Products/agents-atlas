@@ -33,6 +33,13 @@ _PLACES = {
     False: {_SKILLS: (72, 260), _AGENTS: (738, 260)},
     True: {_SCRIPTS: (20, 256), _SKILLS: (427, 236), _AGENTS: (814, 236)},
 }
+# The same where the room is narrower than the smallest drawing above: less space between columns.
+# The nodes stay wide enough for the heights computed below.
+NARROW = 730
+_NARROW_PLACES = {
+    False: {_SKILLS: (24, 260), _AGENTS: (446, 260)},
+    True: {_SCRIPTS: (12, 200), _SKILLS: (265, 200), _AGENTS: (518, 200)},
+}
 # Characters of a name that surely fit in one line of a node, at the narrowest drawing.
 _CHARS = {False: 21, True: 20}
 _TOP = 45
@@ -85,6 +92,8 @@ class Column:
     left: float
     width: float
     """`left` and `width` are percentages of the drawing."""
+    narrow_left: float
+    narrow_width: float
     nodes: list[Node]
     aside: bool
     """Every node of the column is drawn only while mentions are shown."""
@@ -443,6 +452,7 @@ def _columns(
         if kind not in _PLACES[wide] or not keys:
             continue
         x, width = _PLACES[wide][kind]
+        narrow_x, narrow_width = _NARROW_PLACES[wide][kind]
         places = iter(tops[kind])
         nodes = []
         for key, tall, full in zip(keys, heights[kind], every[kind], strict=True):
@@ -477,6 +487,8 @@ def _columns(
                 *_column_title(kind, scripts),
                 left=round(100 * x / WIDTH, 3),
                 width=round(100 * width / WIDTH, 3),
+                narrow_left=round(100 * narrow_x / NARROW, 3),
+                narrow_width=round(100 * narrow_width / NARROW, 3),
                 nodes=nodes,
                 aside=all(node.aside for node in nodes),
             )

@@ -5,7 +5,7 @@
   'use strict';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
-  const TOP = 45, GAP = 8, BOTTOM = 24, MIDDLE = 17.15;
+  const TOP = 45, GAP = 8, BOTTOM = 24, MIDDLE = 17.15, WIDTH = 1070, NARROWEST = 900;
   const fold = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const press = (button, on) => button.setAttribute('aria-pressed', String(on));
   const graphs = $$('[data-graph]');
@@ -18,6 +18,31 @@
   card.setAttribute('aria-label', 'Where it is written');
   body.append(card);
   let picked = [], origin = null;
+
+  /* The horizontal positions of a line in a drawing narrower than the one the page was made for:
+     the columns have moved, so each end goes to the side of its column it was on. */
+  function across(draw, wire, x1, c1, c2, x2) {
+    const unit = WIDTH / draw.clientWidth;
+    const columns = [wire.dataset.a, wire.dataset.b]
+      .map((id) => $(`.fnode[data-node="${id}"]`, draw).closest('.fcol'));
+    const ends = [x1, x2].map((x, i) => {
+      const column = columns[i];
+      const from = parseFloat(column.style.getPropertyValue('--left')) * WIDTH / 100;
+      const to = from + parseFloat(column.style.getPropertyValue('--width')) * WIDTH / 100;
+      const right = Math.abs(x - to) < Math.abs(x - from);
+      return { right, x: (column.offsetLeft + (right ? column.offsetWidth : 0)) * unit };
+    });
+    const [a, b] = ends;
+    const end = b.x + (b.right ? 3 : -3);
+    if (columns[0] !== columns[1]) {
+      const half = (end - a.x) / 2;
+      return [a.x, a.x + half, end - half, end];
+    }
+    /* a line inside a column leaves it, without leaving the drawing */
+    const room = (a.right ? WIDTH - a.x : a.x) - 2;
+    const out = Math.sign(c1 - x1) * Math.min(Math.abs(c1 - x1), room);
+    return [a.x, a.x + out, end + out, end];
+  }
 
   function layout(graph) {
     const draw = $('[data-draw]', graph);
@@ -50,7 +75,8 @@
       const a = tops[wire.dataset.a], b = tops[wire.dataset.b];
       wire.toggleAttribute('hidden', a === undefined || b === undefined);
       if (a === undefined || b === undefined) return;
-      const [x1, c1, c2, x2, head] = wire.dataset.x.split(' ').map(Number);
+      let [x1, c1, c2, x2, head] = wire.dataset.x.split(' ').map(Number);
+      if (draw.clientWidth && draw.clientWidth < NARROWEST) [x1, c1, c2, x2] = across(draw, wire, x1, c1, c2, x2);
       const [da, db] = wire.dataset.o.split(' ').map(Number);
       const y1 = a + MIDDLE + da, y2 = b + MIDDLE + db;
       $$('.hit, .ink', wire).forEach((p) => p.setAttribute('d', `M${x1} ${y1}C${c1} ${y1} ${c2} ${y2} ${x2} ${y2}`));
