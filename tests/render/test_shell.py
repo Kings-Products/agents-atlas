@@ -1,3 +1,4 @@
+import re
 import unittest
 
 from render.support import FULL_FILES, SiteCase, read_page
@@ -35,6 +36,20 @@ class ShellTests(SiteCase):
         self.assertEqual(home.find("title")[0].text, "shop · Agents Atlas")
         self.assertEqual(page.find("title")[0].text, "taste · shop")
         self.assertIn("https://github.com/acme/tools", home.hrefs())
+
+    def test_the_sidebar_names_the_site_beside_the_icon_of_the_product(self):
+        brand = read_page(self.site, "skills/taste.html").find("a", cls="brand")[0]
+        favicon = (self.site / "assets/favicon.svg").read_text(encoding="utf-8")
+
+        html = (self.site / "skills/taste.html").read_text(encoding="utf-8")
+        drawn = html.split('class="brand"', 1)[1].split("</svg>", 1)[0]
+        self.assertEqual(brand.text.strip(), "shop")
+        self.assertEqual(re.findall(r' d="([^"]+)"', drawn), re.findall(r' d="([^"]+)"', favicon))
+
+    def test_every_page_links_the_icon_of_the_product(self):
+        links = read_page(self.site, "skills/taste.html").find("link", rel="icon")
+
+        self.assertEqual([link.attrs["href"] for link in links], ["../assets/favicon.svg"])
 
 
 if __name__ == "__main__":

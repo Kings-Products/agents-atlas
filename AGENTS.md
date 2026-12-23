@@ -42,8 +42,9 @@ Inside `render/`:
 | `templates/`, `static/`, `licenses/` | Pages, `site.css` (tokens first: what `--style` overrides), `site.js`, `flow.js` (drawings only), fonts, licence texts |
 
 A page is a list of `Section`s, each drawn by `templates/sections/<id>.html`: a new section is one
-entry of that list and one template. The product name and icon of the sidebar live only in
-`templates/partials/brand.html`.
+entry of that list and one template. The sidebar shows the site's name (the marketplace's or plugin's) beside the
+product icon, in `templates/partials/brand.html`; the icon there and `static/favicon.svg` are one
+drawing, made for 16 and 20 px.
 
 A leading underscore marks a module that is not public API. Tests mirror `src/`: `tests/test_<module>.py`
 (without the underscore) covers `src/agents_atlas/[_]<module>.py` (`tests/render/` covers
@@ -113,18 +114,46 @@ exclude:                           # paths from the root; `*` also matches `/`
 - Tests mirror `src/` (one module per source module), names state the behaviour, bodies run Given /
   When / Then separated by blank lines, one behaviour per test.
 
+## Documentation
+
+The pages of the site are in the repository's wiki, not here; `_Sidebar.md` of the wiki says which
+pages go to the site, their order and names. `docs/` holds the theme and `python -m docs`, which
+builds the site from the wiki with Zensical into `build/docs-site` and checks it.
+
+| Module | Role |
+|---|---|
+| `docs/__main__.py` | Gets the wiki (`DOCS_WIKI`, or a clone of the published one), builds and checks |
+| `docs/wiki.py` | The sidebar and the conversion of wiki links |
+| `docs/checks.py` | Empty pages, anchors, README links, the CLI option tables of `CLI.md` and the key tables of `Configuration.md` |
+| `docs/assets/`, `docs/config.yml`, `docs/logo.svg` | Theme; `icon.svg` is the product icon at 24 px and up, `favicon.svg` the 16 px one |
+
+A new command, option or config key fails the build until its wiki page lists it. A text change goes
+in the wiki branch `pr-<number>` of its pull request.
+
+## Releases
+
+| Workflow | Does |
+|---|---|
+| `main.yml` | On a push to `main`: tag and GitHub Release (from the PR title), `deploy / pypi`, then the site |
+| `site-publish.yml` | Publishes the documentation on GitHub Pages; called by the release, or run by hand from `main` |
+| `wiki-sync.yml` | Publishes the wiki branch of a merged PR |
+
+PyPI trusts `main.yml` and the `pypi` environment (trusted publishing, project `agents-atlas`): renaming
+either one breaks publishing. `README.md` is also the PyPI page, so its links are absolute.
+
 ## Commands
 
-- Install: `pip install -e . ruff`
+- Install: `pip install -e . ruff`; for the documentation, `pip install -e '.[docs]'`
 - Tests (same as CI): `python -m unittest discover -s tests`
 - Lint: `ruff check . && ruff format --check .` (the CI pins the ruff version)
+- Documentation site: `DOCS_WIKI=<folder of the wiki> python -m docs`
 
 ## Rules
 
 - Everything committed is in English.
 - Workflow YAML never holds inline script logic: it only calls reusable workflows and actions. A step
   that needs multi-line shell is a stop-and-ask, not a `run:` block.
-- One workflow per PR (`pr.yml`: Verify, Tests, Result). Automatic runs only on ready (non-draft) PRs.
+- One workflow per PR (`pr.yml`: Verify, Tests and Docs, Result). Automatic runs only on ready (non-draft) PRs.
   `title-recheck.yml` depends on the job name `Verify` and the step name `PR title`.
 - CI runs on PRs to `main` and `epic/**`: work that takes several PRs goes through an epic branch.
 - The version comes from git tags (hatch-vcs); never write it in a file.

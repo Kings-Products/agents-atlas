@@ -14,6 +14,10 @@ _REPOSITORY = re.compile(r"[A-Za-z0-9][\w-]*/(?!\.{1,2}$)[\w.-]+", re.ASCII)
 _PREFIX = re.compile(r"[\w.-]+(?: [\w.-]+)*")
 COMMAND_NAME = r"[a-z][\w-]*"
 """The word after a prefix that names a command."""
+FILE_KEYS = ("commands", "exclude")
+"""The keys of the config file."""
+RULE_KEYS = ("prefix", "repository", "folders", "ignore")
+"""The keys of one rule of `commands`."""
 
 
 class ConfigError(Exception):
@@ -77,7 +81,7 @@ def parse_config(text: str, label: str) -> Config:
 def _config(data: Any) -> Config:
     if data is None:
         return Config()
-    _check_keys(data, {"commands", "exclude"}, "the file")
+    _check_keys(data, FILE_KEYS, "the file")
     rules = tuple(
         _rule(entry, f"commands[{index}]")
         for index, entry in enumerate(_list(data.get("commands"), "commands"))
@@ -87,7 +91,7 @@ def _config(data: Any) -> Config:
 
 
 def _rule(entry: Any, where: str) -> CommandRule:
-    _check_keys(entry, {"prefix", "repository", "folders", "ignore"}, where)
+    _check_keys(entry, RULE_KEYS, where)
     prefix = _text(entry.get("prefix"), f"{where}.prefix")
     if not _PREFIX.fullmatch(prefix):
         raise ConfigError(f"{where}.prefix must be plain words")
@@ -126,7 +130,7 @@ def _folder(value: Any, where: str) -> str:
     return folder.as_posix()
 
 
-def _check_keys(data: Any, allowed: set[str], where: str) -> None:
+def _check_keys(data: Any, allowed: tuple[str, ...], where: str) -> None:
     if not isinstance(data, dict):
         raise ConfigError(f"{where} must be a mapping")
     unknown = sorted(str(key) for key in data if key not in allowed)

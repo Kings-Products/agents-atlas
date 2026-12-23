@@ -85,6 +85,7 @@ class WriteAssetsTests(unittest.TestCase):
         self.assertEqual(sheets, ["site.css"])
         self.assertTrue((assets / "site.js").is_file())
         self.assertTrue((assets / "flow.js").is_file())
+        self.assertTrue((assets / "favicon.svg").is_file())
         self.assertEqual(len(list((assets / "fonts").glob("*.woff2"))), 3)
         self.assertEqual(
             sorted(p.name for p in (assets / "licenses").iterdir()),

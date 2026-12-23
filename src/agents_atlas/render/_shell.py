@@ -1,7 +1,7 @@
 """The frame of a page: title, assets, sidebar tree and footer."""
 
 from ..model import ItemKind, ItemRef, Plugin
-from ._assets import FLOW_JS, SITE_JS
+from ._assets import FAVICON, FLOW_JS, SITE_JS
 from ._context import SiteContext
 from ._format import plural
 from ._links import FLOW_PATH, ICONS_PATH, INDEX_PATH, PageLinks, github_url
@@ -34,6 +34,8 @@ def build_shell(
     return Shell(
         title=f"{title} · {ctx.site_name}" if title else f"{ctx.site_name} · {PRODUCT_NAME}",
         description=description,
+        site_name=ctx.site_name,
+        favicon=links.asset(FAVICON),
         root=links.root,
         stylesheets=[links.asset(name) for name in stylesheets],
         data_script=links.asset(DATA_JS),
