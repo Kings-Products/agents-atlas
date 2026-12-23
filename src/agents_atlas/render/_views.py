@@ -129,6 +129,8 @@ class Shell:
 
     title: str
     description: str
+    site_name: str
+    favicon: str
     root: str
     stylesheets: list[str]
     data_script: str

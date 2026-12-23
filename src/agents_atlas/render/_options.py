@@ -5,7 +5,7 @@ from enum import StrEnum
 from pathlib import Path
 
 PRODUCT_NAME = "Agents Atlas"
-"""The generator. The sidebar shows it as text, in `templates/partials/brand.html`."""
+"""The generator, named in the title of Home. Its icon is in `static/favicon.svg`."""
 
 
 class Style(StrEnum):
