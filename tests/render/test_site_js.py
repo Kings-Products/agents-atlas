@@ -236,7 +236,10 @@ out.first = [first.classList.contains('folded'), getComputedStyle(first).marginT
 
 HEIGHT = """
 const page = document.documentElement;
-out.extra = page.scrollHeight - Math.ceil(document.body.getBoundingClientRect().height);
+const status = [...document.querySelectorAll('.sr[role=status]')];
+const height = page.scrollHeight;
+status.forEach((node) => node.remove());
+out.extra = [status.length, height - page.scrollHeight];
 """
 
 
@@ -277,7 +280,7 @@ class LayoutBrowserTests(unittest.TestCase):
     def test_the_status_of_the_copy_buttons_adds_no_height(self):
         out = self.run_on("icons.html", HEIGHT, width=1200, height=900)
 
-        self.assertEqual(out["extra"], 0)
+        self.assertEqual(out["extra"], [1, 0])
 
 
 @unittest.skipUnless(CHROME, "no Chrome on this machine")
