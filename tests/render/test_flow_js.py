@@ -22,11 +22,16 @@ def dense() -> dict[str, str]:
         "lab/.claude-plugin/plugin.json": manifest("lab"),
         "bar/.claude-plugin/plugin.json": manifest("bar"),
         "bar/skills/pour/SKILL.md": skill("pour"),
+        "bar/agents/a-bartender-with-a-rather-long-hyphenated-name.md": agent(
+            "a-bartender-with-a-rather-long-hyphenated-name"
+        ),
     }
     for n in range(SKILLS):
         body = "".join(f"Call the `agent-{(n + k) % AGENTS}` agent.\n" for k in range(5))
         body += f"See `agent-{(n + 6) % AGENTS}` and `skill-{(n + 3) % SKILLS}`.\n"
         body += f"Run `kit tool{n % 4}`.\n"
+        if n == 0:
+            body += "See `bar:a-bartender-with-a-rather-long-hyphenated-name`.\n"
         files[f"lab/skills/skill-{n}/SKILL.md"] = skill(f"skill-{n}", body=body)
         files[f"lab/skills/skill-{n}/notes.md"] = "Notes.\n"
     for n in range(AGENTS):
@@ -108,6 +113,24 @@ document.querySelector('[data-view=list]').click();
 out.after = [shown('.fdraw'), shown('.flist')];
 """
 
+ASIDE = """
+const draw = () => document.querySelector('[data-graph=lab] .fdraw');
+const aside = () => draw().querySelector('.fnode[data-aside]');
+const clipped = () => [...document.querySelectorAll('.fnode')]
+  .filter((n) => n.getClientRects().length && n.scrollHeight > n.clientHeight + 1)
+  .map((n) => `${n.textContent.trim()} ${n.scrollHeight} ${n.clientHeight} ${n.offsetWidth}`);
+const state = () => [aside().getClientRects().length, draw().offsetHeight];
+out.start = state();
+document.querySelector('[data-mentions]').click();
+out.shown = state();
+out.clipped = clipped();
+document.querySelector('[data-mentions]').click();
+out.back = state();
+const find = document.querySelector('[data-flow-q]');
+find.value = 'bartender'; find.dispatchEvent(new Event('input'));
+out.filtered = aside().getClientRects().length;
+"""
+
 NARROW = """
 const shown = (selector) => [...document.querySelectorAll(selector)]
   .filter((e) => e.getClientRects().length).length;
@@ -153,10 +176,19 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual((out["overlaps"], out["overlapsFiltered"]), (0, 0))
         self.assertEqual(out["filtered"][1], 0)
         self.assertTrue(out["empty"])
-        self.assertEqual(out["cleared"], AGENTS)
+        self.assertEqual(out["cleared"], AGENTS + 2)
         self.assertEqual(out["picked"], [0, 1])
         self.assertEqual(out["before"][0], 2)
         self.assertEqual(out["after"], [0, 2])
+
+    def test_another_plugin_that_is_only_mentioned_comes_and_goes_with_the_mentions(self):
+        out = self.run_on("flow.html", ASIDE, width=1200, height=900)
+
+        self.assertEqual((out["start"][0], out["shown"][0], out["back"][0]), (0, 1, 0))
+        self.assertGreaterEqual(out["shown"][1], out["start"][1])
+        self.assertEqual(out["back"][1], out["start"][1])
+        self.assertEqual(out["clipped"], [])
+        self.assertEqual(out["filtered"], 0)
 
     def test_a_narrow_window_shows_the_list_without_scrolling_sideways(self):
         out = self.run_on("flow.html", NARROW, width=600, height=900)

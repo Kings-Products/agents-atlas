@@ -6,6 +6,7 @@ nodes are filtered out, so the two must stay alike. The same relations are also 
 what small screens show.
 """
 
+import re
 from dataclasses import dataclass
 from math import ceil
 
@@ -33,13 +34,16 @@ _PLACES = {
     True: {_SCRIPTS: (20, 256), _SKILLS: (427, 236), _AGENTS: (814, 236)},
 }
 # Characters of a name that surely fit in one line of a node, at the narrowest drawing.
-_CHARS = {False: 24, True: 21}
+_CHARS = {False: 21, True: 20}
 _TOP = 45
 _GAP = 8
 _BOTTOM = 24
 _HEAD = 14
 _LINE = 20.3
 _FILES = 27
+_FOREIGN = 24
+# A browser may break a line after a space, or after a hyphen that a digit does not follow.
+_BREAKS = re.compile(r"(?<= )|(?<=-)(?!\d)")
 _VERBS = {"calls": "calls", "mentions": "only mentions", "script": "runs"}
 
 
@@ -67,6 +71,8 @@ class Node:
     """What the filter of the page matches."""
     y: float
     height: float
+    aside: bool
+    """Only mentioned, from another plugin: drawn only while mentions are shown."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +86,8 @@ class Column:
     width: float
     """`left` and `width` are percentages of the drawing."""
     nodes: list[Node]
+    aside: bool
+    """Every node of the column is drawn only while mentions are shown."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +105,8 @@ class Wire:
     offsets: str
     label: str
     href: str | None
+    aside: bool
+    """One of its ends is drawn only while mentions are shown."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -370,7 +380,8 @@ def _graph(ctx: SiteContext, links: PageLinks, plugin: Plugin, prefix: str) -> G
             f"{plural(len(edges), 'line')}), so it is only listed."
         )
         return Graph(plugin.name, 0, [], [], rows, mentions, reason)
-    drawn, height = _columns(ctx, links, plugin, columns, scripts)
+    aside = {target for target in outside if target not in users}
+    drawn, height = _columns(ctx, links, plugin, columns, scripts, aside)
     wires = _wires(drawn, columns, edges, prefix)
     return Graph(plugin.name, height, drawn, wires, rows, mentions, None)
 
@@ -381,6 +392,7 @@ def _columns(
     plugin: Plugin,
     columns: dict[str, list[ItemRef | str]],
     scripts: dict[str, ScriptNode],
+    aside: set[ItemRef],
 ) -> tuple[list[Column], float]:
     """Give every node its height and place."""
     wide = bool(columns[_SCRIPTS])
@@ -395,20 +407,26 @@ def _columns(
         heights[kind] = []
         for key in keys:
             name = key if isinstance(key, str) else key.name
-            lines = ceil(len(name) / chars)
+            lines = _wrapped(name, chars)
             foreign = isinstance(key, ItemRef) and key.plugin != plugin.name
-            extra = (_FILES if files.get(key) else 0) + (_LINE if foreign else 0)
+            extra = (_FILES if files.get(key) else 0) + (_FOREIGN if foreign else 0)
             heights[kind].append(round(_HEAD + _LINE * lines + extra, 1))
-    inner = max(sum(h) + _GAP * max(len(h) - 1, 0) for h in heights.values())
+    every, _ = _stack(heights)
+    shown = {
+        kind: [tall for key, tall in zip(keys, heights[kind], strict=True) if key not in aside]
+        for kind, keys in columns.items()
+    }
+    tops, visible = _stack(shown)
     drawn, index = [], 0
     for kind, keys in columns.items():
         if kind not in _PLACES[wide] or not keys:
             continue
         x, width = _PLACES[wide][kind]
-        free = inner - sum(heights[kind]) - _GAP * (len(keys) - 1)
-        y = _TOP + free / (2 * len(keys))
+        places = iter(tops[kind])
         nodes = []
-        for key, tall in zip(keys, heights[kind], strict=True):
+        for key, tall, full in zip(keys, heights[kind], every[kind], strict=True):
+            hidden = key in aside
+            y = full if hidden else next(places)
             foreign = None
             if isinstance(key, str):
                 kind_name, link, script = "script", None, scripts[key]
@@ -428,10 +446,10 @@ def _columns(
                     " ".join(words).lower().strip(),
                     round(y, 1),
                     tall,
+                    hidden,
                 )
             )
             index += 1
-            y += tall + _GAP + free / len(keys)
         drawn.append(
             Column(
                 kind,
@@ -439,9 +457,41 @@ def _columns(
                 left=round(100 * x / WIDTH, 3),
                 width=round(100 * width / WIDTH, 3),
                 nodes=nodes,
+                aside=all(node.aside for node in nodes),
             )
         )
-    return drawn, round(_TOP + inner + _BOTTOM, 1)
+    return drawn, round(_TOP + visible + _BOTTOM, 1)
+
+
+def _wrapped(name: str, chars: int) -> int:
+    """How many lines a name takes in a node that fits `chars` characters in one."""
+    lines, used = 1, 0
+    for part in _BREAKS.split(name):
+        length = len(part.rstrip())
+        if used and used + length > chars:
+            lines, used = lines + 1, 0
+        if length > chars:
+            lines += ceil(length / chars) - 1
+            used = (length - 1) % chars + 1
+        else:
+            used += len(part)
+    return lines
+
+
+def _stack(heights: dict[str, list[float]]) -> tuple[dict[str, list[float]], float]:
+    """The top of every node, each column spread over the height of the tallest one."""
+    inner = max(sum(h) + _GAP * max(len(h) - 1, 0) for h in heights.values())
+    tops: dict[str, list[float]] = {}
+    for kind, found in heights.items():
+        tops[kind] = []
+        if not found:
+            continue
+        free = inner - sum(found) - _GAP * (len(found) - 1)
+        y = _TOP + free / (2 * len(found))
+        for tall in found:
+            tops[kind].append(y)
+            y += tall + _GAP + free / len(found)
+    return tops, inner
 
 
 def _column_title(kind: str, scripts: dict[str, ScriptNode]) -> tuple[str, str | None]:
@@ -525,6 +575,7 @@ def _wires(
                 offsets=f"{shift[number, 'a']} {shift[number, 'b']}",
                 label=f"{source} {_VERBS[edge.kind]} {target}",
                 href=edge.places[0].href,
+                aside=nodes[a].aside or nodes[b].aside,
             )
         )
     return wires

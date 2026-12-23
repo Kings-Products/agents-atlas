@@ -538,12 +538,12 @@ html:not(.js) .js-only { display: none; }
 .fdraw { position: relative; min-width: 900px; }
 .fcol { position: absolute; top: 0; bottom: 0; z-index: 1; pointer-events: none; }
 .fcol .label { margin-top: var(--s4); line-height: 21px; white-space: nowrap; }
-.fcol .outside-title { display: flex; justify-content: space-between; gap: var(--s2); text-decoration: none; }
+.fcol .outside-title { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); text-decoration: none; }
 .fcol .label a, .fcol .fnode { pointer-events: auto; }
 .fcol ul { list-style: none; }
 .fnode { position: absolute; left: 0; width: 100%; overflow: hidden; background: var(--bg); border: 1px solid var(--strong); border-radius: var(--r); font-size: var(--t-ui); line-height: 1.4; }
 .fnode > .ref { display: flex; padding: 6px 10px; }
-.fnode > .ref > span, .fnode > .ref > code { line-height: 20.3px; word-break: break-all; }
+.fnode > .ref > span, .fnode > .ref > code { line-height: 20.3px; overflow-wrap: anywhere; }
 .fnode:focus-within { overflow: visible; }
 .fnode:has(details[open]) { overflow: visible; z-index: 2; }
 .fnode.hot { border-color: currentColor; background: var(--raised); }

@@ -150,20 +150,25 @@
   const empty = $('[data-flow-empty]');
   function filter() {
     const query = fold(state.q.trim());
+    const mentions = body.classList.contains('flow-mentions');
     let any = false;
     graphs.forEach((graph) => {
       const name = graph.dataset.graph;
       const named = !query || fold(name).includes(query);
-      const nodes = $$('.fnode', graph), rows = $$('.lrow', graph);
+      const all = $$('.fnode', graph), rows = $$('.lrow', graph);
+      /* a node of another plugin that is only mentioned is there while mentions are */
+      const nodes = all.filter((n) => mentions || !('aside' in n.dataset));
       const hit = new Set(nodes.filter((n) => named || fold(n.dataset.text).includes(query)).map((n) => n.dataset.node));
       const keep = new Set(hit);
       $$('.wire:not(.mentions)', graph).forEach((w) => {
         if (hit.has(w.dataset.a)) keep.add(w.dataset.b);
         if (hit.has(w.dataset.b)) keep.add(w.dataset.a);
       });
-      nodes.forEach((n) => { n.hidden = !keep.has(n.dataset.node); });
+      all.forEach((n) => { n.hidden = !keep.has(n.dataset.node) || !nodes.includes(n); });
       rows.forEach((r) => { r.hidden = !named && !fold(r.dataset.text).includes(query); });
-      const left = keep.size > 0 || rows.some((r) => !r.hidden);
+      const drawing = $('.fscroll', graph);
+      const left = drawing && getComputedStyle(drawing).display !== 'none'
+        ? keep.size > 0 : rows.some((r) => !r.hidden);
       graph.hidden = Boolean(state.plugin && state.plugin !== name) || (!left && Boolean(query));
       any = any || !graph.hidden;
       if (!graph.hidden) layout(graph);
@@ -175,10 +180,12 @@
     if (button && button.dataset.view) {
       body.classList.toggle('flow-as-list', button.dataset.view === 'list');
       $$('[data-view]').forEach((v) => press(v, v.dataset.view === button.dataset.view));
+      filter();
       close(false);
     } else if (button && 'mentions' in button.dataset) {
       const on = body.classList.toggle('flow-mentions');
       $$('[data-mentions]').forEach((b) => press(b, on));
+      filter();
       close(false);
     } else if (button && 'files' in button.dataset) {
       const open = button.getAttribute('aria-pressed') !== 'true';
@@ -199,6 +206,7 @@
       $('[data-flow-q]').focus();
     } else if (!card.hidden && !card.contains(event.target) && !event.target.closest('.wire')) close(false);
   });
+  matchMedia('(max-width: 1100px)').addEventListener('change', filter);
   const search = $('[data-flow-q]');
   if (search) search.addEventListener('input', () => { state.q = search.value; filter(); });
   const select = $('[data-flow-select]');

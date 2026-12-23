@@ -110,7 +110,7 @@ class FlowPageTests(SiteCase):
 
     def test_the_nodes_of_a_column_do_not_overlap(self):
         for column in re.findall(r'<div class="fcol .*?</ul></div>\n', self.html, re.DOTALL):
-            found = re.findall(r'style="top:([\d.]+)px;height:([\d.]+)px"', column)
+            found = re.findall(r'data-h="[\d.]+" style="top:([\d.]+)px;height:([\d.]+)px"', column)
             boxes = sorted((float(top), float(height)) for top, height in found)
             for (top, height), (next_top, _) in itertools.pairwise(boxes):
                 self.assertLessEqual(top + height, next_top)
@@ -134,6 +134,52 @@ class FlowPageTests(SiteCase):
         found = page.sections()
         self.assertEqual(found.index("map"), found.index("install") + 1)
         self.assertTrue(page.find("div", cls="fdraw"))
+
+
+class OtherPluginTests(SiteCase):
+    def lab(self, body: str):
+        site = self.build(
+            {
+                MARKETPLACE: marketplace(
+                    {"name": "lab", "source": "./lab"}, {"name": "far", "source": "./far"}
+                ),
+                "lab/.claude-plugin/plugin.json": manifest("lab"),
+                "lab/skills/brew/SKILL.md": skill("brew", body=body),
+                "far/.claude-plugin/plugin.json": manifest("far"),
+                "far/agents/roaster.md": agent("roaster"),
+            }
+        )
+        return read_page(site, "plugins/lab.html")
+
+    def test_an_item_only_mentioned_is_left_out_of_the_drawing_until_mentions_are_shown(self):
+        page = self.lab("See `far:roaster`.\n")
+
+        node = page.find("li", cls="agent")[0]
+        self.assertIn("hidden", node.attrs)
+        self.assertIn("data-aside", node.attrs)
+        self.assertIn("hidden", page.find("div", cls="agents")[0].attrs)
+        self.assertIn("hidden", page.find(None, cls="wire")[0].attrs)
+
+    def test_an_item_that_is_called_is_always_drawn(self):
+        page = self.lab("Call the `far:roaster` agent.\n\nSee `far:roaster`.\n")
+
+        self.assertNotIn("hidden", page.find("li", cls="agent")[0].attrs)
+        self.assertEqual([w for w in page.find(None, cls="wire") if "hidden" in w.attrs], [])
+
+    def test_the_drawing_takes_no_room_for_what_it_hides(self):
+        alone = self.lab("Text.\n").find("div", cls="fdraw")[0].attrs["style"]
+        aside = self.lab("See `far:roaster`.\n").find("div", cls="fdraw")[0].attrs["style"]
+
+        self.assertEqual(aside, alone)
+
+
+class NameWrapTests(unittest.TestCase):
+    def test_a_long_name_wraps_at_its_hyphens(self):
+        self.assertEqual(_flow._wrapped("code-documentation-code-reviewer", 24), 2)
+        self.assertEqual(_flow._wrapped("aaaaaaaaaa-bbbbbbbbbb-cccccccccc", 12), 3)
+
+    def test_a_name_with_no_place_to_break_is_cut(self):
+        self.assertEqual(_flow._wrapped("a" * 50, 24), 3)
 
 
 class AnyRepositoryTests(SiteCase):
