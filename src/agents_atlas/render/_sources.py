@@ -5,7 +5,6 @@ import re
 from markdown_it import MarkdownIt
 
 from .. import _markdown
-from .._plugin import _INPUT, _LIMITS, _OUTPUT
 
 _MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])[ \t]+")
 
@@ -13,19 +12,19 @@ _MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])[ \t]+")
 def limits(body: str) -> list[str]:
     """The entries of the section of what an item never does, as written."""
     lines = _markdown.lines(body)
-    return _entries(_markdown.section_text(_markdown.section(lines, _LIMITS, steps_too=False)))
+    return _entries(_markdown.section_text(_markdown.limits_section(lines)))
 
 
 def inputs(body: str) -> list[str]:
     """The entries of the input section, as written."""
     lines = _markdown.lines(body)
-    return _entries(_markdown.section_text(_markdown.section(lines, _INPUT)))
+    return _entries(_markdown.section_text(_markdown.input_section(lines)))
 
 
 def outputs(body: str) -> str:
     """The output section, as written."""
     lines = _markdown.lines(body)
-    return _markdown.section_text(_markdown.section(lines, _OUTPUT))
+    return _markdown.section_text(_markdown.output_section(lines))
 
 
 def _entries(text: str) -> list[str]:
