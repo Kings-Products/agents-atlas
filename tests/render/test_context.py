@@ -1,6 +1,7 @@
 import unittest
 
 from agents_atlas.model import ItemKind, ItemRef
+from helpers import MARKETPLACE, agent, manifest, marketplace
 from render.support import FULL_FILES, RICH_FILES, SiteCase
 
 BREW = ItemRef("cafe", ItemKind.SKILL, "brew")
@@ -29,6 +30,19 @@ class SiteContextTests(SiteCase):
 
         self.assertEqual(ctx.lookup("sealer-agent", cafe).name, "sealer-agent")
         self.assertIsNone(ctx.lookup("weigher", cafe))
+
+    def test_a_bare_name_that_two_other_plugins_have_names_neither(self):
+        files = {
+            MARKETPLACE: marketplace(*({"name": n, "source": f"./{n}"} for n in "abc")),
+            "a/.claude-plugin/plugin.json": manifest("a"),
+            "b/.claude-plugin/plugin.json": manifest("b"),
+            "c/.claude-plugin/plugin.json": manifest("c"),
+            "b/agents/x-y.md": agent("x-y"),
+            "c/agents/x-y.md": agent("x-y"),
+        }
+        ctx = self.context(files)
+
+        self.assertIsNone(ctx.lookup("x-y", ctx.model.plugins[0]))
 
     def test_a_code_span_names_an_item_of_its_own_plugin_first(self):
         ctx = self.context(FULL_FILES)

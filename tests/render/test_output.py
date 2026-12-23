@@ -136,7 +136,8 @@ class OutputFolderTests(SiteCase):
         (self.out / MANIFEST_NAME).symlink_to(real)
         before = real.read_bytes()
 
-        with self.assertRaisesRegex(OptionsError, "symbolic link"):
+        # The refusal comes from reading it, before anything is rendered into the folder.
+        with self.assertRaisesRegex(OptionsError, "symbolic link; remove it or pick another"):
             self.render()
 
         self.assertEqual(real.read_bytes(), before)

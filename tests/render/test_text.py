@@ -1,6 +1,6 @@
 import unittest
 
-from agents_atlas.model import ItemKind, ItemRef
+from agents_atlas.model import Command, ItemKind, ItemRef
 from agents_atlas.render._text import Texts, source_of
 from helpers import MARKETPLACE, manifest, marketplace, skill
 from render.support import FULL_FILES, RICH_FILES, SiteCase
@@ -49,6 +49,14 @@ class LinkTests(SiteCase):
 
         self.assertIn("/a/skills/x/my%20notes.md#a%20b", html)
 
+    def test_a_plugin_of_another_repository_does_not_reach_the_pages_of_this_one(self):
+        ctx = self.context(FULL_FILES)
+        texts = Texts(ctx, ctx.links("index.html"), ctx.model.plugins[2])
+
+        html = str(texts.inline("[l](cafe/skills/taste)"))
+
+        self.assertIn("https://github.com/acme/far/blob/HEAD/cafe/skills/taste", html)
+
     def test_the_item_of_the_page_is_not_linked_to_itself(self):
         self.assertEqual(str(self.texts().inline("`x`")), "<code>x</code>")
 
@@ -63,7 +71,11 @@ class LinkTests(SiteCase):
 class CommandTests(SiteCase):
     def test_the_longest_command_wins(self):
         ctx = self.context(RICH_FILES)
-        ctx.scripts["kit"] = [(None, ctx.scripts["kit seal"][0][1])]
+        short = Command("kit", "acme/scripts", None, "https://github.com/acme/scripts", 1, "kit")
+        # The shorter one first, so that the order of the names does not decide.
+        found = dict(ctx.scripts)
+        ctx.scripts.clear()
+        ctx.scripts.update({"kit": [(None, short)], **found})
         texts = Texts(ctx, ctx.links("index.html"), ctx.model.plugins[0])
 
         self.assertEqual(texts._command("kit seal --now").command, "kit seal")

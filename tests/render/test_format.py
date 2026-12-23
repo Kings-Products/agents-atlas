@@ -1,6 +1,6 @@
 import unittest
 
-from agents_atlas.render._format import headline
+from agents_atlas.render._format import day, headline
 
 
 class HeadlineTests(unittest.TestCase):
@@ -18,6 +18,12 @@ class HeadlineTests(unittest.TestCase):
         text = "Brews \u2014 and pours the coffee of the whole team."
 
         self.assertEqual(headline(text), text)
+
+
+class DayTests(unittest.TestCase):
+    def test_a_text_that_is_not_a_date_gives_none(self):
+        self.assertIsNone(day("soon"))
+        self.assertEqual(day("2026-01-05").label, "Jan 5, 2026")
 
 
 if __name__ == "__main__":
