@@ -1,5 +1,6 @@
 import unittest
 
+from helpers import PLUGIN, agent, manifest, skill
 from render.support import RICH_FILES, SiteCase, read_page
 
 
@@ -114,6 +115,26 @@ class ItemPageTests(SiteCase):
         self.assertEqual(label.find("p", cls="description"), [])
         self.assertEqual(label.text().count("Labels a bag."), 1)
         self.assertEqual(len(pack.find("p", cls="description")), 1)
+
+
+class SiteOrderTests(SiteCase):
+    def test_what_a_skill_touches_follows_the_order_of_the_whole_site(self):
+        tools = "tools: mcp__{}__go\n"
+        site = self.build(
+            {
+                PLUGIN: manifest("solo"),
+                "skills/s/SKILL.md": skill(
+                    "s", body="Call the `a-one` agent.\nCall the `b-two` agent.\n"
+                ),
+                "agents/a-one.md": agent("a-one", extra=tools.format("first")),
+                "agents/b-two.md": agent("b-two", extra=tools.format("second")),
+                "agents/c-three.md": agent("c-three", extra=tools.format("second")),
+            }
+        )
+
+        (touches,) = read_page(site, "skills/s.html").find("section", id="touches")
+
+        self.assertLess(touches.text.index("second"), touches.text.index("first"))
 
 
 if __name__ == "__main__":

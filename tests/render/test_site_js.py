@@ -147,6 +147,8 @@ out.kept = localStorage.getItem('agents-atlas-theme') === document.documentEleme
 """
 
 COPY_SCRIPT = """
+// The real clipboard answers in its own time, which a headless run does not wait for.
+Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } });
 const button = document.createElement('button');
 button.dataset.copy = 'x';
 button.setAttribute('aria-label', 'Copy it');
@@ -255,7 +257,7 @@ class HostileBrowserTests(unittest.TestCase):
         out = self.run_on("index.html", COPY_SCRIPT)
 
         self.assertIsNone(out["label"])
-        self.assertIn(out["said"], ("Copied", "Select and copy"))
+        self.assertEqual(out["said"], "Copied")
 
     def test_a_folded_section_opens_for_the_address_and_when_it_changes(self):
         out = self.run_on(

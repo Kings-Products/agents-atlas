@@ -54,6 +54,12 @@ class EvalRowTests(SiteCase):
         )
         self.assertEqual(rules[0], "<p>Claude calls the <code>a</code> or <code>b</code> skill</p>")
 
+    def test_a_pattern_looked_for_elsewhere_than_the_answer_is_not_said_of_the_answer(self):
+        (rule,) = self.rules(Grader("a", "regex", {"pattern": "x", "target": "files"}, ""))
+
+        self.assertNotIn("final message", rule)
+        self.assertIn("target: files", rule)
+
     def test_an_unknown_check_shows_its_settings_and_never_fails(self):
         (rule,) = self.rules(Grader("odd", "file_exists", {"path": ["<a>", {"b": None}]}, ""))
 
