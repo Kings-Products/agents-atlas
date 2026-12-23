@@ -11,20 +11,34 @@ _BUILT_IN = {
     "Web": ("WebFetch", "WebSearch"),
 }
 _SERVERS = (("Browser", ("chrome", "playwright", "browser")), ("Email", ("gmail", "mail")))
-_SEPARATOR = re.compile(r",(?![^()]*\))")
+_SEPARATOR = re.compile(r"[(),]")
 
 
 def group_tools(declared: Any) -> tuple[ToolGroup, ...] | None:
     """Group a `tools` value, a comma-separated text or a list; `None` means every tool."""
     if declared is None:
         return None
-    names = declared if isinstance(declared, list) else _SEPARATOR.split(str(declared))
+    names = declared if isinstance(declared, list) else _split(str(declared))
     groups: dict[str, list[str]] = {}
     for name in (str(item).strip() for item in names):
         if name:
             service, short = _service(name)
             groups.setdefault(service, []).append(short)
     return tuple(ToolGroup(service, tuple(tools)) for service, tools in groups.items())
+
+
+def _split(text: str) -> list[str]:
+    """Split at the commas outside parentheses."""
+    parts, start, depth = [], 0, 0
+    for found in _SEPARATOR.finditer(text):
+        if found[0] == "(":
+            depth += 1
+        elif found[0] == ")":
+            depth = max(depth - 1, 0)
+        elif not depth:
+            parts.append(text[start : found.start()])
+            start = found.end()
+    return [*parts, text[start:]]
 
 
 def _service(name: str) -> tuple[str, str]:

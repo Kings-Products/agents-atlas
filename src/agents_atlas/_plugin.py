@@ -8,8 +8,10 @@ from typing import Any
 from . import _markdown
 from ._commands import find_commands
 from ._config import CommandRule
+from ._discovery import Found
 from ._files import FileError, Tree
 from ._tools import group_tools
+from ._unicode import clean
 from ._yaml import FrontMatter, split_front_matter
 from .model import Agent, Eval, Grader, ItemKind, ItemRef, Skill
 
@@ -18,11 +20,13 @@ _OUTPUT = re.compile(r"\b(outputs?|report|returns?)\b", re.IGNORECASE)
 _LIMITS = re.compile(r"\b(never|fixed rules|avoid|limits)\b", re.IGNORECASE)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass
 class Document:
     """The text of a skill or agent, kept to find the relations."""
 
     ref: ItemRef
+    namespace: str
+    """The prefix that names the item from outside, such as `plugin:name`."""
     path: str
     description: str
     description_line: int
@@ -41,8 +45,7 @@ class Items:
 
 def read_items(
     tree: Tree,
-    plugin: str,
-    folder: str,
+    found: Found,
     dates: dict[str, str],
     rules: Sequence[CommandRule],
 ) -> Items:
@@ -50,34 +53,37 @@ def read_items(
 
     Args:
         tree: The repository that holds the plugin.
-        plugin: The plugin's name.
-        folder: The plugin's folder in the tree, empty for the root.
+        found: The plugin.
         dates: Path to date of last change, from the history of the tree.
         rules: The command rules of the config.
     """
-    return _Reader(tree, plugin, folder, dates, rules).read()
+    return _Reader(tree, found, dates, rules).read()
 
 
 class _Reader:
     def __init__(
         self,
         tree: Tree,
-        plugin: str,
-        folder: str,
+        found: Found,
         dates: dict[str, str],
         rules: Sequence[CommandRule],
     ) -> None:
         self.tree = tree
-        self.plugin = plugin
-        self.folder = folder
+        self.plugin = found.name
+        self.namespace = found.namespace
+        self.folder = found.folder
+        self.layout = found.layout
         self.dates = dates
         self.rules = rules
         self.items = Items()
+        self.skill_names: set[str] = set()
+        self.agent_names: set[str] = set()
 
     def read(self) -> Items:
         self._skills()
         self._agents()
         self._evals()
+        self._report_commands()
         self.items.skills.sort(key=lambda skill: skill.name)
         self.items.agents.sort(key=lambda agent: agent.name)
         self._attach_evals()
@@ -87,74 +93,115 @@ class _Reader:
         return "/".join(part for part in (self.folder, *parts) if part)
 
     def _skills(self) -> None:
-        taken: set[str] = set()
-        for folder, is_folder in self.tree.children(self._path("skills")):
-            base = self._path("skills", folder)
-            path = f"{base}/SKILL.md"
-            if not is_folder or self.tree.excluded(path) or not self.tree.exists(path):
-                continue
-            read = self._item(path, folder, taken)
-            if read:
-                text, front, name, description = read
-                self.items.skills.append(self._skill(base, path, text, front, name, description))
+        folders: list[str] = []
+        if self.layout.default_skills:
+            folders += self._skill_folders(self._path("skills"))
+        for listed in self.layout.skill_paths:
+            path = self._path(listed)
+            if self.tree.exists(f"{path}/SKILL.md" if path else "SKILL.md"):
+                folders.append(path)
+            elif not path or self.tree.folder(path):
+                folders += self._skill_folders(path)
+            else:
+                self.tree.report(path, "listed skills folder not found")
+        single = not (self.layout.lists_skills or self.tree.exists(self._path("skills")))
+        if single and self.tree.exists(self._path("SKILL.md")):
+            folders.append(self.folder)
+        for folder in dict.fromkeys(folders):
+            self._skill(folder)
 
-    def _skill(
-        self,
-        base: str,
-        path: str,
-        text: str,
-        front: FrontMatter,
-        name: str,
-        description: str,
-    ) -> Skill:
+    def _skill_folders(self, parent: str) -> list[str]:
+        """List the folders below `parent` that hold a `SKILL.md`."""
+        children = (
+            f"{parent}/{name}" if parent else name
+            for name, is_folder in self.tree.children(parent)
+            if is_folder
+        )
+        return [folder for folder in children if self.tree.exists(f"{folder}/SKILL.md")]
+
+    def _skill(self, base: str) -> None:
+        path = f"{base}/SKILL.md" if base else "SKILL.md"
+        if self.tree.excluded(path):
+            return
+        # A skill that is the whole plugin has no folder of its own to be named after.
+        at_root = base == self.folder
+        fallback = self.namespace if at_root else base.rsplit("/", 1)[-1]
+        read = self._item(path, "", fallback, self.skill_names)
+        if not read:
+            return
+        text, front, name, description = read
         body = _markdown.lines(front.body, front.body_line)
         self._document(ItemKind.SKILL, name, path, description, text, body)
-        return Skill(
-            name=name,
-            description=description,
-            summary=_markdown.summary(description),
-            phrases=tuple(_markdown.phrases(description)),
-            steps=tuple(_markdown.steps(body)),
-            limits=_limits(body),
-            files=tuple(name for name in self.tree.files_below(base) if name != "SKILL.md"),
-            source=path,
-            updated=self.dates.get(base),
-            body=front.body,
-            commands=find_commands(text, self.rules),
+        files = () if at_root else self.tree.files_below(base)
+        self.items.skills.append(
+            Skill(
+                name=name,
+                description=description,
+                summary=_markdown.summary(description),
+                phrases=tuple(_markdown.phrases(description)),
+                steps=tuple(_markdown.steps(body)),
+                limits=_limits(body),
+                files=tuple(clean(file) for file in files if file != "SKILL.md"),
+                source=clean(path),
+                updated=self.dates.get(base),
+                body=front.body,
+                commands=find_commands(text, self.rules),
+            )
         )
 
     def _agents(self) -> None:
-        taken: set[str] = set()
-        for file, is_folder in self.tree.children(self._path("agents")):
-            if is_folder or not file.endswith(".md") or file == "README.md":
-                continue
-            path = self._path("agents", file)
-            read = self._item(path, file.removesuffix(".md"), taken)
-            if not read:
-                continue
-            text, front, name, description = read
-            data = front.data or {}
-            body = _markdown.lines(front.body, front.body_line)
-            self._document(ItemKind.AGENT, name, path, description, text, body)
-            model = data.get("model")
-            self.items.agents.append(
-                Agent(
-                    name=name,
-                    description=description,
-                    summary=_markdown.summary(description),
-                    model=str(model) if model else None,
-                    tools=group_tools(data.get("tools")),
-                    inputs=tuple(_markdown.items(_markdown.section(body, _INPUT))),
-                    outputs=_markdown.section_text(_markdown.section(body, _OUTPUT)),
-                    limits=_limits(body),
-                    source=path,
-                    updated=self.dates.get(path),
-                    body=front.body,
-                )
+        if self.layout.agent_files is None:
+            base = self._path("agents")
+            for file in self.tree.files_below(base):
+                *folders, last = file.split("/")
+                if last.endswith(".md") and last != "README.md":
+                    self._agent(f"{base}/{file}", "".join(f"{name}:" for name in folders))
+            return
+        for listed in self.layout.agent_files:
+            path = self._path(listed)
+            if not path.endswith(".md"):
+                self.tree.report(path or ".", "an agents entry must be a .md file")
+            elif not self.tree.excluded(path):
+                self._agent(path, "")
+
+    def _agent(self, path: str, scope: str) -> None:
+        """Read one agent; `scope` is the prefix its subfolders give its name."""
+        fallback = path.rsplit("/", 1)[-1].removesuffix(".md")
+        read = self._item(path, scope, fallback, self.agent_names)
+        if not read:
+            return
+        text, front, name, description = read
+        data = front.data or {}
+        body = _markdown.lines(front.body, front.body_line)
+        self._document(ItemKind.AGENT, name, path, description, text, body)
+        model = data.get("model")
+        self.items.agents.append(
+            Agent(
+                name=name,
+                description=description,
+                summary=_markdown.summary(description),
+                model=str(model) if model else None,
+                tools=group_tools(data.get("tools")),
+                inputs=tuple(_markdown.items(_markdown.section(body, _INPUT))),
+                outputs=_markdown.section_text(_markdown.section(body, _OUTPUT)),
+                limits=_limits(body),
+                source=clean(path),
+                updated=self.dates.get(path),
+                body=front.body,
+            )
+        )
+
+    def _report_commands(self) -> None:
+        count = self.layout.declared_commands or sum(
+            file.endswith(".md") for file in self.tree.files_below(self._path("commands"))
+        )
+        if count:
+            self.tree.report(
+                self._path("commands"), f"commands are not supported yet: {count} not read"
             )
 
     def _item(
-        self, path: str, fallback: str, taken: set[str]
+        self, path: str, scope: str, fallback: str, taken: set[str]
     ) -> tuple[str, FrontMatter, str, str] | None:
         """Read the file of a skill or agent and its name and description."""
         read = self._markdown_file(path)
@@ -164,11 +211,8 @@ class _Reader:
         data = front.data or {}
         if front.data is None:
             self.tree.report(path, "no front matter")
-        name = _text(data.get("name"))
-        if not name:
-            if front.data is not None:
-                self.tree.report(path, "missing name")
-            name = fallback
+        name = _text(data.get("name")).removeprefix(f"{self.namespace}:") or fallback
+        name = clean(scope + name)
         description = _text(data.get("description"))
         if not description and front.data is not None:
             self.tree.report(path, "missing description")
@@ -202,35 +246,58 @@ class _Reader:
             (n for n, row in enumerate(text.split("\n"), 1) if row.startswith("description:")), 1
         )
         ref = ItemRef(self.plugin, kind, name)
-        self.items.documents.append(Document(ref, path, description, line, body))
+        document = Document(ref, self.namespace, clean(path), description, line, body)
+        self.items.documents.append(document)
 
     def _evals(self) -> None:
+        if self.layout.evals_folder:
+            folder = self._path(self.layout.evals_folder)
+            count = len(_case_folders(self.tree.files_below(folder)))
+            self.tree.report(
+                folder, f"another evals folder is not supported yet: {count} cases not read"
+            )
+        yaml_only, grouped = 0, 0
         for name, is_folder in self.tree.children(self._path("evals")):
             base = self._path("evals", name)
             path = f"{base}/prompt.md"
-            if not is_folder or self.tree.excluded(path) or not self.tree.exists(path):
+            if not is_folder or self.tree.excluded(path):
                 continue
-            read = self._markdown_file(path)
-            if not read:
-                continue
-            front = read[1]
-            data = front.data or {}
-            if front.data is None:
-                self.tree.report(path, "no front matter")
-            tags = data.get("tags")
-            tags = tuple(str(tag) for tag in tags) if isinstance(tags, list) else ()
-            self.items.evals.append(
-                Eval(
-                    name=name,
-                    description=_text(data.get("description")) or None,
-                    tags=tags,
-                    prompt=front.body,
-                    graders=self._graders(f"{base}/graders"),
-                    path=path,
-                    owner=None,
-                    updated=self.dates.get(base),
-                )
+            if self.tree.exists(path):
+                self._eval(name, base, path)
+            elif self.tree.exists(f"{base}/case.yaml"):
+                yaml_only += 1
+            elif name != "results":
+                grouped += len(_case_folders(self.tree.files_below(base)))
+        evals = self._path("evals")
+        if yaml_only:
+            reason = f"evals with only case.yaml are not supported yet: {yaml_only} not read"
+            self.tree.report(evals, reason)
+        if grouped:
+            reason = f"evals grouped in subfolders are not supported yet: {grouped} not read"
+            self.tree.report(evals, reason)
+
+    def _eval(self, name: str, base: str, path: str) -> None:
+        read = self._markdown_file(path)
+        if not read:
+            return
+        front = read[1]
+        data = front.data or {}
+        if front.data is None:
+            self.tree.report(path, "no front matter")
+        tags = data.get("tags")
+        tags = tuple(str(tag) for tag in tags) if isinstance(tags, list) else ()
+        self.items.evals.append(
+            Eval(
+                name=clean(name),
+                description=_text(data.get("description")) or None,
+                tags=tags,
+                prompt=front.body,
+                graders=self._graders(f"{base}/graders"),
+                path=clean(path),
+                owner=None,
+                updated=self.dates.get(base),
             )
+        )
 
     def _graders(self, folder: str) -> tuple[Grader, ...]:
         graders = []
@@ -244,7 +311,7 @@ class _Reader:
                 self.tree.report(f"{folder}/{file}", "no front matter")
             kind = data.pop("type", None)
             stem = file.rsplit(".", 1)[0]
-            graders.append(Grader(stem, str(kind) if kind else None, data, front.body))
+            graders.append(Grader(clean(stem), str(kind) if kind else None, data, front.body))
         return tuple(graders)
 
     def _attach_evals(self) -> None:
@@ -281,6 +348,12 @@ class _Reader:
             return None
         name, kind = named[0]
         return ItemRef(self.plugin, kind, name)
+
+
+def _case_folders(files: list[str]) -> set[str]:
+    """Return the folders that hold an eval case, from the files below a folder."""
+    cases = (file.rpartition("/") for file in files)
+    return {folder for folder, _, name in cases if name in ("prompt.md", "case.yaml")}
 
 
 def _limits(body: list[_markdown.Line]) -> tuple[str, ...]:

@@ -4,9 +4,9 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from . import _gitinfo
-from ._config import find_config, load_config
+from ._config import CONFIG_NAME, Config, ConfigError, load_config, parse_config
 from ._discovery import Found, Listing, discover
-from ._files import Tree
+from ._files import FileError, Tree
 from ._plugin import Document, read_items
 from ._relations import find_relations
 from .model import Marketplace, Model, Plugin
@@ -24,8 +24,8 @@ def read_repository(
         root: The repository folder.
         repository: `owner/name` of the repository. Defaults to the `origin` remote of the folder.
         config: Config file. Defaults to `agents-atlas.yml` at the repository root, if any.
-        plugin_paths: Local copies of the plugins that live in other repositories, by name. A
-            plugin without one is listed with no skills or agents.
+        plugin_paths: Local copies of the repositories of the plugins that live elsewhere, by
+            plugin name. A plugin without one is listed with no skills or agents.
 
     Returns:
         The model. A file that cannot be used is listed in `problems` and never fails the run.
@@ -36,9 +36,10 @@ def read_repository(
             fit it.
     """
     root = root.resolve()
-    settings = load_config(config or find_config(root))
+    tree = Tree(root, [])
+    settings = load_config(config) if config else _repository_config(tree)
+    tree.exclude = settings.exclude
     repository = repository or _gitinfo.repository_name(root)
-    tree = Tree(root, [], exclude=settings.exclude)
     listing, found = discover(tree, repository, plugin_paths or {})
     model = Model(repository=repository, ref=_gitinfo.commit_sha(root), problems=tree.problems)
     model.marketplace = _marketplace(listing, repository)
@@ -57,7 +58,7 @@ def read_repository(
         plugin = _plugin(item, listing)
         if item.tree:
             dates = history(item.tree)
-            items = read_items(item.tree, item.name, item.folder, dates, settings.commands)
+            items = read_items(item.tree, item, dates, settings.commands)
             plugin.skills, plugin.agents, plugin.evals = items.skills, items.agents, items.evals
             plugin.updated = dates.get(item.folder)
             where = item.tree.root
@@ -67,6 +68,17 @@ def read_repository(
     model.relations = find_relations(documents)
     model.problems.sort(key=lambda item: (item.plugin or "", item.path, item.reason))
     return model
+
+
+def _repository_config(tree: Tree) -> Config:
+    """Read the config file at the repository root, if any, without following a link."""
+    if not tree.exists(CONFIG_NAME):
+        return Config()
+    try:
+        text = tree.text(CONFIG_NAME)
+    except FileError as error:
+        raise ConfigError(f"{CONFIG_NAME}: {error}") from error
+    return parse_config(text, CONFIG_NAME)
 
 
 def _marketplace(listing: Listing | None, repository: str | None) -> Marketplace | None:
@@ -84,6 +96,7 @@ def _marketplace(listing: Listing | None, repository: str | None) -> Marketplace
 def _plugin(found: Found, listing: Listing | None) -> Plugin:
     return Plugin(
         name=found.name,
+        namespace=found.namespace,
         version=found.version,
         description=found.description,
         folder=found.folder if found.tree else None,

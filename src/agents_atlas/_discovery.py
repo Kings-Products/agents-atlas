@@ -1,17 +1,24 @@
-"""Finds the marketplace and the plugin folders of a repository."""
+"""Finds the marketplace and the plugin folders of a repository, and where their items are.
+
+The `skills` and `agents` keys of a marketplace entry and of `plugin.json` follow Claude Code:
+`skills` adds folders to `skills/`, except that an entry whose source is the marketplace root and
+lists `skills` loads only those; `agents` lists files and replaces `agents/`.
+"""
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from . import _gitinfo
+from ._config import is_repository_name
 from ._files import FileError, Tree
+from ._unicode import clean, clean_tree
 
 MARKETPLACE_FILE = ".claude-plugin/marketplace.json"
 PLUGIN_FILE = ".claude-plugin/plugin.json"
-_CUSTOM_PATH_KEYS = ("skills", "agents")
+_COMPONENT_KEYS = ("commands", "agents", "skills", "hooks", "outputStyles", "themes")
 
 
 class RepositoryError(Exception):
@@ -28,29 +35,51 @@ class Listing:
 
 
 @dataclass(frozen=True, slots=True)
+class Layout:
+    """Where the items of a plugin are, as paths relative to its folder."""
+
+    skill_paths: tuple[str, ...] = ()
+    """Folders listed by a `skills` key."""
+    default_skills: bool = True
+    """Whether `skills/` is scanned."""
+    lists_skills: bool = False
+    """Whether there is a `skills` key, which rules out a `SKILL.md` at the root."""
+    agent_files: tuple[str, ...] | None = None
+    """Files listed by an `agents` key; `None` scans `agents/`."""
+    declared_commands: int = 0
+    evals_folder: str | None = None
+    """Another evals folder than `evals/`, which is not read."""
+
+
+@dataclass(frozen=True, slots=True)
 class Found:
     """A plugin of the repository, before its items are read."""
 
     name: str
+    """The name of the marketplace entry, which installs it."""
+    namespace: str
+    """The name of its manifest, which prefixes its skills and agents."""
     version: str | None
     description: str | None
     tree: Tree | None
-    """Where its files are read from; `None` when there is no local copy."""
+    """Where its files are read from; `None` when there is nothing to read."""
     folder: str
     """Its folder inside the tree, empty for the root."""
     repository: str | None
     external: bool
+    layout: Layout = field(default_factory=Layout)
 
 
 def discover(
     tree: Tree, repository: str | None, plugin_paths: Mapping[str, Path]
 ) -> tuple[Listing | None, list[Found]]:
-    """Find the plugins of the repository at the root of `tree`.
+    """Find the plugins of the repository at the root of `tree`, in the marketplace's order.
 
     Args:
         tree: The repository.
         repository: Its `owner/name`.
-        plugin_paths: Local copies of the plugins that live in other repositories, by name.
+        plugin_paths: Local copies of the repositories of the plugins that live elsewhere, by
+            plugin name.
 
     Raises:
         RepositoryError: There is no marketplace nor plugin file, or `plugin_paths` names a
@@ -67,18 +96,18 @@ def discover(
     unused = sorted(set(plugin_paths) - {found.name for found in plugins if found.external})
     if unused:
         raise RepositoryError(f"--plugin-path: no external plugin named {', '.join(unused)}")
-    return listing, sorted(plugins, key=lambda found: found.name)
+    return listing, plugins
 
 
 def _lone_plugin(tree: Tree, repository: str | None) -> list[Found]:
     if not tree.exists(PLUGIN_FILE):
         return []
-    manifest = _manifest(tree, "")
+    manifest = _manifest(tree, "") or {}
     name = _text(manifest.get("name"))
     if not name:
         tree.report(PLUGIN_FILE, "missing name")
-        name = tree.root.name
-    return [_found(name, {}, manifest, tree, "", repository, False)]
+        name = clean(tree.root.name)
+    return [_found(name, {}, manifest, tree, "", repository, external=False)]
 
 
 def _marketplace(
@@ -90,7 +119,7 @@ def _marketplace(
     name = _text(market.get("name"))
     if not name:
         tree.report(MARKETPLACE_FILE, "missing name")
-        name = tree.root.name
+        name = clean(tree.root.name)
     owner = market.get("owner")
     metadata = market.get("metadata")
     metadata = metadata if isinstance(metadata, dict) else {}
@@ -104,7 +133,7 @@ def _marketplace(
         tree.report(MARKETPLACE_FILE, "plugins is not a list")
         entries = []
     plugins: dict[str, Found] = {}
-    base = _text(metadata.get("pluginRoot")) or ""
+    plugin_root = _text(metadata.get("pluginRoot")) or ""
     for index, entry in enumerate(entries):
         entry_name = _text(entry.get("name")) if isinstance(entry, dict) else None
         if not entry_name:
@@ -112,7 +141,7 @@ def _marketplace(
         elif entry_name in plugins:
             tree.report(MARKETPLACE_FILE, f"plugin {entry_name} is listed twice")
         else:
-            found = _entry(tree, entry_name, entry, base, repository, plugin_paths)
+            found = _entry(tree, entry_name, entry, plugin_root, repository, plugin_paths)
             if found:
                 plugins[entry_name] = found
     return listing, list(plugins.values())
@@ -122,66 +151,146 @@ def _entry(
     tree: Tree,
     name: str,
     entry: dict[str, Any],
-    base: str,
+    plugin_root: str,
     repository: str | None,
     plugin_paths: Mapping[str, Path],
 ) -> Found | None:
     source = entry.get("source")
     if isinstance(source, str):
-        folder = PurePosixPath(base, source).as_posix()
-        folder = "" if folder == "." else folder
-        if folder and tree.excluded(folder):
-            return None
-        if folder and not tree.folder(folder):
-            tree.report(MARKETPLACE_FILE, f"plugin {name}: {source!r} is not a folder to read")
-            return _found(name, entry, {}, None, folder, repository, False)
-        return _found(name, entry, _manifest(tree, folder), tree, folder, repository, False)
+        return _local_entry(tree, name, entry, source, plugin_root, repository)
     origin = _origin(source)
     if name not in plugin_paths:
-        return _found(name, entry, {}, None, "", origin, True)
+        return _found(name, entry, {}, None, "", origin, external=True)
     path = plugin_paths[name].resolve()
     if not path.is_dir():
         raise RepositoryError(f"--plugin-path: {plugin_paths[name]} is not a folder")
     copy = Tree(path, tree.problems, plugin=name)
     origin = origin or _gitinfo.repository_name(path)
-    return _found(name, entry, _manifest(copy, ""), copy, "", origin, True)
+    folder = _subfolder(source)
+    if folder and not copy.folder(folder):
+        copy.report(folder, "the path of the source is not a folder of the copy")
+        return _found(name, entry, {}, None, folder, origin, external=True)
+    manifest = _manifest(copy, folder)
+    return _found(name, entry, manifest, copy, folder, origin, external=True)
+
+
+def _local_entry(
+    tree: Tree,
+    name: str,
+    entry: dict[str, Any],
+    source: str,
+    plugin_root: str,
+    repository: str | None,
+) -> Found | None:
+    # `pluginRoot` only applies to a bare folder name.
+    bare = "/" not in source and source != "."
+    folder = PurePosixPath(plugin_root if bare else "", source).as_posix()
+    folder = "" if folder == "." else folder
+    if folder and tree.excluded(folder):
+        return None
+    if folder and not tree.folder(folder):
+        tree.report(MARKETPLACE_FILE, f"plugin {name}: {source!r} is not a folder to read")
+        return _found(name, entry, {}, None, folder, repository, external=False)
+    manifest = _manifest(tree, folder)
+    return _found(name, entry, manifest, tree, folder, repository, external=False)
 
 
 def _found(
     name: str,
     entry: dict[str, Any],
-    manifest: dict[str, Any],
+    manifest: dict[str, Any] | None,
     tree: Tree | None,
     folder: str,
     repository: str | None,
     external: bool,
 ) -> Found:
-    """Merge a marketplace entry and a plugin manifest; the manifest wins."""
+    """Merge a marketplace entry and a plugin manifest, `None` when there is no manifest file."""
+    has_manifest = manifest is not None
+    manifest = manifest or {}
+    layout = Layout()
+    if tree:
+        strict = entry.get("strict") is not False
+        if has_manifest and not strict and any(key in entry for key in _COMPONENT_KEYS):
+            tree.report(
+                MARKETPLACE_FILE,
+                f"plugin {name}: plugin.json and a strict: false entry both declare components, "
+                "so Claude Code does not load it",
+            )
+            tree = None
+        else:
+            layout = _layout(tree, name, entry, manifest, at_root=not folder and not external)
     return Found(
         name,
+        _text(manifest.get("name")) or name,
         _text(manifest.get("version")) or _text(entry.get("version")),
         _text(manifest.get("description")) or _text(entry.get("description")),
         tree,
         folder,
         repository,
         external,
+        layout,
     )
 
 
-def _manifest(tree: Tree, folder: str) -> dict[str, Any]:
+def _layout(
+    tree: Tree, name: str, entry: dict[str, Any], manifest: dict[str, Any], at_root: bool
+) -> Layout:
+    """Combine the component keys of the entry and of the manifest."""
+    sources = (manifest, entry)
+    skills = [_paths(tree, name, "skills", data["skills"]) for data in sources if "skills" in data]
+    agents = [_paths(tree, name, "agents", data["agents"]) for data in sources if "agents" in data]
+    commands = [data["commands"] for data in sources if "commands" in data]
+    experimental = manifest.get("experimental")
+    evals = experimental.get("evals") if isinstance(experimental, dict) else None
+    evals = evals[0] if isinstance(evals, list) and evals else evals
+    evals = str(PurePosixPath(evals)) if isinstance(evals, str) and evals else None
+    return Layout(
+        skill_paths=tuple(dict.fromkeys(path for paths in skills for path in paths)),
+        default_skills=not (at_root and "skills" in entry),
+        lists_skills=bool(skills),
+        agent_files=tuple(dict.fromkeys(p for paths in agents for p in paths)) if agents else None,
+        declared_commands=sum(
+            len(value) if isinstance(value, list | dict) else 1 for value in commands
+        ),
+        evals_folder=evals if evals != "evals" else None,
+    )
+
+
+def _paths(tree: Tree, name: str, key: str, value: Any) -> list[str]:
+    """Read a path or a list of paths that stay inside the plugin; the root is ''."""
+    paths = []
+    for item in value if isinstance(value, list) else [value]:
+        path = PurePosixPath(item) if isinstance(item, str) and item else None
+        if path is None or path.is_absolute() or ".." in path.parts:
+            tree.report(
+                MARKETPLACE_FILE if tree.exists(MARKETPLACE_FILE) else PLUGIN_FILE,
+                f"plugin {name}: {key} path {item!r} is not inside the plugin",
+            )
+        else:
+            paths.append("" if path.as_posix() == "." else path.as_posix())
+    return paths
+
+
+def _subfolder(source: Any) -> str:
+    """Return the folder of a `git-subdir` source, empty for the root."""
+    if not isinstance(source, dict) or source.get("source") != "git-subdir":
+        return ""
+    path = _text(source.get("path"))
+    folder = PurePosixPath(path).as_posix() if path else ""
+    return "" if folder == "." else folder
+
+
+def _manifest(tree: Tree, folder: str) -> dict[str, Any] | None:
+    """Return the manifest of a plugin folder: `None` without one, empty when it is unusable."""
     path = f"{folder}/{PLUGIN_FILE}" if folder else PLUGIN_FILE
     if not tree.exists(path):
-        return {}
-    manifest = _read_json(tree, path) or {}
-    for key in _CUSTOM_PATH_KEYS:
-        if key in manifest:
-            tree.report(path, f"custom {key} paths are not read, only the {key}/ folder")
-    return manifest
+        return None
+    return _read_json(tree, path) or {}
 
 
 def _read_json(tree: Tree, path: str) -> dict[str, Any] | None:
     try:
-        data = json.loads(tree.text(path))
+        data = clean_tree(json.loads(tree.text(path)))
     except FileError as error:
         tree.report(path, str(error))
         return None
@@ -195,13 +304,14 @@ def _read_json(tree: Tree, path: str) -> dict[str, Any] | None:
 
 
 def _origin(source: Any) -> str | None:
-    """Return `owner/name` of a source that is another repository."""
+    """Return the GitHub `owner/name` of a source that is another repository."""
     if not isinstance(source, dict):
         return None
     repo = _text(source.get("repo"))
-    if repo:
-        return repo
     url = _text(source.get("url"))
+    for text in (repo, url):
+        if text and is_repository_name(text):
+            return text.removesuffix(".git")
     return _gitinfo.parse_remote(url) if url else None
 
 

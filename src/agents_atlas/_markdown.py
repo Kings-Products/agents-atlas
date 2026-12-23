@@ -6,10 +6,12 @@ from dataclasses import dataclass
 from .model import Step
 
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-_HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t#]*$")
+_HEADING = re.compile(r"^(#{1,6})[ \t]+(.*)$")
 _STEP = re.compile(r"^(\d+[a-z]?)\.[ \t]+(.+)$")
 _BULLET = re.compile(r"^(?:[-*+]|\d+\.)[ \t]+(.*)$")
-_PHRASE = re.compile(r'"([^"\n]+)"|“([^”\n]+)”')
+# Neither quote may hold its own opening mark, so a run of openers is scanned once.
+_PHRASE = re.compile(r'"([^"]+)"|“([^“”]+)”')
+_LINK = re.compile(r"\[([^\[\]]*)\]\((?:[^()]|\([^()]*\))*\)")
 _ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "vs.", "cf.")
 
 
@@ -42,7 +44,7 @@ def lines(body: str, first: int = 1) -> list[Line]:
 def heading(line: Line) -> tuple[int, str] | None:
     """Return the level and title of a heading line outside code blocks."""
     found = None if line.fenced else _HEADING.match(line.text)
-    return (len(found[1]), found[2]) if found else None
+    return (len(found[1]), found[2].rstrip(" \t#")) if found else None
 
 
 def steps(body_lines: list[Line]) -> list[Step]:
@@ -56,17 +58,17 @@ def steps(body_lines: list[Line]) -> list[Step]:
     return found
 
 
-def step_at(body_lines: list[Line], number: int) -> Step | None:
-    """Return the numbered step whose section holds line `number`."""
+def steps_by_line(body_lines: list[Line]) -> dict[int, Step | None]:
+    """Map each line number to the numbered step whose section holds it."""
+    by_heading = {step.line: step for step in steps(body_lines)}
+    result: dict[int, Step | None] = {}
     current = None
-    by_line = {step.line: step for step in steps(body_lines)}
     for line in body_lines:
-        if line.number > number:
-            break
         level, _ = heading(line) or (0, "")
         if level in (1, 2):
-            current = by_line.get(line.number)
-    return current
+            current = by_heading.get(line.number)
+        result[line.number] = current
+    return result
 
 
 def section(body_lines: list[Line], title: re.Pattern[str], steps_too: bool = True) -> list[Line]:
@@ -107,7 +109,8 @@ def items(section_lines: list[Line]) -> list[str]:
 
 def phrases(description: str) -> list[str]:
     """List the quoted phrases of a description, once each, in order."""
-    found = (straight or curly for straight, curly in _PHRASE.findall(description))
+    joined = " ".join(description.split())
+    found = (straight or curly for straight, curly in _PHRASE.findall(joined))
     return list(dict.fromkeys(phrase.strip() for phrase in found if phrase.strip()))
 
 
@@ -129,15 +132,19 @@ def summary(description: str) -> str:
 
 def plain(text: str) -> str:
     """Drop bold, code and link markup and join the white space."""
-    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = _LINK.sub(r"\1", text)
     return " ".join(re.sub(r"\*\*|`", "", text).split())
 
 
 def _ends_sentence(text: str, index: int) -> bool:
-    rest = text[index + 1 :]
-    if rest and (not rest.startswith(" ") or rest.lstrip()[:1].islower()):
+    """Whether the mark at `index` of a single-spaced text ends a sentence.
+
+    Only looks around the mark, so that a long text is scanned once.
+    """
+    after = text[index + 1 : index + 3]
+    if after and (after[0] != " " or after[1:].islower()):
         return False
-    return not text[: index + 1].endswith(_ABBREVIATIONS)
+    return not text.endswith(_ABBREVIATIONS, 0, index + 1)
 
 
 def _bullets(text: list[str]) -> list[str]:

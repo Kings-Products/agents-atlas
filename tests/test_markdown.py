@@ -30,10 +30,10 @@ class MarkdownTests(unittest.TestCase):
 
         self.assertEqual([(s.number, s.title) for s in steps], [("1", "Load it"), ("2b", "Send")])
 
-    def test_step_at_returns_the_section_that_holds_the_line(self):
-        lines = _markdown.lines(BODY)
+    def test_each_line_maps_to_the_step_that_holds_it(self):
+        by_line = _markdown.steps_by_line(_markdown.lines(BODY))
 
-        found = [_markdown.step_at(lines, number) for number in (1, 8, 17)]
+        found = [by_line[number] for number in (1, 8, 17)]
 
         self.assertEqual([step and step.number for step in found], [None, "1", None])
 
@@ -58,3 +58,11 @@ class MarkdownTests(unittest.TestCase):
         summary = _markdown.summary('Reads a .fig file (e.g. v2. Or so) as "a. B" does. Then more.')
 
         self.assertEqual(summary, 'Reads a .fig file (e.g. v2. Or so) as "a. B" does.')
+
+    def test_a_phrase_split_over_lines_is_joined(self):
+        self.assertEqual(_markdown.phrases('Say "brew\n   it".'), ["brew it"])
+
+    def test_a_shorter_fence_does_not_close_a_longer_one(self):
+        lines = _markdown.lines("````\n```\n## 1. x\n````\n## 2. y")
+
+        self.assertEqual([step.number for step in _markdown.steps(lines)], ["2"])

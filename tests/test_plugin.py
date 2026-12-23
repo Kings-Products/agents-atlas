@@ -58,13 +58,14 @@ class SkillAndAgentTests(RepoCase):
         self.assertEqual([item.name for item in model.plugins[0].agents], ["good"])
         self.assertEqual(self.problems(model), [("agents/binary.md", "not UTF-8 text")])
 
-    def test_missing_metadata_is_a_problem_and_the_file_name_stands_in(self):
-        model = self.read(
-            {PLUGIN: manifest(), "skills/brew/SKILL.md": "---\ndescription: x\n---\n"}
-        )
+    def test_a_missing_name_is_no_problem_and_the_folder_or_file_name_stands_in(self):
+        text = "---\ndescription: x\n---\n"
 
-        self.assertEqual(model.plugins[0].skills[0].name, "brew")
-        self.assertEqual(self.problems(model), [("skills/brew/SKILL.md", "missing name")])
+        model = self.read({PLUGIN: manifest(), "skills/brew/SKILL.md": text, "agents/cup.md": text})
+
+        plugin = model.plugins[0]
+        self.assertEqual((plugin.skills[0].name, plugin.agents[0].name), ("brew", "cup"))
+        self.assertEqual(self.problems(model), [])
 
     def test_a_second_item_with_the_same_name_is_left_out(self):
         model = self.read(

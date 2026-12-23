@@ -3,6 +3,7 @@
 import re
 from collections.abc import Sequence
 
+from . import _markdown
 from ._config import CommandRule
 from .model import Command
 
@@ -41,12 +42,7 @@ def _command(rule: CommandRule, name: str, number: int, line: str) -> Command:
 def _code(text: str) -> list[tuple[int, str, str]]:
     """List `(line number, line, code in it)`."""
     result = []
-    fenced = False
-    for number, line in enumerate(text.split("\n"), start=1):
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
-        elif fenced:
-            result.append((number, line, line))
-        else:
-            result.extend((number, line, code) for code in re.findall(r"`([^`]+)`", line))
+    for line in _markdown.lines(text):
+        spans = [line.text] if line.fenced else re.findall(r"`([^`]+)`", line.text)
+        result.extend((line.number, line.text, code) for code in spans)
     return result

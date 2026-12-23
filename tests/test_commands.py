@@ -24,3 +24,10 @@ class CommandTests(unittest.TestCase):
         found = find_commands("The kit disk is here, `toolkit disk` too.", RULES)
 
         self.assertEqual(found, ())
+
+    def test_an_inner_fence_does_not_end_the_code_block(self):
+        text = "````\n```\nkit one\n````\nkit two\n"
+
+        found = find_commands(text, RULES)
+
+        self.assertEqual([command.command for command in found], ["kit one"])

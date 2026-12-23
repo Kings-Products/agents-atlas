@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from ._unicode import clean
 from ._yaml import ParseError, load_yaml
 
 CONFIG_NAME = "agents-atlas.yml"
@@ -40,36 +41,33 @@ def is_repository_name(text: str) -> bool:
     return bool(_REPOSITORY.fullmatch(text))
 
 
-def find_config(root: Path) -> Path | None:
-    """Return the config file at the repository root, if any.
-
-    Raises:
-        ConfigError: It is a symbolic link or not a file.
-    """
-    path = root / CONFIG_NAME
-    if not path.is_symlink() and not path.exists():
-        return None
-    if path.is_symlink() or not path.is_file():
-        raise ConfigError(f"{CONFIG_NAME}: not a regular file")
-    return path
-
-
-def load_config(path: Path | None) -> Config:
-    """Read and validate a config file; no file gives the defaults.
+def load_config(path: Path) -> Config:
+    """Read and validate a config file the user chose.
 
     Raises:
         ConfigError: It is unreadable, is not valid YAML or holds something unexpected.
     """
-    if path is None:
-        return Config()
     try:
-        data = load_yaml(path.read_text(encoding="utf-8-sig"))
-    except (OSError, UnicodeDecodeError, ParseError) as error:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as error:
         raise ConfigError(f"{path}: {error}") from error
+    return parse_config(text, str(path))
+
+
+def parse_config(text: str, label: str) -> Config:
+    """Validate the text of a config file.
+
+    Args:
+        text: The content.
+        label: Name of the file in the errors.
+
+    Raises:
+        ConfigError: It is not valid YAML or holds something unexpected.
+    """
     try:
-        return _config(data)
-    except ConfigError as error:
-        raise ConfigError(f"{path}: {error}") from error
+        return _config(load_yaml(text))
+    except (ConfigError, ParseError) as error:
+        raise ConfigError(f"{label}: {error}") from error
 
 
 def _config(data: Any) -> Config:
@@ -132,4 +130,4 @@ def _list(value: Any, where: str) -> list[Any]:
 def _text(value: Any, where: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ConfigError(f"{where} must be a non-empty text")
-    return value.strip()
+    return clean(value.strip())

@@ -13,7 +13,7 @@ from the files and from git.
 | `cli.py` | Argument parsing, the `inspect` command and its output (file or stdout) |
 | `reader.py` | `read_repository`: runs the steps below and returns a `Model` |
 | `model.py` | Dataclasses and `StrEnum`s behind the JSON |
-| `_discovery.py` | Finds the marketplace and the plugin folders, local copies of external plugins included |
+| `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included) and where their manifest and entry put the items |
 | `_plugin.py` | Reads the skills, agents and evals of one plugin, and the owner of each eval |
 | `_relations.py` | Mentions and calls between skills and agents; the rules are its docstring |
 | `_markdown.py` | Code blocks, headings, numbered steps, sections, quoted phrases and the summary sentence |
@@ -22,6 +22,7 @@ from the files and from git.
 | `_config.py` | The `agents-atlas.yml` config |
 | `_files.py` | The only reader of repository files: no links, no paths outside, size and encoding checks |
 | `_yaml.py` | YAML 1.2 loading, front matter and its tolerant fallback |
+| `_unicode.py` | Replaces the lone surrogates that must not reach the model |
 | `_gitinfo.py` | Repository name, commit and dates of last change; the one hardened git call |
 
 A leading underscore marks a module that is not public API. Tests mirror `src/`: `tests/test_<module>.py`

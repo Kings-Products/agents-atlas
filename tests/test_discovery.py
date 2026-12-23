@@ -1,3 +1,5 @@
+import json
+
 from agents_atlas import RepositoryError
 from helpers import MARKETPLACE, PLUGIN, RepoCase, manifest, marketplace, skill
 
@@ -73,7 +75,88 @@ class DiscoveryTests(RepoCase):
         self.assertEqual(model.plugins, [])
         self.assertIn("invalid JSON", model.problems[0].reason)
 
-    def test_custom_component_paths_are_reported(self):
-        model = self.read({PLUGIN: manifest(skills="./other")})
+    def test_the_marketplace_order_is_kept(self):
+        model = self.read(
+            {MARKETPLACE: marketplace({**REMOTE, "name": "z"}, {**REMOTE, "name": "a"})}
+        )
 
-        self.assertIn("custom skills paths", model.problems[0].reason)
+        self.assertEqual([plugin.name for plugin in model.plugins], ["z", "a"])
+
+    def test_the_version_of_the_manifest_wins_over_the_entry(self):
+        model = self.read(
+            {
+                MARKETPLACE: marketplace({"name": "demo", "source": "./d", "version": "9.0.0"}),
+                f"d/{PLUGIN}": manifest(),
+            }
+        )
+
+        self.assertEqual(model.plugins[0].version, "1.0.0")
+
+    def test_plugin_root_applies_to_bare_names_only(self):
+        listing = {
+            "name": "m",
+            "metadata": {"pluginRoot": "./plugins"},
+            "plugins": [{"name": "a", "source": "a"}, {"name": "b", "source": "./b"}],
+        }
+
+        model = self.read(
+            {
+                MARKETPLACE: json.dumps(listing),
+                "plugins/a/skills/x/SKILL.md": skill("x"),
+                "b/skills/y/SKILL.md": skill("y"),
+            }
+        )
+
+        self.assertEqual([plugin.folder for plugin in model.plugins], ["plugins/a", "b"])
+        self.assertEqual(model.problems, [])
+
+    def test_a_plugin_listed_twice_is_read_once(self):
+        model = self.read({MARKETPLACE: marketplace(REMOTE, REMOTE)})
+
+        self.assertEqual(len(model.plugins), 1)
+        self.assertIn("listed twice", model.problems[0].reason)
+
+    def test_an_excluded_plugin_folder_is_left_out(self):
+        model = self.read(
+            {
+                MARKETPLACE: marketplace({"name": "a", "source": "./a"}),
+                "agents-atlas.yml": "exclude: [a]",
+                "a/skills/x/SKILL.md": skill("x"),
+            }
+        )
+
+        self.assertEqual((model.plugins, model.problems), ([], []))
+
+    def test_a_git_subdir_source_is_read_from_its_path_in_the_copy(self):
+        copy = self.tmp / "mono"
+        self.write({f"tools/p/{PLUGIN}": manifest("p"), "tools/p/skills/x/SKILL.md": skill()}, copy)
+        source = {"source": "git-subdir", "url": "a/mono", "path": "tools/p"}
+
+        model = self.read(
+            {MARKETPLACE: marketplace({"name": "p", "source": source})}, plugin_paths={"p": copy}
+        )
+
+        plugin = model.plugins[0]
+        self.assertEqual(
+            (plugin.folder, plugin.repository, plugin.skills[0].source),
+            ("tools/p", "a/mono", "tools/p/skills/x/SKILL.md"),
+        )
+
+    def test_a_git_subdir_path_missing_from_the_copy_is_a_problem(self):
+        source = {"source": "git-subdir", "url": "a/mono", "path": "gone"}
+        copy = self.tmp / "mono"
+        copy.mkdir()
+
+        model = self.read(
+            {MARKETPLACE: marketplace({"name": "p", "source": source})}, plugin_paths={"p": copy}
+        )
+
+        self.assertFalse(model.plugins[0].read)
+        self.assertIn("not a folder", model.problems[0].reason)
+
+    def test_another_host_gives_no_repository(self):
+        source = {"source": "url", "url": "https://gitlab.com/g/r.git"}
+
+        model = self.read({MARKETPLACE: marketplace({"name": "p", "source": source})})
+
+        self.assertIsNone(model.plugins[0].repository)

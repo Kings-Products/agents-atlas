@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 
+from ._unicode import clean
 from .model import Problem
 
 MAX_FILE_BYTES = 2_000_000
@@ -41,7 +42,7 @@ class Tree:
 
     def report(self, path: str, reason: str) -> None:
         """Record a problem of the file at `path`."""
-        problem = Problem(path, reason, self.plugin)
+        problem = Problem(clean(path), clean(reason), self.plugin)
         if problem not in self.problems:
             self.problems.append(problem)
 
@@ -61,7 +62,11 @@ class Tree:
             return stat.S_ISDIR(self._stat(path).st_mode)
         except FileNotFoundError:
             return False
-        except (FileError, OSError) as error:
+        except OSError as error:
+            # `str(error)` would put the local absolute path in the model.
+            self.report(path, f"unreadable: {error.strerror or type(error).__name__}")
+            return False
+        except (FileError, ValueError) as error:
             self.report(path, str(error))
             return False
 
@@ -82,6 +87,8 @@ class Tree:
             raise FileError("file not found") from error
         except OSError as error:
             raise FileError(f"unreadable: {error.strerror or type(error).__name__}") from error
+        except ValueError as error:
+            raise FileError("not a usable file name") from error
         try:
             text = content.decode("utf-8-sig")
         except UnicodeDecodeError as error:

@@ -1,9 +1,10 @@
 import json
 import os
 import subprocess
+from unittest.mock import patch
 
 from agents_atlas import read_repository
-from helpers import PLUGIN, RepoCase, manifest, skill
+from helpers import PLUGIN, RepoCase, agent, manifest, skill
 
 CONFIG = "commands:\n  - {prefix: kit, repository: acme/tools}\nexclude: [skills/draft]\n"
 
@@ -66,3 +67,52 @@ class ReaderTests(RepoCase):
         first, second = (json.dumps(read_repository(self.root).to_dict()) for _ in range(2))
 
         self.assertEqual(first, second)
+
+    def test_a_shallow_history_is_one_problem(self):
+        self.write({PLUGIN: manifest(), "skills/brew/SKILL.md": skill()})
+
+        with patch("agents_atlas._gitinfo.last_changes", return_value=({}, True)):
+            model = read_repository(self.root)
+
+        self.assertEqual([p.path for p in model.problems], ["."])
+
+    def test_the_lists_of_the_model_are_sorted(self):
+        files = {PLUGIN: manifest()}
+        for name in ("c", "a", "b"):
+            files[f"skills/{name}/SKILL.md"] = skill(name, body="`x-z` `x-y`\n")
+            files[f"agents/{name}.md"] = "no front matter"
+        files["agents/x-y.md"] = agent("x-y")
+        files["agents/x-z.md"] = agent("x-z")
+        model = self.read(files)
+
+        self.assertEqual([item.name for item in model.plugins[0].skills], ["a", "b", "c"])
+        self.assertEqual(
+            [item.name for item in model.plugins[0].agents], ["a", "b", "c", "x-y", "x-z"]
+        )
+        pairs = [(r.source.name, r.target.name) for r in model.relations]
+        self.assertEqual(pairs, sorted(pairs))
+        self.assertEqual([p.path for p in model.problems], sorted(p.path for p in model.problems))
+
+    def test_the_order_of_folders_does_not_decide_the_order_of_names_and_relations(self):
+        model = self.read(
+            {
+                PLUGIN: manifest(),
+                "skills/a/SKILL.md": skill("z-last", body="`m-mid`\n"),
+                "skills/b/SKILL.md": skill("b-first", body="`m-mid`\n"),
+                "agents/m.md": agent("m-mid", body="`b-first`\n"),
+            }
+        )
+
+        self.assertEqual([item.name for item in model.plugins[0].skills], ["b-first", "z-last"])
+        self.assertEqual([r.source.name for r in model.relations], ["b-first", "m-mid", "z-last"])
+
+    def test_evals_and_graders_follow_their_names_whatever_order_the_disk_gives(self):
+        files = {PLUGIN: manifest()}
+        for name in ("b", "c", "a"):
+            files[f"evals/{name}/prompt.md"] = "x"
+            files[f"evals/a/graders/{name}.md"] = "x"
+
+        plugin = self.read(files).plugins[0]
+
+        self.assertEqual([case.name for case in plugin.evals], ["a", "b", "c"])
+        self.assertEqual([grader.name for grader in plugin.evals[0].graders], ["a", "b", "c"])

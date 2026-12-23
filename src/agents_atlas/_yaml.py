@@ -13,6 +13,8 @@ from typing import Any
 
 import yaml
 
+from ._unicode import clean
+
 # The C loader is several times faster; the pure Python one is the fallback when libyaml is absent.
 _BaseLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
@@ -105,6 +107,9 @@ def load_yaml(text: str) -> Any:
         raise ParseError(f"invalid YAML: {detail}") from error
     except (RecursionError, ValueError) as error:
         raise ParseError(f"unreadable: {error or type(error).__name__}") from error
+    except (AttributeError, IndexError, KeyError, TypeError) as error:
+        # A tag such as `!!bool maybe` makes the constructor of PyYAML fail this way.
+        raise ParseError(f"unreadable: a value does not fit its tag ({error!r})") from error
 
 
 def _check_depth(text: str) -> None:
@@ -164,7 +169,9 @@ class _Converter:
             return value.isoformat()
         if isinstance(value, float) and not math.isfinite(value):
             return _non_finite(value)
-        if value is None or isinstance(value, str | int | float | bool):
+        if isinstance(value, str):
+            return clean(value)
+        if value is None or isinstance(value, int | float | bool):
             return value
         return str(value)
 
@@ -195,7 +202,7 @@ def _text_key(key: Any) -> str:
         return "true" if key else "false"
     if isinstance(key, float) and not math.isfinite(key):
         return _non_finite(key)
-    return key if isinstance(key, str) else str(key)
+    return clean(key if isinstance(key, str) else str(key))
 
 
 @dataclass(frozen=True, slots=True)

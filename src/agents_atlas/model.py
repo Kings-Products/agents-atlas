@@ -170,6 +170,9 @@ class Plugin:
     """A plugin, read from a folder or only listed by the marketplace."""
 
     name: str
+    """The name of the marketplace entry, which installs it."""
+    namespace: str
+    """The name of its manifest, which prefixes its skills and agents."""
     version: str | None
     description: str | None
     folder: str | None

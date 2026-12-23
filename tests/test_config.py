@@ -1,5 +1,7 @@
+from unittest.mock import patch
+
 from agents_atlas import ConfigError
-from agents_atlas._config import find_config, load_config
+from agents_atlas._config import load_config, parse_config
 from helpers import RepoCase
 
 VALID = """\
@@ -14,7 +16,7 @@ exclude: ["drafts"]
 class ConfigTests(RepoCase):
     def load(self, text: str):
         self.write({"agents-atlas.yml": text})
-        return load_config(find_config(self.root))
+        return load_config(self.root / "agents-atlas.yml")
 
     def test_commands_and_exclude_are_read(self):
         config = self.load(VALID)
@@ -22,8 +24,8 @@ class ConfigTests(RepoCase):
         self.assertEqual(config.commands[0].folders, {"disk": "Scripts/Disk"})
         self.assertEqual(config.exclude, ("drafts",))
 
-    def test_no_file_gives_the_defaults(self):
-        config = load_config(find_config(self.root))
+    def test_an_empty_file_gives_the_defaults(self):
+        config = self.load("")
 
         self.assertEqual((config.commands, config.exclude), ((), ()))
 
@@ -42,9 +44,22 @@ class ConfigTests(RepoCase):
             with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
                 self.load(text)
 
-    def test_a_linked_config_is_refused(self):
+    def test_the_repository_config_is_not_read_through_a_link(self):
         (self.tmp / "outside.yml").write_text("exclude: []")
+        self.write({".claude-plugin/plugin.json": "{}"})
         (self.root / "agents-atlas.yml").symlink_to(self.tmp / "outside.yml")
 
-        with self.assertRaisesRegex(ConfigError, "regular file"):
-            find_config(self.root)
+        with self.assertRaisesRegex(ConfigError, "symbolic link"):
+            self.read()
+
+    def test_a_huge_repository_config_is_refused(self):
+        files = {".claude-plugin/plugin.json": "{}", "agents-atlas.yml": "#" * 2_000_001}
+
+        with self.assertRaisesRegex(ConfigError, "larger"):
+            self.read(files)
+
+    def test_surrogates_from_yaml_escapes_are_replaced(self):
+        with patch("agents_atlas._config.load_yaml", return_value={"exclude": ["a\ud800"]}):
+            config = parse_config("", "x")
+
+        self.assertEqual(config.exclude, ("a\ufffd",))
