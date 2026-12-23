@@ -167,7 +167,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .steps strong { font-weight: 500; }
 .steps .refs { font-size: var(--t-ui); margin-top: 2px; }
 .step-n { color: var(--muted); font-variant-numeric: tabular-nums; }
-.never { padding-left: 1.2em; display: grid; gap: var(--s2); max-width: var(--measure); }
+.never { padding-left: 1.2em; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); max-width: var(--measure); }
 summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .4em; }
 summary::-webkit-details-marker { display: none; }
 summary .i-chevron, [data-tree] .i-chevron { width: 1em; height: 1em; color: var(--muted); }
@@ -432,7 +432,7 @@ section:not(.folded) + .folded { margin-top: var(--section); }
 
 /* Skill and agent pages */
 .description { max-width: 68ch; margin-top: var(--s5); color: var(--soft); line-height: 1.6; }
-.description + .folded, .doc-body > .facts + .folded { margin-top: var(--section); }
+.description + .folded, .facts + .folded { margin-top: var(--section); }
 #instructions { margin-top: calc(var(--section) * 2); }
 .file { border: 1px solid var(--strong); border-radius: var(--r); }
 .file-bar { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--strong); border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0; font-size: var(--t-ui); }

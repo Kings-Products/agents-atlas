@@ -4,7 +4,7 @@ import unittest
 from agents_atlas.model import ItemKind, ItemRef
 from agents_atlas.render._context import SiteContext
 from agents_atlas.render._options import SiteOptions
-from helpers import MARKETPLACE, agent, manifest, marketplace
+from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace
 from render.support import FULL_FILES, RICH_FILES, SiteCase
 
 BREW = ItemRef("cafe", ItemKind.SKILL, "brew")
@@ -21,6 +21,16 @@ class SiteContextTests(SiteCase):
 
         self.assertEqual(ctx.access(BREW), {"Web": [GRINDER]} if ctx.access(BREW) else {})
         self.assertEqual([r.target for r in ctx.calls(BREW) if r.target == GRINDER], [GRINDER])
+
+    def test_the_services_of_an_agent_are_in_order(self):
+        servers = ("zeta", "eta", "beta", "theta", "alpha", "iota", "gamma", "delta")
+        tools = ", ".join(f"mcp__{server}__read" for server in servers)
+        files = {PLUGIN: manifest("cafe"), "agents/grinder.md": agent(extra=f"tools: {tools}\n")}
+
+        services = list(self.context(files).access(GRINDER))
+
+        self.assertEqual(len(services), len(servers))
+        self.assertEqual(services, sorted(services))
 
     def test_services_are_counted_over_the_items_that_reach_them(self):
         ctx = self.context(RICH_FILES)
