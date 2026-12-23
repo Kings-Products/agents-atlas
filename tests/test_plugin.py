@@ -113,3 +113,43 @@ class EvalTests(RepoCase):
             ("fired", "tool_used", {"tool": "Skill", "min": 1, "weight": 2}, "Checks it."),
         )
         self.assertEqual(plugin.evals[0].path, "evals/a/prompt.md")
+
+
+class ComponentFileTests(RepoCase):
+    def test_a_root_skill_lists_its_files_without_the_other_components(self):
+        plugin = self.plugin(
+            {
+                "SKILL.md": skill(),
+                "reference.md": "r",
+                "scripts/go.sh": "g",
+                "agents/grinder.md": agent(),
+                "evals/a/prompt.md": "p",
+                ".gitignore": "x",
+            }
+        )
+
+        self.assertEqual(plugin.skills[0].files, ("reference.md", "scripts/go.sh"))
+
+    def test_the_files_of_a_commands_folder_are_counted(self):
+        model = self.read(
+            {
+                PLUGIN: manifest(commands="./commands/"),
+                "commands/a.md": "a",
+                "commands/sub/b.md": "b",
+            }
+        )
+
+        self.assertEqual(
+            self.problems(model),
+            [("commands", "commands are not supported yet: 2 not read")],
+        )
+
+    def test_evals_is_not_read_when_another_folder_is_set(self):
+        plugin = self.plugin(
+            {
+                PLUGIN: manifest(experimental={"evals": "./qa"}),
+                "evals/old/prompt.md": "old",
+            }
+        )
+
+        self.assertEqual(plugin.evals, [])
