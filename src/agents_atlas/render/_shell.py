@@ -1,10 +1,10 @@
 """The frame of a page: title, assets, sidebar tree and footer."""
 
 from ..model import ItemKind, ItemRef, Plugin
-from ._assets import SITE_JS
+from ._assets import FLOW_JS, SITE_JS
 from ._context import SiteContext
 from ._format import plural
-from ._links import ICONS_PATH, INDEX_PATH, PageLinks, github_url
+from ._links import FLOW_PATH, ICONS_PATH, INDEX_PATH, PageLinks, github_url
 from ._options import PRODUCT_NAME
 from ._search import DATA_JS
 from ._views import Shell, Source, TreeGroup, TreePlugin, plugin_ref, ref
@@ -38,7 +38,9 @@ def build_shell(
         stylesheets=[links.asset(name) for name in stylesheets],
         data_script=links.asset(DATA_JS),
         script=links.asset(SITE_JS),
+        flow_script=links.asset(FLOW_JS),
         home=links.to(INDEX_PATH),
+        flow=links.to(FLOW_PATH),
         icons=links.to(ICONS_PATH),
         current=links.here,
         tree_label=label,

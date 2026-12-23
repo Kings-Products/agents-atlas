@@ -21,6 +21,7 @@ class ItemPageTests(SiteCase):
             self.page("skills/pack-it.html").sections(),
             [
                 "ask",
+                "flow",
                 "steps",
                 "touches",
                 "scripts",

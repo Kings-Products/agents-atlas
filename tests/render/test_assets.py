@@ -50,6 +50,15 @@ class ContrastTests(unittest.TestCase):
                 with self.subTest(theme=theme, background=background):
                     self.assertGreaterEqual(contrast(tokens["--strong"], tokens[background]), 3.0)
 
+    def test_the_lines_of_a_drawing_reach_3_where_drawings_sit_in_both_themes(self):
+        for theme, tokens in self.themes.items():
+            for background in ("--bg", "--panel"):
+                with self.subTest(theme=theme, background=background):
+                    self.assertGreaterEqual(contrast(tokens["--wire"], tokens[background]), 3.0)
+
+    def test_a_focused_line_is_drawn_apart_from_the_others(self):
+        self.assertIn(".wire:focus-visible", _css())
+
     def test_the_contrast_formula_matches_the_known_extremes(self):
         self.assertAlmostEqual(contrast("#000000", "#FFFFFF"), 21.0)
 
@@ -75,6 +84,7 @@ class WriteAssetsTests(unittest.TestCase):
         assets = self.output / "assets"
         self.assertEqual(sheets, ["site.css"])
         self.assertTrue((assets / "site.js").is_file())
+        self.assertTrue((assets / "flow.js").is_file())
         self.assertEqual(len(list((assets / "fonts").glob("*.woff2"))), 3)
         self.assertEqual(
             sorted(p.name for p in (assets / "licenses").iterdir()),

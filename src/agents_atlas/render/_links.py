@@ -11,6 +11,7 @@ from ..model import ItemRef, Plugin
 
 INDEX_PATH = "index.html"
 ICONS_PATH = "icons.html"
+FLOW_PATH = "flow.html"
 ASSETS_DIR = "assets"
 _PLUGINS_DIR = "plugins"
 _UNSAFE = re.compile(r"[^\w.-]+")

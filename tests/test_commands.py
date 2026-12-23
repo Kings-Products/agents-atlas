@@ -38,3 +38,12 @@ class CommandTests(unittest.TestCase):
         found = find_commands(text, RULES)
 
         self.assertEqual([command.command for command in found], ["kit one"])
+
+    def test_the_excerpt_of_a_command_far_into_a_line_still_holds_it(self):
+        text = f"description: {'word ' * 100}run `kit disk` then {'more ' * 50}"
+
+        (found,) = find_commands(text, RULES)
+
+        self.assertIn("kit disk", found.excerpt)
+        self.assertLessEqual(len(found.excerpt), 200)
+        self.assertTrue(found.excerpt.startswith("…"))

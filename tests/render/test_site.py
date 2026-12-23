@@ -23,6 +23,10 @@ HOSTILE_BODY = f"""
 
 `{HOSTILE}`
 
+## 1. {HOSTILE}
+
+Call the `worse` agent. {HOSTILE}
+
 ## content
 
 ## instructions
@@ -56,6 +60,7 @@ class WholeSiteTests(SiteCase):
         self.assertLessEqual(
             {
                 "index.html",
+                "flow.html",
                 "icons.html",
                 "plugins/cafe.html",
                 "plugins/bar.html",
@@ -100,7 +105,8 @@ class WholeSiteTests(SiteCase):
             parsed = read_page(site, page.relative_to(site).as_posix())
             self.assertEqual(parsed.find("img"), [], page.name)
             self.assertFalse([e for e in parsed.elements if "onerror" in e.attrs], page.name)
-            self.assertEqual(len(parsed.find("script")), 3, page.name)
+            draws = page.name == "flow.html" or page.parent.name == "plugins"
+            self.assertEqual(len(parsed.find("script")), 4 if draws else 3, page.name)
             self.assertFalse([h for h in parsed.hrefs() if h.startswith(("javascript:", "data:"))])
         self.assertNotIn("</script>", (site / "assets/data.js").read_text(encoding="utf-8"))
 
@@ -153,12 +159,6 @@ class WholeSiteTests(SiteCase):
         )
 
         self.assert_sound(site)
-
-    def test_nothing_the_reader_did_not_find_is_linked(self):
-        site = self.build(FULL_FILES)
-
-        for page in iter_html(site):
-            self.assertNotIn("flow.html", page.read_text(encoding="utf-8"))
 
     def test_a_phrase_with_a_part_left_out_is_not_offered_to_copy(self):
         description = 'Mails. Say "send my CV to …", "it shows {x=...} here" or "mail it".'

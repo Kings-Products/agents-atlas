@@ -22,29 +22,43 @@ def find_commands(text: str, rules: Sequence[CommandRule]) -> tuple[Command, ...
     found: dict[str, Command] = {}
     for rule in rules:
         pattern = re.compile(rf"(?<![\w./-]){re.escape(rule.prefix)} +({COMMAND_NAME})")
-        for number, line, code in _code(text):
-            for name in pattern.findall(code):
+        for number, line, start, code in _code(text):
+            for match in pattern.finditer(code):
+                name = match[1]
                 if name in rule.ignore:
                     continue
                 command = f"{rule.prefix} {name}"
-                found.setdefault(command, _command(rule, name, number, line))
+                excerpt = _excerpt(line, start + match.start(), start + match.end())
+                found.setdefault(command, _command(rule, name, number, excerpt))
     return tuple(sorted(found.values(), key=lambda item: (item.line, item.command)))
 
 
-def _command(rule: CommandRule, name: str, number: int, line: str) -> Command:
+def _excerpt(line: str, start: int, end: int) -> str:
+    """The start of the line, or a part further in when the command is past it."""
+    indent = len(line) - len(line.lstrip())
+    text = line.strip()
+    start, end = start - indent, end - indent
+    if end <= _EXCERPT:
+        return text[:_EXCERPT]
+    first = max(0, min(start, end - _EXCERPT // 2))
+    return f"…{text[first : first + _EXCERPT - 1]}"
+
+
+def _command(rule: CommandRule, name: str, number: int, excerpt: str) -> Command:
     folder = rule.folders.get(name)
     url = f"https://github.com/{rule.repository}"
     if folder:
         url = f"{url}/tree/HEAD/{folder}"
-    return Command(
-        f"{rule.prefix} {name}", rule.repository, folder, url, number, line.strip()[:_EXCERPT]
-    )
+    return Command(f"{rule.prefix} {name}", rule.repository, folder, url, number, excerpt)
 
 
-def _code(text: str) -> list[tuple[int, str, str]]:
-    """List `(line number, line, code in it)`."""
+def _code(text: str) -> list[tuple[int, str, int, str]]:
+    """List `(line number, line, where the code starts in it, code)`."""
     result = []
     for line in _markdown.lines(text):
-        spans = [line.text] if line.fenced else re.findall(r"`([^`]+)`", line.text)
-        result.extend((line.number, line.text, code) for code in spans)
+        if line.fenced:
+            result.append((line.number, line.text, 0, line.text))
+            continue
+        spans = re.finditer(r"`([^`]+)`", line.text)
+        result.extend((line.number, line.text, span.start(1), span[1]) for span in spans)
     return result

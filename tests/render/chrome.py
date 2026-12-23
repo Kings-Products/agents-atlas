@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import unittest
 from pathlib import Path
 
 TIMEOUT_SECONDS = 60
@@ -44,8 +45,15 @@ def find_chrome() -> str | None:
     return _MAC_CHROME if Path(_MAC_CHROME).is_file() else None
 
 
+def needs_chrome(tests: type[unittest.TestCase]) -> type[unittest.TestCase]:
+    """Skip browser tests on a machine without Chrome, but never under CI: there they fail."""
+    if find_chrome() or os.environ.get("CI"):
+        return tests
+    return unittest.skip("no Chrome on this machine")(tests)
+
+
 def run_page(
-    chrome: str,
+    chrome: str | None,
     page: Path,
     script: str,
     before_site_script: str = "",
@@ -70,6 +78,8 @@ def run_page(
     Raises:
         RuntimeError: Chrome failed, timed out, or the script never reported.
     """
+    if not chrome:
+        raise RuntimeError("No Chrome or Chromium found; set CHROME to its path")
     source = page.read_text(encoding="utf-8")
     if first_script:
         source = source.replace("<head>", f"<head><script>{first_script}</script>", 1)

@@ -66,6 +66,17 @@ class SiteContextTests(SiteCase):
         self.assertEqual(ctx.lookup("grinder", bar).plugin, "bar")
         self.assertIsNone(ctx.lookup("nothing", cafe))
 
+    def test_the_evidence_of_a_declared_call_is_in_the_file_of_the_target(self):
+        ctx = self.context(RICH_FILES)
+        seen = set()
+        for relation in ctx.model.relations:
+            item = ctx.written_in(relation)
+            self.assertEqual(item.data.source, relation.file)
+            seen.add(item.ref == relation.source)
+            moved = dataclasses.replace(relation, file="nowhere")
+            self.assertEqual(ctx.written_in(moved).ref, relation.target)
+        self.assertIn(True, seen)
+
     def test_a_file_that_two_plugins_list_is_the_item_of_the_one_that_links(self):
         model = self.read(RICH_FILES)
         first, second = (p for p in model.plugins[:2])

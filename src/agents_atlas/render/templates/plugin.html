@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import icon, ref, source, crumbs, facts, section_head %}
 
+{% block scripts %}<script src="{{ shell.flow_script }}"></script>{% endblock %}
+
 {% block main %}
 <div class="wide">
 {{ crumbs(page.crumbs, shell.home) }}

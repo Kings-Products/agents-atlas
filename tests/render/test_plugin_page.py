@@ -16,7 +16,7 @@ class PluginPageTests(SiteCase):
 
     def test_the_sections_are_in_reading_order(self):
         self.assertEqual(
-            self.page.sections(), ["install", "skills", "agents", "permissions", "evals"]
+            self.page.sections(), ["install", "map", "skills", "agents", "permissions", "evals"]
         )
 
     def test_permissions_list_each_service_and_the_agents_with_every_tool(self):

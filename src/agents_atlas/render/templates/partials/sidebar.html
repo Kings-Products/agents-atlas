@@ -5,6 +5,7 @@
 <div class="search" role="search"><label class="field">{{ icon('search') }}<span class="sr">Search everything</span><input type="search" data-search placeholder="Search everything" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"><kbd aria-hidden="true">/</kbd></label><ul class="hits" id="hits" role="listbox" aria-label="Results" hidden></ul></div>
 <nav aria-label="Site"><ul class="side-nav">
 <li><a href="{{ shell.home }}"{% if shell.current == 'index.html' %} aria-current="page"{% endif %}>Home</a></li>
+<li><a href="{{ shell.flow }}"{% if shell.current == 'flow.html' %} aria-current="page"{% endif %}>Flow</a></li>
 <li><a href="{{ shell.icons }}"{% if shell.current == 'icons.html' %} aria-current="page"{% endif %}>Icons</a></li>
 </ul></nav>
 <nav aria-label="Plugins"><p class="label">{{ shell.tree_label }}</p>
