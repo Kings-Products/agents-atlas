@@ -114,11 +114,28 @@ exclude:                           # paths from the root; `*` also matches `/`
 - Tests mirror `src/` (one module per source module), names state the behaviour, bodies run Given /
   When / Then separated by blank lines, one behaviour per test.
 
+## Documentation
+
+The pages of the site are in the repository's wiki, not here; `_Sidebar.md` of the wiki says which
+pages go to the site, their order and names. `docs/` holds the theme and `python -m docs`, which
+builds the site from the wiki with Zensical into `build/docs-site` and checks it.
+
+| Module | Role |
+|---|---|
+| `docs/__main__.py` | Gets the wiki (`DOCS_WIKI`, or a clone of the published one), builds and checks |
+| `docs/wiki.py` | The sidebar and the conversion of wiki links |
+| `docs/checks.py` | Empty pages, anchors, README links, the CLI option tables of `CLI.md` and the key tables of `Configuration.md` |
+| `docs/assets/`, `docs/config.yml`, `docs/logo.svg` | Theme; `icon.svg` is the product icon at 24 px and up, `favicon.svg` the 16 px one |
+
+A new command, option or config key fails the build until its wiki page lists it. A text change goes
+in the wiki branch `pr-<number>` of its pull request.
+
 ## Commands
 
-- Install: `pip install -e . ruff`
+- Install: `pip install -e . ruff`; for the documentation, `pip install -e '.[docs]'`
 - Tests (same as CI): `python -m unittest discover -s tests`
 - Lint: `ruff check . && ruff format --check .` (the CI pins the ruff version)
+- Documentation site: `DOCS_WIKI=<folder of the wiki> python -m docs`
 
 ## Rules
 

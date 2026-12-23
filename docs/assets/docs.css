@@ -1,0 +1,44 @@
+/* Accent and surfaces follow the tokens of the generated sites (src/agents_atlas/render/static/site.css):
+   the accent is neutral, so links are told apart by their underline. */
+[data-md-color-scheme="default"] {
+  color-scheme: light;
+  --md-primary-fg-color: #1b1f24;
+  --md-accent-fg-color: #3a4149;
+  --md-accent-fg-color--transparent: #e3e6ea;
+  --md-typeset-a-color: #1b1f24;
+}
+
+[data-md-color-scheme="slate"] {
+  color-scheme: dark;
+  --md-primary-fg-color: #e6e8eb;
+  --md-accent-fg-color: #ffffff;
+  --md-accent-fg-color--transparent: #2c3238;
+  --md-typeset-a-color: #e6e8eb;
+  --md-default-bg-color: #0e1012;
+}
+
+.md-content .md-typeset a:not(.headerlink) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+:root {
+  --md-text-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --md-code-font: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+/* The icons pick their colours from the colour scheme of the element that shows them. */
+.md-logo img,
+.md-typeset img.atlas-logo {
+  color-scheme: inherit;
+}
+
+.md-typeset img.atlas-logo {
+  display: block;
+  width: min(100%, 380px);
+  height: auto;
+}
+
+.md-typeset h1:has(.atlas-logo) .headerlink {
+  display: none;
+}
