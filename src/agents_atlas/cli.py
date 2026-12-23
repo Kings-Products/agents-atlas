@@ -11,7 +11,9 @@ from pathlib import Path
 from . import __version__
 from ._config import ConfigError, is_repository_name
 from ._discovery import RepositoryError
+from .model import Model
 from .reader import read_repository
+from .render import OptionsError, SiteOptions, build_site
 
 USAGE_EXIT_CODE = 2
 WRITE_ERROR_EXIT_CODE = 1
@@ -33,7 +35,7 @@ def plugin_path(text: str) -> tuple[str, Path]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the parser with its `inspect` subcommand."""
+    """Build the parser with its `inspect` and `build` subcommands."""
     parser = argparse.ArgumentParser(
         prog="agents-atlas",
         description="Generate reference documentation from a Claude Code plugin repository.",
@@ -42,9 +44,29 @@ def build_parser() -> argparse.ArgumentParser:
     subcommands = parser.add_subparsers(dest="command", required=True)
 
     inspect = subcommands.add_parser("inspect", help="print the model of a repository as JSON")
-    inspect.add_argument("repo", type=Path, help="path of the marketplace or plugin repository")
+    _add_reader_options(inspect)
     inspect.add_argument("-o", "--output", type=Path, help="write the JSON here instead of stdout")
-    inspect.add_argument(
+
+    build = subcommands.add_parser("build", help="write the static site of a repository")
+    _add_reader_options(build)
+    build.add_argument("-o", "--output", type=Path, required=True, help="folder of the site")
+    build.add_argument(
+        "--style",
+        default=SiteOptions.__dataclass_fields__["style"].default,
+        metavar="NAME|FILE.css",
+        help="built-in style, or a CSS file loaded after the default one",
+    )
+    build.add_argument(
+        "--site-name", help="title of the site (default: marketplace or plugin name)"
+    )
+    build.add_argument("--base-url", help="prefix of every internal link and asset")
+    return parser
+
+
+def _add_reader_options(parser: argparse.ArgumentParser) -> None:
+    """The arguments of every subcommand that reads a repository."""
+    parser.add_argument("repo", type=Path, help="path of the marketplace or plugin repository")
+    parser.add_argument(
         "--plugin-path",
         action="append",
         default=[],
@@ -52,18 +74,17 @@ def build_parser() -> argparse.ArgumentParser:
         type=plugin_path,
         help="local copy of a plugin that lives in another repository (repeatable)",
     )
-    inspect.add_argument(
+    parser.add_argument(
         "--repository",
         metavar="OWNER/NAME",
         type=repository_name,
         help="name of the repository (default: origin remote)",
     )
-    inspect.add_argument(
+    parser.add_argument(
         "--config",
         type=Path,
         help="config file with commands and exclude (default: agents-atlas.yml in the repo)",
     )
-    return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -76,19 +97,44 @@ def main(argv: Sequence[str] | None = None) -> int:
         The exit code: 0 on success, 2 for a usage error, 1 when the output cannot be written.
     """
     args = build_parser().parse_args(argv)
-    return _inspect(args)
-
-
-def _inspect(args: argparse.Namespace) -> int:
-    """Print or save the JSON model of the repository."""
     if not args.repo.is_dir():
         return _usage_error(f"{args.repo} is not a folder")
     try:
         model = read_repository(args.repo, args.repository, args.config, dict(args.plugin_path))
     except (ConfigError, RepositoryError) as error:
         return _usage_error(str(error))
+    return _build(model, args) if args.command == "build" else _inspect(model, args)
+
+
+def _inspect(model: Model, args: argparse.Namespace) -> int:
+    """Print or save the JSON model of the repository."""
     text = json.dumps(model.to_dict(), indent=1, ensure_ascii=False, allow_nan=False) + "\n"
     return _write_text(text, args.output)
+
+
+def _build(model: Model, args: argparse.Namespace) -> int:
+    """Write the site of the repository and report what could not be read."""
+    options = SiteOptions(style=args.style, site_name=args.site_name, base_url=args.base_url)
+    copies = [path for _, path in args.plugin_path]
+    try:
+        written = build_site(
+            model,
+            args.output,
+            options,
+            folder_name=args.repo.resolve().name,
+            source_roots=[args.repo, *copies],
+            read_files=[args.config] if args.config else [],
+        )
+    except OptionsError as error:
+        return _usage_error(str(error))
+    except OSError as error:
+        print(f"agents-atlas: cannot write {args.output}: {error}", file=sys.stderr)
+        return WRITE_ERROR_EXIT_CODE
+    for problem in model.problems:
+        where = f"{problem.plugin}: {problem.path}" if problem.plugin else problem.path
+        print(f"agents-atlas: {where}: {problem.reason}", file=sys.stderr)
+    print(f"{len(written)} pages written to {args.output}", file=sys.stderr)
+    return 0
 
 
 def _usage_error(message: str) -> int:
