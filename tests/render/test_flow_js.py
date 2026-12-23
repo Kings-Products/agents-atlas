@@ -200,6 +200,8 @@ document.querySelector('[data-graph=lab] .node-files summary').click();
 await wait(100);
 out.one = [overlaps(), ...ends()];
 out.headed = headed();
+const open = document.querySelector('.node-files[open]').closest('.fnode');
+out.spill = open.scrollHeight - open.clientHeight;
 press('[data-files]');
 await wait(100);
 out.all = [overlaps(), ...ends()];
@@ -316,6 +318,8 @@ out.picked = read();
 location.hash = 'plugin=p02';
 await wait(100);
 out.changed = read();
+press('[data-flow-clear]');
+out.cleared = read();
 """
 )
 
@@ -393,6 +397,7 @@ class StateBrowserTests(unittest.TestCase):
         )
         self.assertEqual(out["address"], "#q=a+b%26c&plugin=p07&view=list&mentions=1")
         self.assertEqual(out["picked"]["plugin"], "p07")
+        self.assertEqual((out["cleared"]["plugin"], out["cleared"]["graphs"]), ("", 14))
         self.assertEqual(
             out["changed"],
             {"q": "", "plugin": "p02", "list": "false", "mentions": "false", "graphs": 1},
@@ -495,6 +500,8 @@ class BrowserTests(unittest.TestCase):
         overlapping, count, wrong = out["one"]
         self.assertEqual((overlapping, wrong), (0, []))
         self.assertTrue(out["headed"])
+        # The box of the open list grew to hold it.
+        self.assertLessEqual(out["spill"], 1)
         for moment in ("start", "filtered"):
             count, wrong = out[moment]
             self.assertGreater(count, 8, moment)
