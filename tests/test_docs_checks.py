@@ -43,9 +43,7 @@ class CompletenessTests(unittest.TestCase):
 
 class BuiltSiteTests(RepoCase):
     def built(self, html=BUILT):
-        self.write(
-            {"pages/features/evals.md": SOURCE, "site/features/evals/index.html": html}
-        )
+        self.write({"pages/features/evals.md": SOURCE, "site/features/evals/index.html": html})
         return self.root / "pages", self.root / "site"
 
     def test_a_page_the_site_does_not_hold_is_reported(self):

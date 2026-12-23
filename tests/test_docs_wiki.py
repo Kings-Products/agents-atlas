@@ -90,9 +90,7 @@ class ConvertTests(unittest.TestCase):
         text, anchors = self.convert("[a](Overview#top) [b](#rules)")
 
         self.assertEqual(text, "[a](../index.md#top) [b](#rules)")
-        self.assertEqual(
-            anchors, [Anchor(EVALS, HOME, "top"), Anchor(EVALS, EVALS, "rules")]
-        )
+        self.assertEqual(anchors, [Anchor(EVALS, HOME, "top"), Anchor(EVALS, EVALS, "rules")])
 
     def test_outside_links_and_code_are_left_alone(self):
         source = "[a](https://example.test/x) `[[ -n x ]]`\n\n```bash\n[b](nowhere)\n```\n"
