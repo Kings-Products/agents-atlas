@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-root="{{ shell.root }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Agents Atlas">
+<title>{{ shell.title }}</title>
+<meta name="description" content="{{ shell.description }}">
+<script>(function(h){var t;try{t=localStorage.getItem('agents-atlas-theme')}catch(e){}if(t==='light'||t==='dark')h.dataset.theme=t;h.className='js'})(document.documentElement)</script>
+{% for href in shell.stylesheets %}
+<link rel="stylesheet" href="{{ href }}">
+{% endfor %}
+</head>
+<body>
+{% include "partials/sprite.html" %}
+
+<a class="skip" href="#content">Skip to content</a>
+<div class="shell">
+{% include "partials/sidebar.html" %}
+<div class="stage">
+<main id="content" tabindex="-1">
+{% block main %}{% endblock %}
+</main>
+<footer class="foot"><span>{{ shell.footer }}</span>{% if shell.repository %}<a href="{{ shell.repository.href }}">{{ shell.repository.repository }}</a>{% endif %}<span>Generated with Agents Atlas</span></footer>
+</div>
+</div>
+<script src="{{ shell.data_script }}"></script>
+<script src="{{ shell.script }}"></script>
+</body>
+</html>

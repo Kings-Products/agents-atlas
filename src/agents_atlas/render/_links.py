@@ -1,0 +1,134 @@
+"""Page paths, the links between pages and the links to GitHub."""
+
+import posixpath
+import re
+import unicodedata
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass
+from urllib.parse import quote
+
+from ..model import ItemRef, Plugin
+
+INDEX_PATH = "index.html"
+ICONS_PATH = "icons.html"
+ASSETS_DIR = "assets"
+_PLUGINS_DIR = "plugins"
+_UNSAFE = re.compile(r"[^\w.-]+")
+# Names that some file systems keep for devices, whatever the extension.
+_RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.IGNORECASE)
+_MAX_NAME_BYTES = 80
+
+
+class PageIndex:
+    """Gives every plugin, skill and agent its own page path.
+
+    A skill or agent is `skills/<name>.html` or `agents/<name>.html`. When two names would be the
+    same file, also on a disk that ignores case, both take the plugin's name in front, and a
+    number is added until the path is free.
+    """
+
+    def __init__(self, plugins: Sequence[Plugin], items: Sequence[ItemRef]) -> None:
+        self._taken: set[str] = set()
+        self._plugins = {
+            plugin.name: self._claim(_PLUGINS_DIR, _slug(plugin.name)) for plugin in plugins
+        }
+        shared = Counter((ref.kind, _folded(_slug(ref.name))) for ref in items)
+        self._items: dict[ItemRef, str] = {}
+        for ref in sorted(items, key=lambda ref: (ref.kind, ref.name, ref.plugin)):
+            stem = _slug(ref.name)
+            if shared[ref.kind, _folded(stem)] > 1:
+                stem = f"{_slug(ref.plugin)}.{stem}"
+            self._items[ref] = self._claim(f"{ref.kind}s", stem)
+
+    def plugin(self, name: str) -> str:
+        """Path of the page of a plugin."""
+        return self._plugins[name]
+
+    def item(self, ref: ItemRef) -> str:
+        """Path of the page of a skill or agent."""
+        return self._items[ref]
+
+    def _claim(self, folder: str, stem: str) -> str:
+        path, number = f"{folder}/{stem}.html", 1
+        while _folded(path) in self._taken:
+            number += 1
+            path = f"{folder}/{stem}-{number}.html"
+        self._taken.add(_folded(path))
+        return path
+
+
+def _slug(name: str) -> str:
+    """A file name that every file system takes, made from a name of any characters."""
+    text = _UNSAFE.sub("-", unicodedata.normalize("NFC", name)).strip(".-")
+    while len(text.encode("utf-8")) > _MAX_NAME_BYTES:
+        text = text[:-1]
+    if _RESERVED.fullmatch(text):
+        text = f"_{text}"
+    return text or "item"
+
+
+def _folded(path: str) -> str:
+    return unicodedata.normalize("NFC", path).casefold()
+
+
+@dataclass(frozen=True, slots=True)
+class PageLinks:
+    """Builds links as seen from one page.
+
+    Links are relative to the page, so the site works from a folder, `file://` or any sub-path;
+    with a base URL they are absolute instead.
+    """
+
+    pages: PageIndex
+    here: str
+    base_url: str | None = None
+
+    @property
+    def root(self) -> str:
+        """What goes before a site path to make a link from this page."""
+        if self.base_url is not None:
+            return f"{self.base_url.rstrip('/')}/"
+        return "../" * self.here.count("/")
+
+    def to(self, path: str) -> str:
+        """Link to a path inside the site."""
+        if self.base_url is not None:
+            return self.root + quote(path)
+        return quote(posixpath.relpath(path, posixpath.dirname(self.here) or "."))
+
+    def plugin(self, name: str) -> str:
+        """Link to the page of a plugin."""
+        return self.to(self.pages.plugin(name))
+
+    def item(self, ref: ItemRef) -> str:
+        """Link to the page of a skill or agent."""
+        return self.to(self.pages.item(ref))
+
+    def asset(self, name: str) -> str:
+        """Link to a file of the assets folder."""
+        return self.to(f"{ASSETS_DIR}/{name}")
+
+
+def github_url(
+    plugin: Plugin, path: str, line: int | None = None, folder: bool = False
+) -> str | None:
+    """The address of a file or folder of a plugin's repository, or None when it is not known.
+
+    Args:
+        plugin: The plugin whose repository holds it.
+        path: Path from the root of that repository; empty for the root.
+        line: A line of the file to point at.
+        folder: Whether `path` is a folder.
+    """
+    if not plugin.repository:
+        return None
+    url = f"https://github.com/{quote(plugin.repository)}"
+    if not path and not line:
+        return url
+    view = "tree" if folder else "blob"
+    url += f"/{view}/{quote(plugin.ref or 'HEAD')}/{quote(path)}"
+    if line:
+        # GitHub renders Markdown unless asked for the source, where a line can be linked.
+        url += ("?plain=1" if path.endswith(".md") else "") + f"#L{line}"
+    return url

@@ -1,0 +1,26 @@
+{% from "partials/macros.html" import icon, ref %}
+<div class="side">
+<div class="side-top">{% include "partials/brand.html" %}<button type="button" class="icon-btn" data-theme-btn>{{ icon('theme') }}<span data-theme-label>Theme</span></button><button type="button" class="icon-btn burger" data-menu aria-expanded="false" aria-controls="menu">{{ icon('menu') }}<span>Menu</span></button></div>
+<div class="side-body" id="menu">
+<div class="search" role="search"><label class="field">{{ icon('search') }}<span class="sr">Search everything</span><input type="search" data-search placeholder="Search everything" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"><kbd aria-hidden="true">/</kbd></label><ul class="hits" id="hits" role="listbox" aria-label="Results" hidden></ul></div>
+<nav aria-label="Site"><ul class="side-nav">
+<li><a href="{{ shell.home }}"{% if shell.current == 'index.html' %} aria-current="page"{% endif %}>Home</a></li>
+<li><a href="{{ shell.icons }}"{% if shell.current == 'icons.html' %} aria-current="page"{% endif %}>Icons</a></li>
+</ul></nav>
+<nav aria-label="Plugins"><p class="label">{{ shell.tree_label }}</p>
+<ul class="tree">
+{% for plugin in shell.tree %}
+<li class="tree-plugin"><div class="tree-head">{{ ref(plugin.ref, current=plugin.current) }}
+{%- if plugin.has_items %}<button type="button" data-tree="{{ plugin.path }}" aria-expanded="{{ 'true' if plugin.open else 'false' }}" aria-label="Items of {{ plugin.ref.name }}">{{ icon('chevron') }}</button>{% endif %}</div>
+<ul{% if not plugin.open %} hidden{% endif %}>
+{% for group in plugin.groups %}
+<li class="tree-label">{{ group.title }} <span class="count">{{ group.entries|length }}</span></li>
+{% for item, here in group.entries %}
+<li>{{ ref(item, current=here) }}</li>
+{% endfor %}
+{% endfor %}
+</ul></li>
+{% endfor %}
+</ul></nav>
+</div>
+</div>

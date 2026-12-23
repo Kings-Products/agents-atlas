@@ -1,0 +1,7 @@
+{% from "partials/macros.html" import icon, code_path %}
+<table class="evals"><thead><tr><th scope="col">What it tests</th><th scope="col">Type</th><th scope="col">Passes when</th></tr></thead>
+{% for row in section.data %}
+<tbody><tr><td class="eval-what"><strong>{{ row.tests }}</strong>{{ code_path(row.href, row.name) }}</td><td data-label="Type">{% if row.kind %}<span class="tag">{{ row.kind }}</span>{% endif %}</td><td data-label="Passes when">{% for rule in row.rules %}<div class="rule">{{ rule }}</div>{% endfor %}</td></tr>
+<tr class="eval-request"><td colspan="3"><details><summary>{{ icon('chevron') }}See the request<span class="sr"> of {{ row.name }}</span></summary><div class="request">{{ row.request }}</div></details></td></tr></tbody>
+{% endfor %}
+</table>

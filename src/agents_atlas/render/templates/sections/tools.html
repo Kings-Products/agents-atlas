@@ -1,0 +1,8 @@
+{% if section.data.every %}
+<p class="muted">It lists no tools, so it has every tool of the session.</p>
+{% elif not section.data.groups %}
+<p class="muted">It has no tools.</p>
+{% endif %}
+{% for service, use, tools in section.data.groups %}
+<div class="tool-row"><p><strong>{{ service }}</strong> <span class="muted">{{ use }}</span></p><p class="tools">{% for tool in tools %}<code>{{ tool }}</code>{% endfor %}</p></div>
+{% endfor %}

@@ -9,7 +9,7 @@ description = "Generates a static reference documentation site from a Claude Cod
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE"]
+license-files = ["LICENSE", "NOTICE", "src/agents_atlas/render/licenses/*"]
 authors = [{name = "Guilherme Reis"}]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -19,6 +19,8 @@ classifiers = [
     "Environment :: Console",
 ]
 dependencies = [
+    "Jinja2>=3.1",
+    "markdown-it-py>=3.0",
     "PyYAML>=6.0",
 ]
 

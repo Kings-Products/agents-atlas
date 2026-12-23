@@ -1,0 +1,5 @@
+<dl class="inputs">
+{% for row in section.data %}
+<div><dt>{% if row.name %}{{ row.name }}{% endif %}</dt><dd>{{ row.text }}</dd></div>
+{% endfor %}
+</dl>

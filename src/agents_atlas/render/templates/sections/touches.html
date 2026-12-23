@@ -1,0 +1,6 @@
+{% from "partials/macros.html" import refs %}
+<div class="table-wrap cols-3" tabindex="0"><table><thead><tr><th scope="col">Service</th><th scope="col">What for</th><th scope="col">Through</th></tr></thead><tbody>
+{% for row in section.data %}
+<tr><td><strong>{{ row.service }}</strong></td><td>{{ row.use }}</td><td><span class="refs">{{ refs(row.refs) }}</span></td></tr>
+{% endfor %}
+</tbody></table></div>
