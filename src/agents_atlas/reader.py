@@ -42,17 +42,25 @@ def read_repository(
     listing, found = discover(tree, repository, plugin_paths or {})
     model = Model(repository=repository, ref=_gitinfo.commit_sha(root), problems=tree.problems)
     model.marketplace = _marketplace(listing, repository)
-    history = {root: _gitinfo.last_changes(root)}
+    histories: dict[Path, dict[str, str]] = {}
+
+    def history(where: Tree) -> dict[str, str]:
+        if where.root not in histories:
+            histories[where.root], shallow = _gitinfo.last_changes(where.root)
+            if shallow:
+                where.report(".", "shallow git history: dates of older changes are left out")
+        return histories[where.root]
+
+    history(tree)
     documents: list[Document] = []
     for item in found:
         plugin = _plugin(item, listing)
         if item.tree:
-            where = item.tree.root
-            if where not in history:
-                history[where] = _gitinfo.last_changes(where)
-            items = read_items(item.tree, item.name, item.folder, history[where], settings.commands)
+            dates = history(item.tree)
+            items = read_items(item.tree, item.name, item.folder, dates, settings.commands)
             plugin.skills, plugin.agents, plugin.evals = items.skills, items.agents, items.evals
-            plugin.updated = history[where].get(item.folder)
+            plugin.updated = dates.get(item.folder)
+            where = item.tree.root
             plugin.ref = model.ref if where == root else _gitinfo.commit_sha(where)
             documents.extend(items.documents)
         model.plugins.append(plugin)
