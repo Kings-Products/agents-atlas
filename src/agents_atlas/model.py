@@ -1,0 +1,245 @@
+"""Typed model of a read repository.
+
+Everything the reader derives is a dataclass or an enum. Front matter values that are passed through
+untouched (grader settings) stay in plain mappings, aliased as `YamlMapping`. `Model.to_dict` gives
+the JSON-ready form: plain strings, numbers, lists and mappings that are copies, so the result can
+be dumped by any serialiser and changed freely. Every `source` and `path` is relative to the root of
+the repository the plugin was read from.
+"""
+
+from copy import deepcopy
+from dataclasses import asdict, dataclass, field
+from enum import StrEnum
+from typing import Any, TypeAlias
+
+YamlMapping: TypeAlias = dict[str, Any]
+"""A mapping read from YAML and kept as written, with string keys."""
+
+
+class ItemKind(StrEnum):
+    """What a named item of a plugin is."""
+
+    SKILL = "skill"
+    AGENT = "agent"
+
+
+class RelationKind(StrEnum):
+    """How one item refers to another."""
+
+    CALLS = "calls"
+    MENTIONS = "mentions"
+
+
+@dataclass(frozen=True, slots=True)
+class ItemRef:
+    """Points at a skill or an agent of a plugin."""
+
+    plugin: str
+    kind: ItemKind
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class Step:
+    """A numbered `##` heading of a skill."""
+
+    number: str
+    """As written, such as `2` or `2b`."""
+    title: str
+    line: int
+
+
+@dataclass(frozen=True, slots=True)
+class Relation:
+    """One item naming or calling another, with the evidence."""
+
+    source: ItemRef
+    target: ItemRef
+    kind: RelationKind
+    file: str
+    line: int
+    excerpt: str
+    step: Step | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the JSON-ready form."""
+        return {
+            "from": asdict(self.source),
+            "to": asdict(self.target),
+            "kind": str(self.kind),
+            "file": self.file,
+            "line": self.line,
+            "excerpt": self.excerpt,
+            "step": {"number": self.step.number, "title": self.step.title} if self.step else None,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class Command:
+    """A command line tool of another repository that a skill runs, as a config rule says."""
+
+    command: str
+    repository: str
+    folder: str | None
+    url: str
+    line: int
+    excerpt: str
+
+
+@dataclass(frozen=True, slots=True)
+class ToolGroup:
+    """The tools of an agent that reach one service."""
+
+    service: str
+    tools: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Grader:
+    """One check of an eval."""
+
+    name: str
+    type: str | None
+    settings: YamlMapping
+    """Every front matter key but `type`."""
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class Eval:
+    """A test case read from `evals/<name>/`."""
+
+    name: str
+    description: str | None
+    """What the case tests."""
+    tags: tuple[str, ...]
+    prompt: str
+    graders: tuple[Grader, ...]
+    path: str
+    """Path of the prompt file."""
+    owner: ItemRef | None
+    """The skill or agent the case tests; `None` keeps it at plugin level."""
+    updated: str | None
+
+
+@dataclass(slots=True)
+class Skill:
+    """A skill read from `skills/<folder>/SKILL.md`."""
+
+    name: str
+    description: str
+    summary: str
+    """The first sentence of the description."""
+    phrases: tuple[str, ...]
+    """The quoted phrases of the description: what a person can say to ask for it."""
+    steps: tuple[Step, ...]
+    limits: tuple[str, ...]
+    files: tuple[str, ...]
+    """Other files of the skill folder, relative to it."""
+    source: str
+    updated: str | None
+    body: str
+    evals: tuple[str, ...] = ()
+    """Names of the plugin's evals that this skill owns."""
+    commands: tuple[Command, ...] = ()
+
+
+@dataclass(slots=True)
+class Agent:
+    """An agent read from `agents/<file>.md`."""
+
+    name: str
+    description: str
+    summary: str
+    model: str | None
+    """`None` inherits the model of the session."""
+    tools: tuple[ToolGroup, ...] | None
+    """`None` when the file lists none, so the agent has every tool of the session."""
+    inputs: tuple[str, ...]
+    outputs: str
+    """The output section as written."""
+    limits: tuple[str, ...]
+    source: str
+    updated: str | None
+    body: str
+    evals: tuple[str, ...] = ()
+
+
+@dataclass(slots=True)
+class Plugin:
+    """A plugin, read from a folder or only listed by the marketplace."""
+
+    name: str
+    version: str | None
+    description: str | None
+    folder: str | None
+    """Folder inside the repository it was read from, empty for its root; `None` when not read."""
+    repository: str | None
+    external: bool
+    """Whether it lives in another repository."""
+    read: bool
+    """Whether its files were read."""
+    install: str | None
+    updated: str | None
+    ref: str | None
+    """Commit of the repository it was read from."""
+    skills: list[Skill] = field(default_factory=list)
+    agents: list[Agent] = field(default_factory=list)
+    evals: list[Eval] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class Marketplace:
+    """The catalogue that lists the plugins of a repository."""
+
+    name: str
+    owner: str | None
+    description: str | None
+    repository: str | None
+    install: str | None
+    """The command that adds the marketplace."""
+
+
+@dataclass(frozen=True, slots=True)
+class Problem:
+    """Something wrong with a file; it may still have been read."""
+
+    path: str
+    reason: str
+    plugin: str | None = None
+    """Set when the file belongs to a plugin of another repository."""
+
+
+@dataclass(slots=True)
+class Model:
+    """Everything read from one repository."""
+
+    repository: str | None
+    """`owner/name`, when known."""
+    ref: str | None
+    marketplace: Marketplace | None = None
+    plugins: list[Plugin] = field(default_factory=list)
+    relations: list[Relation] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the JSON-ready form."""
+        return {
+            "repository": self.repository,
+            "ref": self.ref,
+            "marketplace": asdict(self.marketplace) if self.marketplace else None,
+            "plugins": [_jsonable(asdict(plugin)) for plugin in self.plugins],
+            "relations": [relation.to_dict() for relation in self.relations],
+            "problems": [asdict(problem) for problem in self.problems],
+        }
+
+
+def _jsonable(value: Any) -> Any:
+    """Copy a tree of dataclass fields into lists, mappings and plain strings."""
+    if isinstance(value, dict):
+        return {key: _jsonable(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, StrEnum):
+        return str(value)
+    return deepcopy(value)
