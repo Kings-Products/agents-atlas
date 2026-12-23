@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from agents_atlas.render import OptionsError, SiteOptions, build_site
-from agents_atlas.render._output import MANIFEST_NAME
+from agents_atlas.render._output import MANIFEST_NAME, TEMP_NAME, _write_manifest
 from render.support import FULL_FILES, SiteCase
 
 
@@ -94,6 +94,94 @@ class OutputFolderTests(SiteCase):
 
         self.assertTrue(victim.is_file())
         self.assertTrue((self.out / "index.html").is_file())
+
+    def test_a_file_of_the_user_where_a_new_page_goes_is_refused_and_kept(self):
+        self.render()
+        mine = self.out / "skills" / "extra.html"
+        mine.write_text("mine", encoding="utf-8")
+        self.write({"cafe/skills/extra/SKILL.md": "---\nname: extra\ndescription: x\n---\n"})
+        self.model = self.read(repository="acme/tools")
+
+        with self.assertRaisesRegex(OptionsError, "already exists"):
+            self.render()
+
+        self.assertEqual(mine.read_text(encoding="utf-8"), "mine")
+
+    def test_a_file_of_the_user_with_the_temporary_name_is_refused_and_kept(self):
+        self.render()
+        mine = self.out / "skills" / TEMP_NAME
+        mine.write_text("mine", encoding="utf-8")
+
+        with self.assertRaisesRegex(OptionsError, "already exists"):
+            self.render()
+
+        self.assertEqual(mine.read_text(encoding="utf-8"), "mine")
+
+    def test_a_listed_file_behind_a_link_is_not_deleted(self):
+        self.render()
+        elsewhere = self.out.parent / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "keep.txt").write_text("keep", encoding="utf-8")
+        (self.out / "gone").symlink_to(elsewhere)
+        self.add_to_manifest("gone/keep.txt")
+
+        self.render()
+
+        self.assertTrue((elsewhere / "keep.txt").is_file())
+
+    def test_a_linked_manifest_is_refused_and_its_target_kept(self):
+        self.render()
+        real = self.out.parent / "manifest.json"
+        (self.out / MANIFEST_NAME).rename(real)
+        (self.out / MANIFEST_NAME).symlink_to(real)
+        before = real.read_bytes()
+
+        with self.assertRaisesRegex(OptionsError, "symbolic link"):
+            self.render()
+
+        self.assertEqual(real.read_bytes(), before)
+
+    def test_the_manifest_is_never_written_through_a_link(self):
+        self.render()
+        real = self.out.parent / "manifest.json"
+        (self.out / MANIFEST_NAME).rename(real)
+        (self.out / MANIFEST_NAME).symlink_to(real)
+
+        with self.assertRaisesRegex(OptionsError, "symbolic link"):
+            _write_manifest(self.out, ["a.html"])
+
+        self.assertTrue((self.out / MANIFEST_NAME).is_symlink())
+
+    def test_a_page_renamed_only_in_case_is_written_with_the_new_spelling(self):
+        self.render()
+        self.write({"cafe/skills/taste/SKILL.md": "---\nname: Taste\ndescription: x\n---\n"})
+        self.model = self.read(repository="acme/tools")
+
+        self.render()
+
+        names = sorted(p.name for p in (self.out / "skills").iterdir())
+        self.assertIn("Taste.html", names)
+        self.assertNotIn("taste.html", names)
+        self.assertIn("skills/Taste.html", self.listed())
+
+    def test_a_manifest_entry_that_no_file_can_be_named_is_refused(self):
+        self.render()
+        self.add_to_manifest("a\0b")
+
+        with self.assertRaisesRegex(OptionsError, "outside"):
+            self.render()
+
+    def test_an_output_that_holds_the_config_that_was_read_is_refused(self):
+        config = self.out / "atlas.yml"
+
+        with self.assertRaises(OptionsError):
+            build_site(self.model, self.out, read_files=[config])
+
+    def add_to_manifest(self, name: str) -> None:
+        manifest = self.out / MANIFEST_NAME
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["files"].append(name)
+        manifest.write_text(json.dumps(data), encoding="utf-8")
 
     def test_a_linked_assets_folder_is_refused_and_nothing_changes(self):
         self.render()

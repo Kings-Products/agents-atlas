@@ -3,6 +3,7 @@
 import posixpath
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from ..model import Agent, Command, ItemKind, ItemRef, Model, Plugin, Relation, RelationKind, Skill
 from ._format import LOCAL_SERVICES
@@ -38,6 +39,9 @@ class SiteContext:
     scripts: dict[str, list[tuple[ItemRef, Command]]]
     """Commands of other repositories, by name, with the skills that run each."""
     heading_cache: dict[ItemRef, frozenset[str]] = field(default_factory=dict)
+    source_cache: dict[tuple[str | None, str | None], dict[str, ItemRef]] = field(
+        default_factory=dict
+    )
 
     @classmethod
     def create(cls, model: Model, options: SiteOptions, folder_name: str) -> "SiteContext":
@@ -119,6 +123,33 @@ class SiteContext:
                     agents.append(relation.target)
         return found
 
+    def sources_near(self, plugin: Plugin) -> dict[str, ItemRef]:
+        """The items whose files a relative link of `plugin` can reach, by path.
+
+        Those are the items of the same repository. Without a known repository, the plugins of the
+        folder that was read share it, and a plugin copied from elsewhere stands alone.
+        """
+        if plugin.repository:
+            key = (plugin.repository, None)
+        else:
+            key = (None, plugin.name if plugin.external else None)
+        if key not in self.source_cache:
+            self.source_cache[key] = {
+                item.data.source: ref
+                for ref, item in self.items.items()
+                if item.plugin.repository == plugin.repository
+                and (
+                    plugin.repository
+                    or (
+                        item.plugin.name == plugin.name
+                        if plugin.external
+                        else not item.plugin.external
+                    )
+                )
+            }
+        return self.source_cache[key]
+
+    @cached_property
     def services(self) -> list[tuple[str, int]]:
         """The services some item reaches, the most common first, with how many items do."""
         counts: dict[str, int] = {}

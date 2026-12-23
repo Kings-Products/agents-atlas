@@ -49,6 +49,7 @@ def run_page(
     page: Path,
     script: str,
     before_site_script: str = "",
+    first_script: str = "",
     width: int = 1400,
     height: int = 800,
 ) -> dict:
@@ -59,6 +60,7 @@ def run_page(
         page: A built page of a site; it is copied next to itself, the original is untouched.
         script: Body of an async function that fills `out`; `wait(ms)` is available.
         before_site_script: Code that runs before the site's own script.
+        first_script: Code that runs before anything of the page, the theme included.
         width: Window width in pixels.
         height: Window height in pixels.
 
@@ -69,6 +71,8 @@ def run_page(
         RuntimeError: Chrome failed, timed out, or the script never reported.
     """
     source = page.read_text(encoding="utf-8")
+    if first_script:
+        source = source.replace("<head>", f"<head><script>{first_script}</script>", 1)
     if before_site_script:
         source = _SITE_SCRIPT.sub(
             lambda m: f"<script>{before_site_script}</script>{m.group(0)}", source

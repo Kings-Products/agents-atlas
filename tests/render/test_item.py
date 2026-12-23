@@ -1,0 +1,119 @@
+import unittest
+
+from render.support import RICH_FILES, SiteCase, read_page
+
+
+class ItemPageTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.site = self.build(RICH_FILES)
+
+    def page(self, path: str):
+        return read_page(self.site, path)
+
+    def section(self, path: str, ident: str) -> str:
+        (found,) = self.page(path).find("section", id=ident)
+        return " ".join(found.text.split())
+
+    def test_a_skill_page_has_its_sections_in_reading_order(self):
+        self.assertEqual(
+            self.page("skills/pack-it.html").sections(),
+            [
+                "ask",
+                "steps",
+                "touches",
+                "scripts",
+                "never",
+                "files",
+                "evals",
+                "used-by",
+                "mentions",
+                "instructions",
+            ],
+        )
+
+    def test_an_agent_page_has_its_sections_in_reading_order(self):
+        self.assertEqual(
+            self.page("agents/weigher.html").sections(),
+            [
+                "called-by",
+                "impact",
+                "receives",
+                "returns",
+                "tools",
+                "never",
+                "mentions",
+                "instructions",
+            ],
+        )
+
+    def test_a_step_lists_only_what_it_calls(self):
+        steps = self.section("skills/pack-it.html", "steps")
+
+        self.assertIn("Weighweigher", steps)
+        self.assertIn("Sealsealer-agent", steps)
+
+    def test_what_a_skill_touches_names_the_service_and_the_agent(self):
+        touches = self.section("skills/pack-it.html", "touches")
+
+        self.assertIn("Email", touches)
+        self.assertIn("Notion", touches)
+        self.assertIn("weigher", touches)
+        self.assertNotIn("Files", touches)
+
+    def test_a_script_shows_the_line_that_runs_it_and_its_folder(self):
+        scripts = self.section("skills/pack-it.html", "scripts")
+
+        self.assertIn("Run kit seal now.", scripts)
+        self.assertIn("acme/scripts", scripts)
+        self.assertIn("Scripts/Seal", scripts)
+
+    def test_what_an_item_never_does_is_quoted(self):
+        self.assertIn("Never pack wet beans.", self.section("skills/pack-it.html", "never"))
+
+    def test_the_evals_of_a_skill_say_when_they_pass(self):
+        evals = self.section("skills/pack-it.html", "evals")
+
+        self.assertIn("It weighs first", evals)
+        self.assertIn("Claude calls a skill", evals)
+        self.assertNotIn("The whole depot", evals)
+
+    def test_an_agent_says_what_it_receives_and_returns(self):
+        self.assertIn("BEANSwhat to weigh", self.section("agents/weigher.html", "receives"))
+        self.assertIn("One weight in grams.", self.section("agents/weigher.html", "returns"))
+
+    def test_a_change_of_an_agent_says_what_to_check_and_what_comes_after(self):
+        impact = self.section("agents/weigher.html", "impact")
+
+        self.assertIn("Check the skill that calls it first:pack-it", impact)
+        self.assertTrue(impact.endswith("Then what mentions pack-it:ship"), impact)
+
+    def test_tools_tell_every_tool_apart_from_none(self):
+        every = self.section("agents/free.html", "tools")
+        none = self.section("agents/idle.html", "tools")
+        some = self.section("agents/weigher.html", "tools")
+
+        self.assertIn("every tool of the session", every)
+        self.assertIn("It has no tools.", none)
+        self.assertNotIn("every tool", none)
+        self.assertIn("search_threads", some)
+        self.assertNotIn("every tool", some)
+
+    def test_callers_stay_open_and_mentions_alone_are_folded(self):
+        called = self.page("agents/weigher.html").find("section", id="called-by")[0]
+        used = self.page("skills/label.html").find("section", id="used-by")[0]
+
+        self.assertNotIn("folded", called.classes)
+        self.assertIn("folded", used.classes)
+
+    def test_a_one_sentence_description_is_shown_once(self):
+        label = self.page("skills/label.html")
+        pack = self.page("skills/pack-it.html")
+
+        self.assertEqual(label.find("p", cls="description"), [])
+        self.assertEqual(label.text().count("Labels a bag."), 1)
+        self.assertEqual(len(pack.find("p", cls="description")), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

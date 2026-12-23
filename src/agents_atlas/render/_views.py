@@ -1,8 +1,7 @@
 """Typed data handed to the templates."""
 
 from dataclasses import dataclass, field
-
-from markupsafe import Markup
+from enum import StrEnum
 
 from ..model import ItemKind, ItemRef
 from ._context import SiteContext
@@ -10,6 +9,30 @@ from ._format import Day, model_logo, model_name
 from ._links import PageLinks
 
 KIND_TITLES = {ItemKind.SKILL: "Skill", ItemKind.AGENT: "Agent"}
+
+
+class SectionId(StrEnum):
+    """The sections of a page; each has the template `templates/sections/<id>.html`."""
+
+    AGENTS = "agents"
+    ASK = "ask"
+    CALLED_BY = "called-by"
+    EVALS = "evals"
+    FILES = "files"
+    IMPACT = "impact"
+    INSTALL = "install"
+    INSTRUCTIONS = "instructions"
+    MENTIONS = "mentions"
+    NEVER = "never"
+    PERMISSIONS = "permissions"
+    RECEIVES = "receives"
+    RETURNS = "returns"
+    SCRIPTS = "scripts"
+    SKILLS = "skills"
+    STEPS = "steps"
+    TOOLS = "tools"
+    TOUCHES = "touches"
+    USED_BY = "used-by"
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +93,7 @@ class Source:
 class Section:
     """A block of a page, drawn by `templates/sections/<id>.html`."""
 
-    id: str
+    id: SectionId
     title: str
     data: object
     count: int | None = None
@@ -132,8 +155,3 @@ def model_view(model: str | None) -> Model:
     """The model of an agent with the icon of its maker."""
     name = model_name(model)
     return Model(name, model_logo(name) if name else None)
-
-
-def safe(text: str) -> Markup:
-    """Escape a text that is about to be joined with markup."""
-    return Markup.escape(text)

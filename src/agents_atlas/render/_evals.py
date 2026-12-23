@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 
 from markupsafe import Markup
 
@@ -14,6 +15,14 @@ _VERDICT = re.compile(r"(PASS|FAIL)\b")
 _CALLED_NAME = re.compile(r"\?(?:\(\?:([^()]+)\)|([\w-]+))\"$")
 _CONTAINS = {"contains": "matches", "not_contains": "does not match"}
 _CAPITALIZED_KINDS = ("trigger", "safety")
+
+
+class GraderType(StrEnum):
+    """The graders that are said in words; any other is shown with its settings."""
+
+    LLM = "llm"
+    REGEX = "regex"
+    TOOL_USED = "tool_used"
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,12 +58,12 @@ def _row(texts: Texts, case: Eval) -> EvalRow:
 
 def _rule(texts: Texts, grader: Grader) -> Markup:
     """What makes a grader pass: its own words for a judged one, a sentence for a checked one."""
-    if grader.type == "llm" and grader.text.strip():
+    if grader.type == GraderType.LLM and grader.text.strip():
         return _criterion(texts, grader.text)
     sentence = None
-    if grader.type == "tool_used":
+    if grader.type == GraderType.TOOL_USED:
         sentence = _tool_used(grader)
-    elif grader.type == "regex":
+    elif grader.type == GraderType.REGEX:
         sentence = _regex(grader)
     if sentence:
         return sentence

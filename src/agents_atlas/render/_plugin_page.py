@@ -11,7 +11,7 @@ from ._evals import eval_rows
 from ._format import LOCAL_SERVICES, Day, day, headline, service_use
 from ._links import PageLinks, github_url
 from ._text import Texts, source_of
-from ._views import Copy, Crumb, Fact, Model, Ref, Section, Source, model_view, ref
+from ._views import Copy, Crumb, Fact, Model, Ref, Section, SectionId, Source, model_view, ref
 
 _LOCAL_ORDER = ("Terminal", "Web", "Files", "Other")
 
@@ -118,11 +118,11 @@ def _sections(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> list[Sectio
     cases = [case for case in plugin.evals if case.owner is None]
     installs = _installs(ctx, plugin)
     return [
-        Section("install", "Install", installs) if installs else None,
-        Section("skills", "Skills", skills, len(skills)) if skills else None,
-        Section("agents", "Agents", agents, len(agents)) if agents else None,
-        Section("permissions", "Permissions", permissions) if permissions else None,
-        Section("evals", "Evals", eval_rows(texts, cases), len(cases), folded=True)
+        Section(SectionId.INSTALL, "Install", installs) if installs else None,
+        Section(SectionId.SKILLS, "Skills", skills, len(skills)) if skills else None,
+        Section(SectionId.AGENTS, "Agents", agents, len(agents)) if agents else None,
+        Section(SectionId.PERMISSIONS, "Permissions", permissions) if permissions else None,
+        Section(SectionId.EVALS, "Evals", eval_rows(texts, cases), len(cases), folded=True)
         if cases
         else None,
     ]

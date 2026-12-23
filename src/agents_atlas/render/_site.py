@@ -45,8 +45,7 @@ class _SiteWriter:
         html = self._env.get_template(template).render(shell=shell, page=page)
         target = self._output / links.here
         target.parent.mkdir(parents=True, exist_ok=True)
-        # A lone surrogate cannot be encoded; the reader removes them, a hand-made model may not.
-        target.write_text(html, encoding="utf-8", errors="replace", newline="\n")
+        target.write_text(html, encoding="utf-8", newline="\n")
         self.written.append(links.here)
 
 
