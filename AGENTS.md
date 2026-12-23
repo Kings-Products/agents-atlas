@@ -1,0 +1,89 @@
+# Agents Atlas
+
+Python CLI (`agents-atlas`) that reads a Claude Code plugin repository (a marketplace, or a single
+plugin) and generates a reference site. Package `agents_atlas` under `src/`; `inspect` prints the
+JSON model. The site is not built yet. It never calls a model nor the network: everything comes
+from the files and from git.
+
+## Layout
+
+| Module | Role |
+|---|---|
+| `__init__.py` | The public API (`__all__`): `read_repository`, the model types and enums, `ConfigError`, `RepositoryError` |
+| `cli.py` | Argument parsing, the `inspect` command and its output (file or stdout) |
+| `reader.py` | `read_repository`: runs the steps below and returns a `Model` |
+| `model.py` | Dataclasses and `StrEnum`s behind the JSON |
+| `_discovery.py` | Finds the marketplace and the plugin folders, local copies of external plugins included |
+| `_plugin.py` | Reads the skills, agents and evals of one plugin, and the owner of each eval |
+| `_relations.py` | Mentions and calls between skills and agents; the rules are its docstring |
+| `_markdown.py` | Code blocks, headings, numbered steps, sections, quoted phrases and the summary sentence |
+| `_tools.py` | Groups the tools of an agent by service |
+| `_commands.py` | Finds the commands named by the config rules |
+| `_config.py` | The `agents-atlas.yml` config |
+| `_files.py` | The only reader of repository files: no links, no paths outside, size and encoding checks |
+| `_yaml.py` | YAML 1.2 loading, front matter and its tolerant fallback |
+| `_gitinfo.py` | Repository name, commit and dates of last change; the one hardened git call |
+
+A leading underscore marks a module that is not public API. Tests mirror `src/`: `tests/test_<module>.py`
+(without the underscore) covers `src/agents_atlas/[_]<module>.py`, and `tests/helpers.py` builds small
+repositories in temporary folders. No content of a real repository is committed.
+
+Repository-specific knowledge never goes in the package: it belongs in the repo's `agents-atlas.yml`.
+
+## Config
+
+`agents-atlas.yml`, optional, at the root of the repository that is read; `--config` picks another
+file. An unknown key or a wrong type is a `ConfigError`.
+
+```yaml
+commands:                          # link commands in code, such as `tool disk`, to their repository
+  - prefix: tool
+    repository: owner/tools
+    folders:                       # optional: command name to folder of that repository
+      disk: Scripts/Disk
+exclude:                           # paths from the root; `*` also matches `/`
+  - "plugins/*/evals"
+```
+
+## Code standards
+
+- Docstrings: Google style, English, on every public module, class, function and method (one-line
+  summary; a discussion only when it adds a why; `Args:`/`Returns:`/`Raises:` when the signature does
+  not say it). `ruff` rule group `D` enforces it outside `tests/`.
+- A docstring or comment must make sense to someone who opens only that file. Comments only for a
+  non-obvious why.
+- Closed sets are `enum.StrEnum`s, never string literals.
+- Shapes we own are `@dataclass`es (frozen/slots where it fits); raw YAML passed through untouched
+  stays in plain mappings typed `YamlMapping`.
+- YAML is read with YAML 1.2 core rules; use `_yaml.load_yaml`, never `yaml.safe_load`.
+- Repository files are read through `_files.Tree`, never with `pathlib` reads: the repository may
+  come from someone else.
+- A bad file is reported in `problems` and never stops the run.
+- Output is deterministic: sorted iteration, no timestamps of the run.
+- Imports are relative inside the package. Modules that are not public API start with `_`; the public
+  API is exported in `__init__.py` with `__all__`.
+- One job per function, named by purpose, with type hints everywhere, `pathlib` for paths and explicit
+  named parameters (no `**kwargs` bags). Split a function that mixes parsing, decision and assembly.
+- Tests mirror `src/` (one module per source module), names state the behaviour, bodies run Given /
+  When / Then separated by blank lines, one behaviour per test.
+
+## Commands
+
+- Install: `pip install -e . ruff`
+- Tests (same as CI): `python -m unittest discover -s tests`
+- Lint: `ruff check . && ruff format --check .` (the CI pins the ruff version)
+
+## Rules
+
+- Everything committed is in English.
+- Workflow YAML never holds inline script logic: it only calls reusable workflows and actions. A step
+  that needs multi-line shell is a stop-and-ask, not a `run:` block.
+- One workflow per PR (`pr.yml`: Verify, Tests, Result). Automatic runs only on ready (non-draft) PRs.
+  `title-recheck.yml` depends on the job name `Verify` and the step name `PR title`.
+- CI runs on PRs to `main` and `epic/**`: work that takes several PRs goes through an epic branch.
+- The version comes from git tags (hatch-vcs); never write it in a file.
+- The release type is the PR title prefix: `[MAJOR]`, `[MINOR]`, `[PATCH]` or `[NONE]`. The project stays
+  on 0.x until the owner decides on 1.0.0: never open a `[MAJOR]` PR without being asked.
+- Third-party actions, if ever needed, are pinned by commit SHA with the version in a comment;
+  `actions/*` and `Kings-Platform/*` use the tag.
+- Comments explain only a non-obvious technical why.
