@@ -1,5 +1,6 @@
 """The image of the user that takes the place of the icon of the product."""
 
+import os
 from base64 import b64encode
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -52,7 +53,8 @@ def load_icon(root: Path, config: Path | None) -> Icon | None:
     if not data:
         raise ConfigError(f"{label}: {path!r}: empty file")
     if not _is_image(data, media_type):
-        raise ConfigError(f"{label}: {path!r}: the content does not match the extension")
+        kind = "SVG" if media_type == "image/svg+xml" else "PNG"
+        raise ConfigError(f"{label}: {path!r}: the content is not a valid {kind}")
     return Icon(media_type, f"data:{media_type};base64,{b64encode(data).decode('ascii')}")
 
 
@@ -61,7 +63,8 @@ def _read(root: Path, config: Path | None, path: str, label: str) -> bytes:
     remedy = "name it in a file given with --config"
     file = configured_path(root, config, path, "icon", remedy)
     if config:
-        if not file.is_file():
+        # Unlike Path.is_file, it never raises, whatever the Python version.
+        if not os.path.isfile(file):  # noqa: PTH113
             raise ConfigError(f"{label}: {file} is not a file")
         file = file.resolve()
         folder = file.parent

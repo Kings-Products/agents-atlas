@@ -66,10 +66,12 @@ class LoadIconTests(IconCase):
             ("icon", PNG, "is not an SVG or PNG file"),
             ("missing.png", None, "file not found"),
             ("empty.png", b"", "empty file"),
-            ("text.png", SVG.encode(), "does not match"),
-            ("image.svg", PNG, "does not match"),
-            ("html.svg", b"<html/>", "does not match"),
-            ("bare.svg", b"<svg/>", "does not match"),
+            ("text.png", SVG.encode(), "not a valid PNG"),
+            ("image.svg", PNG, "not a valid SVG"),
+            ("html.svg", b"<html/>", "not a valid SVG"),
+            ("bare.svg", b"<svg/>", "not a valid SVG"),
+            ("unknown.svg", b'<?xml version="1.0" encoding="nope"?><svg/>', "not a valid SVG"),
+            ("multi.svg", b'<?xml version="1.0" encoding="shift_jis"?><svg/>', "not a valid SVG"),
             ("big.png", PNG.ljust(MAX_ICON_BYTES + 1, b"."), f"larger than {MAX_ICON_BYTES} bytes"),
         ):
             with self.subTest(name=name):
@@ -112,6 +114,13 @@ class LoadIconTests(IconCase):
         with self.assertRaisesRegex(ConfigError, "atlas.yml: icon: .*nowhere.png is not a file"):
             load_icon(self.root, config)
 
+    def test_a_chosen_config_reports_a_name_the_system_refuses(self):
+        config = self.tmp / "atlas.yml"
+        self.configure(f"{'a' * 300}.png", config=config)
+
+        with self.assertRaisesRegex(ConfigError, "is not a file"):
+            load_icon(self.root, config)
+
 
 class IconSiteTests(IconCase):
     def build_with_icon(self) -> Path:
@@ -130,9 +139,8 @@ class IconSiteTests(IconCase):
                 [link] = page.find("link", rel="icon")
                 self.assertEqual((link.attrs["type"], link.attrs["href"]), ("image/svg+xml", uri))
                 [image] = page.find("img")
-                self.assertEqual(
-                    (image.attrs["src"], image.attrs["alt"], image.attrs["width"]), (uri, "", "20")
-                )
+                self.assertEqual((image.attrs["src"], image.attrs["alt"]), (uri, ""))
+                self.assertEqual((image.attrs["width"], image.attrs["height"]), ("20", "20"))
 
     def test_the_icon_is_not_a_file_of_the_site_and_the_sheets_do_not_change(self):
         plain = self.tree(self.build(FILES))
