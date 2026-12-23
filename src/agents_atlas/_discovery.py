@@ -46,7 +46,10 @@ class Layout:
     """Whether there is a `skills` key, which rules out a `SKILL.md` at the root."""
     agent_files: tuple[str, ...] | None = None
     """Files listed by an `agents` key; `None` scans `agents/`."""
-    declared_commands: int = 0
+    command_paths: tuple[str, ...] | None = None
+    """Files and folders of a `commands` key; `None` scans `commands/`."""
+    inline_commands: int = 0
+    """Commands a `commands` key defines by name."""
     evals_folder: str | None = None
     """Another evals folder than `evals/`, which is not read."""
 
@@ -223,7 +226,7 @@ def _found(
         name,
         _text(manifest.get("name")) or name,
         _text(manifest.get("version")) or _text(entry.get("version")),
-        _text(manifest.get("description")) or _text(entry.get("description")),
+        _text(entry.get("description")) or _text(manifest.get("description")),
         tree,
         folder,
         repository,
@@ -240,6 +243,10 @@ def _layout(
     skills = [_paths(tree, name, "skills", data["skills"]) for data in sources if "skills" in data]
     agents = [_paths(tree, name, "agents", data["agents"]) for data in sources if "agents" in data]
     commands = [data["commands"] for data in sources if "commands" in data]
+    inline = [value for value in commands if isinstance(value, dict)]
+    command_paths = [
+        _paths(tree, name, "commands", value) for value in commands if not isinstance(value, dict)
+    ]
     experimental = manifest.get("experimental")
     evals = experimental.get("evals") if isinstance(experimental, dict) else None
     evals = evals[0] if isinstance(evals, list) and evals else evals
@@ -249,24 +256,25 @@ def _layout(
         default_skills=not (at_root and "skills" in entry),
         lists_skills=bool(skills),
         agent_files=tuple(dict.fromkeys(p for paths in agents for p in paths)) if agents else None,
-        declared_commands=sum(
-            len(value) if isinstance(value, list | dict) else 1 for value in commands
+        command_paths=(
+            tuple(dict.fromkeys(p for paths in command_paths for p in paths)) if commands else None
         ),
+        inline_commands=sum(len(value) for value in inline),
         evals_folder=evals if evals != "evals" else None,
     )
 
 
 def _paths(tree: Tree, name: str, key: str, value: Any) -> list[str]:
     """Read a path or a list of paths that stay inside the plugin; the root is ''."""
+    where = MARKETPLACE_FILE if tree.exists(MARKETPLACE_FILE) else PLUGIN_FILE
     paths = []
     for item in value if isinstance(value, list) else [value]:
         path = PurePosixPath(item) if isinstance(item, str) and item else None
         if path is None or path.is_absolute() or ".." in path.parts:
-            tree.report(
-                MARKETPLACE_FILE if tree.exists(MARKETPLACE_FILE) else PLUGIN_FILE,
-                f"plugin {name}: {key} path {item!r} is not inside the plugin",
-            )
+            tree.report(where, f"plugin {name}: {key} path {item!r} is not inside the plugin")
         else:
+            if not (item.startswith("./") or (key == "skills" and item == ".")):
+                tree.report(where, f"plugin {name}: {key} path {item!r} must start with ./")
             paths.append("" if path.as_posix() == "." else path.as_posix())
     return paths
 

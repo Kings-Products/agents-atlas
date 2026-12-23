@@ -125,7 +125,7 @@ class Tree:
         pending = [""]
         while pending:
             below = pending.pop()
-            here = f"{path}/{below}" if below else path
+            here = "/".join(part for part in (path, below) if part)
             for name, is_folder in self.children(here):
                 relative = f"{below}/{name}" if below else name
                 (pending if is_folder else found).append(relative)

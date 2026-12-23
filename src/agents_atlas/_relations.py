@@ -26,11 +26,17 @@ A relation is a **call** when either of these holds, and a mention otherwise:
    - "use the X agent".
 
    The name is in a code span, qualified, holds a hyphen or a colon, or is followed by "agent".
+   A verb also covers the names listed before the target in code spans ("launch `a` and `b`").
 
-A verb inside a code span is quoted text and hands nothing over. Neither does one when a negation
-("never", "not", "cannot", "avoid", "rather than", ...) comes before it in the same clause, commas
-included, and a line that says another skill does the calling ("the X skill calls ...") is not a
-call of this one.
+A verb inside a code span or double quotes is quoted text and hands nothing over. Neither does one
+whose subject is "the user" or another skill ("the X skill calls ..."), nor one after a negation
+("never", "not", "cannot", "nobody", "stop ...ing", "avoid", ...) in the same sentence. In a clause
+that opens with a condition ("if", "when", "unless", "while", "once", "since", "until") or with
+"instead of", "rather than" or "without", the negation ends at the next comma or ")". A negated
+paragraph that ends with ":" also covers the list items under it.
+
+Deliberately not covered: passive voice, a negation after the name, a heading such as "## Never"
+over a list, single-quoted text and subjects other than the two above.
 
 Skills name each other to route, to compare and to say where they come from, so a verb in the body
 never makes a skill the target of a call.
@@ -45,6 +51,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import accumulate
 
 from . import _markdown
 from ._plugin import Document
@@ -61,8 +68,26 @@ _DECLARED_FOR = re.compile(r"\bfor the\s+`?([\w:-]+)`?\s+skill\b", re.IGNORECASE
 _EVERY = re.compile(r"\b(?:every|any|all)\b", re.IGNORECASE)
 _SKILL_WORD = re.compile(r"\bskills?\b", re.IGNORECASE)
 _NEGATION = re.compile(
-    r"\b(?:never|not|no|cannot|without|avoid|instead of|rather than|\w+n't)\b", re.IGNORECASE
+    r"\b(?:never|not|no|nobody|cannot|without|avoid|instead of|rather than|\w+n't)\b"
+    r"|\bstop(?=\s+\w+ing\b)",
+    re.IGNORECASE,
 )
+_SENTENCE_END = re.compile(r"[.;:!?](?=\s|$)|\|")
+_PAUSE = re.compile(r"[,)]")
+_OPENING = re.compile(r"[,(—]")
+_CONDITION = re.compile(
+    r"\W*(?:(?:and|or|but|so|then)\s+)?"
+    r"(?:if|when|unless|while|once|since|until|instead of|rather than|without)\b",
+    re.IGNORECASE,
+)
+# Backticks and quotes pair only around text, so that a stray one does not swallow what follows.
+_CODE = re.compile(r"`(?=[^`\s])[^`]*(?<=\S)`")
+_QUOTED = re.compile(r'"(?=[^"\s])[^"]*(?<=\S)"|“[^“”]*”')
+_USER = re.compile(
+    r"\bthe user\s+(?:(?:can|may|should|must|will|then|also|to|has to|needs to)\s+)*$",
+    re.IGNORECASE,
+)
+_QUOTE_MARKS = re.compile(r"^\s*(?:>\s?)+")
 _BOUNDARY = re.compile(r"[.;:!?](?=\s|$)|[,|()—]")
 _SEGMENT = re.compile(r",|\bbut\b")
 _OTHER_SKILL = re.compile(
@@ -74,7 +99,13 @@ _VERB = (
     r"\b(?:calls?|runs?|spawns?|launch(?:es)?|starts?|invokes?|dispatch(?:es|ing)?|delegates? to|"
     r"hands?(?: (?:[^.;|]|\.(?=\S)){0,40}?)?(?: off| over)? to)\s+"
 )
+# Every handing form opens with one of these, so a paragraph without any is skipped at once.
+_HANDS = re.compile(
+    r"\b(?:call|run|spawn|launch|start|invoke|dispatch|delegate|hand|with|through|via|us)",
+    re.IGNORECASE,
+)
 _BLOCK_START = re.compile(r"\s*(?:[-*+]\s|\d+\.\s|\|)")
+_LIST_ITEM = re.compile(r"(?:[-*+]|\d+\.)\s")
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +118,13 @@ class _Block:
     lines: tuple[_markdown.Line, ...]
     boundaries: tuple[int, ...]
     negations: tuple[int, ...]
-    ticks: tuple[int, ...]
-    """Offsets of the backticks."""
+    reaches: tuple[int, ...]
+    """For each negation, the furthest offset it or an earlier one applies to."""
+    quotes: tuple[tuple[int, int], ...]
+    """The code spans and quoted texts, sorted."""
+    under_negation: bool
+    """Whether it is a list item below a negated lead-in."""
+    may_hand: bool
 
     def line_at(self, offset: int) -> _markdown.Line:
         return self.lines[bisect_right(self.starts, offset) - 1]
@@ -98,13 +134,18 @@ class _Block:
         return self.boundaries[index - 1] + 1 if index else 0
 
     def quoted(self, offset: int) -> bool:
-        """Whether `offset` is inside a code span: text to type or say, not an instruction."""
-        return bisect_left(self.ticks, offset) % 2 == 1
+        """Whether `offset` is inside quotes: text to type or say, not an instruction."""
+        index = bisect_left(self.quotes, (offset,))
+        return bool(index) and offset < self.quotes[index - 1][1]
 
     def negated(self, offset: int) -> bool:
-        """Whether a negation comes before `offset` in its clause."""
-        index = bisect_left(self.negations, self.clause_start(offset))
-        return index < len(self.negations) and self.negations[index] < offset
+        """Whether a negation before `offset` applies to it."""
+        index = bisect_left(self.negations, offset)
+        return self.under_negation or (bool(index) and self.reaches[index - 1] >= offset)
+
+    def negates_its_list(self) -> bool:
+        """Whether it ends with ":" under a negation."""
+        return self.text.endswith(":") and self.negated(len(self.text) - 1)
 
 
 class _Source:
@@ -130,7 +171,39 @@ class _Source:
 
     @cached_property
     def blocks(self) -> list[_Block]:
-        return [_block(lines) for lines in _paragraphs(self.document.lines)]
+        blocks, negated_list = [], False
+        for lines in _paragraphs(self.document.lines):
+            item = bool(_LIST_ITEM.match(_unquoted(lines[0]).lstrip()))
+            block = _block(lines, negated_list and item)
+            negated_list = block.under_negation or block.negates_its_list()
+            blocks.append(block)
+        return blocks
+
+    @cached_property
+    def _patterns(self) -> dict[tuple[str, bool], list[re.Pattern[str]]]:
+        return {}
+
+    def mention_patterns(self, local: bool) -> list[re.Pattern[str]]:
+        """The patterns that find this item in a line of another; compiled once."""
+        key = "mention", local
+        if key not in self._patterns:
+            self._patterns[key] = _mention_patterns(self.ref.name, self.document.namespace, local)
+        return self._patterns[key]
+
+    def handing_patterns(self, local: bool) -> list[re.Pattern[str]]:
+        """The patterns that find work handed to this agent; compiled once."""
+        key = "handing", local
+        if key not in self._patterns:
+            self._patterns[key] = _handing_patterns(self.ref.name, self.document.namespace, local)
+        return self._patterns[key]
+
+    @cached_property
+    def caller_name(self) -> re.Pattern[str]:
+        """This item's name as another one's description writes it."""
+        return re.compile(
+            rf"(?<![\w:-])(?:{re.escape(self.document.namespace)}:)?"
+            rf"{re.escape(self.ref.name)}(?![\w-])"
+        )
 
 
 def find_relations(documents: list[Document]) -> list[Relation]:
@@ -191,26 +264,30 @@ def _relation(source: _Source, target: _Source) -> Relation | None:
 
 def _mentions(source: _Source, target: _Source, local: bool) -> Iterator[_markdown.Line]:
     """Yield the body lines of `source` that mention `target`."""
-    name = re.escape(target.ref.name)
-    plugin = re.escape(target.document.namespace)
-    span = re.compile(rf"`/?(?:{plugin}:)?{name}`" if local else rf"`/?{plugin}:{name}`")
-    patterns = [re.compile(rf"(?<![\w:/.-])/?{plugin}:{name}(?![\w-])")]
-    prose = None
-    if local:
-        patterns.append(re.compile(rf"(?<![\w:/.-])/{name}(?![\w/-])"))
-        word = rf"(?<![\w:/.-]){name}(?![\w/-]|\.\w)"
-        if not _distinctive(target.ref.name):
-            word += r"(?=\s+(?:skill|agent)\b)"
-        prose = re.compile(word)
+    span, prose, *anywhere = target.mention_patterns(local)
     for line, bare in zip(source.document.lines, source.bare_lines, strict=True):
         if target.ref.name not in line.text:
             continue
         if (
             span.search(line.text)
-            or any(pattern.search(line.text) for pattern in patterns)
-            or (prose and not line.fenced and prose.search(bare))
+            or any(pattern.search(line.text) for pattern in anywhere)
+            or (local and not line.fenced and prose.search(bare))
         ):
             yield line
+
+
+def _mention_patterns(name: str, namespace: str, local: bool) -> list[re.Pattern[str]]:
+    """The code span, the prose word (local only) and the forms that count anywhere."""
+    distinctive = _distinctive(name)
+    name, plugin = re.escape(name), re.escape(namespace)
+    span = rf"`/?(?:{plugin}:)?{name}`" if local else rf"`/?{plugin}:{name}`"
+    word = rf"(?<![\w:/.-]){name}(?![\w/-]|\.\w)"
+    if not distinctive:
+        word += r"(?=\s+(?:skill|agent)\b)"
+    patterns = [span, word, rf"(?<![\w:/.-])/?{plugin}:{name}(?![\w-])"]
+    if local:
+        patterns.append(rf"(?<![\w:/.-])/{name}(?![\w/-])")
+    return [re.compile(pattern) for pattern in patterns]
 
 
 def _distinctive(name: str) -> bool:
@@ -222,9 +299,9 @@ def _handing(source: _Source, target: _Source, local: bool) -> Iterator[_markdow
     """Yield the lines where `source` hands work to the agent `target`."""
     if target.ref.kind is not ItemKind.AGENT or target.ref.name not in source.text:
         return
-    patterns = _handing_patterns(target.ref.name, target.document.namespace, local)
+    patterns = target.handing_patterns(local)
     for block in source.blocks:
-        if target.ref.name not in block.text:
+        if not block.may_hand or target.ref.name not in block.text:
             continue
         for pattern in patterns:
             for found in pattern.finditer(block.text):
@@ -232,7 +309,7 @@ def _handing(source: _Source, target: _Source, local: bool) -> Iterator[_markdow
                 if (
                     block.quoted(start)
                     or block.negated(start)
-                    or _by_another_skill(block, start, source.ref)
+                    or _by_another_subject(block, start, source.ref)
                 ):
                     continue
                 yield block.line_at(found.start("name"))
@@ -250,10 +327,11 @@ def _handing_patterns(name: str, namespace: str, local: bool) -> list[re.Pattern
         word += agent
     any_form = rf"(?P<name>{code}|{word})"
     joined = r"\b(?:with|through|via|using)\s+"
+    listed = rf"(?:`[^`\s]+`(?:\s*,\s*|,?\s+(?:and|or)\s+){_DETERMINER}){{0,5}}"
     return [
         re.compile(pattern, re.IGNORECASE)
         for pattern in (
-            _VERB + _DETERMINER + any_form,
+            _VERB + _DETERMINER + listed + any_form,
             rf"{joined}(?:a|an|one)\s+(?P<name>{code})",
             rf"{joined}the\s+(?P<name>{code}){agent}",
             rf"\buses?\s+(?:the\s+)?{any_form}{agent}",
@@ -261,11 +339,18 @@ def _handing_patterns(name: str, namespace: str, local: bool) -> list[re.Pattern
     ]
 
 
-def _by_another_skill(block: _Block, start: int, source: ItemRef) -> bool:
-    """Whether the words before a verb make another skill its subject."""
+def _by_another_subject(block: _Block, start: int, source: ItemRef) -> bool:
+    """Whether the words before a verb make the user or another skill its subject."""
     before = block.text[max(block.clause_start(start), start - 100) : start]
+    if _USER.search(before):
+        return True
     found = _OTHER_SKILL.search(before)
     return bool(found) and found[1].lower() not in (source.name.lower(), "this")
+
+
+def _unquoted(line: _markdown.Line) -> str:
+    """Return the text of a line without the marks of a block quote."""
+    return _QUOTE_MARKS.sub("", line.text)
 
 
 def _paragraphs(body: list[_markdown.Line]) -> Iterator[list[_markdown.Line]]:
@@ -273,8 +358,9 @@ def _paragraphs(body: list[_markdown.Line]) -> Iterator[list[_markdown.Line]]:
     paragraph: list[_markdown.Line] = []
     for line in body:
         heading = _markdown.heading(line)
-        ends = line.fenced or not line.text.strip()
-        if paragraph and (ends or heading or _BLOCK_START.match(line.text)):
+        text = _unquoted(line)
+        ends = line.fenced or not text.strip()
+        if paragraph and (ends or heading or _BLOCK_START.match(text)):
             yield paragraph
             paragraph = []
         if heading:
@@ -285,30 +371,54 @@ def _paragraphs(body: list[_markdown.Line]) -> Iterator[list[_markdown.Line]]:
         yield paragraph
 
 
-def _block(lines: list[_markdown.Line]) -> _Block:
-    texts = [line.text.strip().replace("**", "").replace(_APOSTROPHE, "'") for line in lines]
+def _block(lines: list[_markdown.Line], under_negation: bool) -> _Block:
+    texts = [_unquoted(line).strip().replace("**", "").replace(_APOSTROPHE, "'") for line in lines]
     starts, offset = [], 0
     for text in texts:
         starts.append(offset)
         offset += len(text) + 1
     joined = " ".join(texts)
+    negations = [found.start() for found in _NEGATION.finditer(joined)]
+    code = [found.span() for found in _CODE.finditer(joined)]
+    outside_code = _CODE.sub(lambda found: "_" * len(found[0]), joined)
+    quotes = sorted(code + [found.span() for found in _QUOTED.finditer(outside_code)])
     return _Block(
         joined,
         tuple(starts),
         tuple(lines),
         tuple(found.start() for found in _BOUNDARY.finditer(joined)),
-        tuple(found.start() for found in _NEGATION.finditer(joined)),
-        tuple(found.start() for found in re.finditer("`", joined)),
+        tuple(negations),
+        tuple(accumulate(_reaches(joined, negations), max)),
+        tuple(quotes),
+        under_negation,
+        bool(_HANDS.search(joined)),
     )
+
+
+def _reaches(text: str, negations: list[int]) -> Iterator[int]:
+    """Yield the offset where each negation stops applying."""
+    ends = [found.start() for found in _SENTENCE_END.finditer(text)]
+    pauses = [found.start() for found in _PAUSE.finditer(text)]
+    openings = sorted(ends + [found.start() for found in _OPENING.finditer(text)])
+
+    def following(marks: list[int], offset: int) -> int:
+        index = bisect_left(marks, offset)
+        return marks[index] if index < len(marks) else len(text)
+
+    for negation in negations:
+        index = bisect_left(openings, negation)
+        clause = openings[index - 1] + 1 if index else 0
+        reach = following(ends, negation)
+        if _CONDITION.match(text, clause):
+            # Short of the closing mark, so that "when there is no cache:" negates no list.
+            reach = min(reach - 1, following(pauses, negation))
+        yield reach
 
 
 def _declaration(source: _Source, target: _Source, mentioned: bool) -> str:
     """Return the clause of the target's description that names `source` as a caller, or ''."""
     text = target.description
-    name = re.compile(
-        rf"(?<![\w:-])(?:{re.escape(source.document.namespace)}:)?"
-        rf"{re.escape(source.ref.name)}(?![\w-])"
-    )
+    name = source.caller_name
     boundaries = [found.start() for found in _BOUNDARY.finditer(text)]
 
     def negated_before(offset: int) -> bool:

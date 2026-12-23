@@ -18,6 +18,7 @@ from .model import Agent, Eval, Grader, ItemKind, ItemRef, Skill
 _INPUT = re.compile(r"\binputs?\b", re.IGNORECASE)
 _OUTPUT = re.compile(r"\b(outputs?|report|returns?)\b", re.IGNORECASE)
 _LIMITS = re.compile(r"\b(never|fixed rules|avoid|limits)\b", re.IGNORECASE)
+_COMPONENT_FOLDERS = ("agents", "commands", "evals", "hooks", "skills")
 
 
 @dataclass
@@ -132,7 +133,7 @@ class _Reader:
         text, front, name, description = read
         body = _markdown.lines(front.body, front.body_line)
         self._document(ItemKind.SKILL, name, path, description, text, body)
-        files = () if at_root else self.tree.files_below(base)
+        files = self._root_files() if at_root else self.tree.files_below(base)
         self.items.skills.append(
             Skill(
                 name=name,
@@ -148,6 +149,14 @@ class _Reader:
                 commands=find_commands(text, self.rules),
             )
         )
+
+    def _root_files(self) -> list[str]:
+        """List the files of a skill that is the whole plugin: all but the other components."""
+        return [
+            file
+            for file in self.tree.files_below(self.folder)
+            if not file.startswith(".") and file.split("/")[0] not in _COMPONENT_FOLDERS
+        ]
 
     def _agents(self) -> None:
         if self.layout.agent_files is None:
@@ -192,9 +201,18 @@ class _Reader:
         )
 
     def _report_commands(self) -> None:
-        count = self.layout.declared_commands or sum(
-            file.endswith(".md") for file in self.tree.files_below(self._path("commands"))
-        )
+        declared = self.layout.command_paths
+        files: set[str] = set()
+        for listed in ("commands",) if declared is None else declared:
+            path = self._path(listed)
+            if path and self.tree.exists(path) and path.endswith(".md"):
+                files.add(path)
+            elif not path or self.tree.folder(path):
+                below = self.tree.files_below(path)
+                files.update(f"{path}/{file}" for file in below if file.endswith(".md"))
+            elif declared is not None:
+                self.tree.report(path, "listed commands path not found")
+        count = len(files) + self.layout.inline_commands
         if count:
             self.tree.report(
                 self._path("commands"), f"commands are not supported yet: {count} not read"
@@ -256,6 +274,7 @@ class _Reader:
             self.tree.report(
                 folder, f"another evals folder is not supported yet: {count} cases not read"
             )
+            return
         yaml_only, grouped = 0, 0
         for name, is_folder in self.tree.children(self._path("evals")):
             base = self._path("evals", name)
