@@ -124,6 +124,40 @@ class TreePlugin:
 
 
 @dataclass(frozen=True, slots=True)
+class GuideCard:
+    """A guide as a card."""
+
+    title: str
+    href: str
+    description: str
+
+
+@dataclass(frozen=True, slots=True)
+class GuideGroup:
+    """The guides below one title; `title` is empty above the first one."""
+
+    title: str
+    cards: list[GuideCard]
+
+
+@dataclass(frozen=True, slots=True)
+class GuideEntry:
+    """A guide in the sidebar."""
+
+    title: str
+    href: str
+    current: bool
+
+
+@dataclass(frozen=True, slots=True)
+class GuideTree:
+    """The guides of one section of the sidebar."""
+
+    title: str
+    entries: list[GuideEntry]
+
+
+@dataclass(frozen=True, slots=True)
 class Shell:
     """What surrounds the content of every page."""
 
@@ -145,6 +179,10 @@ class Shell:
     tree: list[TreePlugin]
     footer: str
     repository: Source | None
+    guides: str | None = None
+    """Link to the Guides page; None on a site without guides."""
+    guide_tree: list[GuideTree] | None = None
+    """Takes the place of the plugins in the sidebar; only on the pages of Guides."""
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:

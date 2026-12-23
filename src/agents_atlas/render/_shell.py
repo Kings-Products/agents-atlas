@@ -4,10 +4,27 @@ from ..model import ItemKind, ItemRef, Plugin
 from ._assets import FAVICON, FLOW_JS, SITE_JS
 from ._context import SiteContext
 from ._format import plural
-from ._links import FLOW_PATH, ICONS_PATH, INDEX_PATH, PageLinks, github_url
+from ._links import (
+    FLOW_PATH,
+    GUIDES_DIR,
+    GUIDES_PATH,
+    ICONS_PATH,
+    INDEX_PATH,
+    PageLinks,
+    github_url,
+)
 from ._options import PRODUCT_NAME
 from ._search import DATA_JS
-from ._views import Shell, Source, TreeGroup, TreePlugin, plugin_ref, ref
+from ._views import (
+    GuideEntry,
+    GuideTree,
+    Shell,
+    Source,
+    TreeGroup,
+    TreePlugin,
+    plugin_ref,
+    ref,
+)
 
 
 def build_shell(
@@ -49,7 +66,28 @@ def build_shell(
         tree=[_tree_plugin(ctx, links, plugin, open_plugin) for plugin in model.plugins],
         footer=f"{model.marketplace.name}, {count}" if model.marketplace else count,
         repository=_repository(ctx),
+        guides=links.to(GUIDES_PATH) if ctx.guides else None,
+        guide_tree=_guide_tree(ctx, links),
     )
+
+
+def _guide_tree(ctx: SiteContext, links: PageLinks) -> list[GuideTree] | None:
+    if not ctx.guides or not links.here.startswith(f"{GUIDES_DIR}/"):
+        return None
+    return [
+        GuideTree(
+            section.title,
+            [
+                GuideEntry(
+                    guide.title,
+                    links.guide(guide.name),
+                    ctx.pages.guide(guide.name) == links.here,
+                )
+                for guide in section.guides
+            ],
+        )
+        for section in ctx.guides.sections
+    ]
 
 
 def _tree_plugin(

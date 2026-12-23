@@ -6,9 +6,12 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 from ..model import Agent, Command, ItemKind, ItemRef, Model, Plugin, Relation, RelationKind, Skill
+from . import _markdown
 from ._format import LOCAL_SERVICES
+from ._images import GuideImages
 from ._links import PageIndex, PageLinks
 from ._options import SiteOptions
+from ._wiki import Guides
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +41,10 @@ class SiteContext:
     incoming: dict[tuple[ItemRef, RelationKind], list[Relation]]
     scripts: dict[str, list[tuple[ItemRef, Command]]]
     """Commands of other repositories, by name, with the skills that run each."""
+    guides: Guides | None = None
+    """None when the site has no guide."""
+    images: GuideImages | None = None
+    guide_anchors: dict[str, frozenset[str]] = field(default_factory=dict)
     heading_cache: dict[ItemRef, frozenset[str]] = field(default_factory=dict)
     source_cache: dict[tuple[str | None, str | None], dict[str, ItemRef]] = field(
         default_factory=dict
@@ -71,15 +78,19 @@ class SiteContext:
                     scripts.setdefault(command.command, []).append((ref, command))
         only = model.plugins[0].name if len(model.plugins) == 1 else None
         name = model.marketplace.name if model.marketplace else only
+        guides = options.guides if options.guides and options.guides.pages else None
+        guide_names = [guide.name for guide in guides.pages] if guides else []
         return cls(
             model=model,
             options=options,
             site_name=options.site_name or name or folder_name,
-            pages=PageIndex(model.plugins, list(items)),
+            pages=PageIndex(model.plugins, list(items), guide_names),
             items=items,
             outgoing=outgoing,
             incoming=incoming,
             scripts=scripts,
+            guides=guides,
+            images=GuideImages(guides.tree) if guides else None,
         )
 
     def links(self, here: str) -> PageLinks:
@@ -172,6 +183,12 @@ class SiteContext:
                 )
             }
         return self.source_cache[key]
+
+    @cached_property
+    def guide_summaries(self) -> dict[str, str]:
+        """The first paragraph of each guide, by name."""
+        found = self.guides.pages if self.guides else []
+        return {guide.name: _markdown.first_paragraph(guide.body, wiki=True) for guide in found}
 
     @cached_property
     def services(self) -> list[tuple[str, int]]:

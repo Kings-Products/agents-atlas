@@ -19,6 +19,20 @@ def written(model) -> str:
     return text
 
 
+class ReportTests(RepoCase):
+    def test_many_problems_are_reported_once_each_in_order_and_at_once(self):
+        tree = Tree(self.root, [])
+
+        start = time.monotonic()
+        for number in range(30_000):
+            tree.report(f"f{number}", "bad")
+        tree.report("f0", "bad")
+
+        self.assertLess(time.monotonic() - start, SECONDS)
+        self.assertEqual(len(tree.problems), 30_000)
+        self.assertEqual([p.path for p in tree.problems[:2]], ["f0", "f1"])
+
+
 class BadValueTests(RepoCase):
     def test_surrogates_in_json_are_replaced(self):
         model = self.read({PLUGIN: '{"name": "d", "description": "a\\ud800"}'})

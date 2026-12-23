@@ -33,7 +33,9 @@ Inside `render/`:
 | `_site.py` | `build_site`: renders into a temporary folder, then publishes it |
 | `_context.py` | Indexes of the model shared by every page: items, callers, services, code span lookup |
 | `_links.py` | Page paths (collision free), relative links and GitHub addresses |
-| `_home.py`, `_plugin_page.py`, `_item.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, skill and agent pages, Icons, and what surrounds every page |
+| `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, skill and agent pages, guides, Icons, and what surrounds every page |
+| `_wiki.py` | Reads the guides folder and its `_Sidebar.md` |
+| `_images.py` | The images of the guides, copied into the site |
 | `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a skill |
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |
 | `_markdown.py`, `_text.py` | Safe Markdown, and the links of a repository's text |
@@ -67,12 +69,19 @@ commands:                          # link commands in code, such as `tool disk`,
     ignore: [help]                 # optional: command names that are not listed
 exclude:                           # paths from the root; `*` also matches `/`
   - "plugins/*/evals"
+guides:
+  path: wiki                       # folder of Markdown, relative to the config file
+  home: 4                          # guides on Home: true (all), false (none) or the first N
 ```
 
 ## Site rules
 
 - Text of a repository is untrusted: templates autoescape, Markdown goes only through
-  `render/_markdown.py` (no raw HTML, no images, web and mail links only).
+  `render/_markdown.py` (no raw HTML, web and mail links only; the only images are raster files of
+  the guides folder, copied into the site). A `guides.path` of the repository's own config stays
+  inside the repository.
+- A site without guides is byte for byte what it was without the feature: what only guides need,
+  `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.
 - The only inline script is the theme init of `base.html`.
 - Anything a theme may change is a token of the first section of `static/site.css`; contrast of the

@@ -39,11 +39,15 @@ class Tree:
     """Name put on the problems, for a tree of another repository."""
     exclude: Sequence[str] = field(default=())
     """Glob patterns of paths from the root; `*` also matches `/`."""
+    _reported: set[tuple[str, str, str | None]] = field(default_factory=set, init=False, repr=False)
+    """What this tree put in `problems`: looking it up there would get slower with each one."""
 
     def report(self, path: str, reason: str) -> None:
         """Record a problem of the file at `path`."""
         problem = Problem(clean(path), clean(reason), self.plugin)
-        if problem not in self.problems:
+        key = (problem.path, problem.reason, problem.plugin)
+        if key not in self._reported:
+            self._reported.add(key)
             self.problems.append(problem)
 
     def excluded(self, path: str) -> bool:
@@ -55,6 +59,13 @@ class Tree:
     def exists(self, path: str) -> bool:
         """Whether something, a broken link included, is at `path`."""
         return os.path.lexists(self.root / path)
+
+    def info(self, path: str) -> os.stat_result | None:
+        """Stat of `path`, or None when it is missing, leaves the root or goes through a link."""
+        try:
+            return self._stat(path)
+        except (FileError, OSError, ValueError):
+            return None
 
     def folder(self, path: str) -> bool:
         """Whether `path` is a real folder inside the root; a link or an escape is reported."""
@@ -70,25 +81,33 @@ class Tree:
             self.report(path, str(error))
             return False
 
-    def text(self, path: str) -> str:
-        """Return the UTF-8 text of the file at `path`, with Unix line ends and no BOM.
+    def data(self, path: str, limit: int = MAX_FILE_BYTES) -> bytes:
+        """Return the bytes of the file at `path`.
 
         Raises:
-            FileError: It is missing, a link, not a regular file, too large or not UTF-8.
+            FileError: It is missing, a link, not a regular file or larger than `limit`.
         """
         try:
             found = self._stat(path)
             if not stat.S_ISREG(found.st_mode):
                 raise FileError("not a regular file")
-            if found.st_size > MAX_FILE_BYTES:
-                raise FileError(f"larger than {MAX_FILE_BYTES} bytes")
-            content = (self.root / path).read_bytes()
+            if found.st_size > limit:
+                raise FileError(f"larger than {limit} bytes")
+            return (self.root / path).read_bytes()
         except FileNotFoundError as error:
             raise FileError("file not found") from error
         except OSError as error:
             raise FileError(f"unreadable: {error.strerror or type(error).__name__}") from error
         except ValueError as error:
             raise FileError("not a usable file name") from error
+
+    def text(self, path: str) -> str:
+        """Return the UTF-8 text of the file at `path`, with Unix line ends and no BOM.
+
+        Raises:
+            FileError: It is missing, a link, not a regular file, too large or not UTF-8.
+        """
+        content = self.data(path)
         try:
             text = content.decode("utf-8-sig")
         except UnicodeDecodeError as error:

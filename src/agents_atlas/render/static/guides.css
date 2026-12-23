@@ -1,0 +1,32 @@
+/* Guides: loaded only by a site that has them, after site.css and before a --style file. */
+
+/* cards, on Home and on the home of Guides */
+.guide-block { margin-top: var(--s5); }
+.guide-block h2 { font-size: var(--t-h3); margin-top: var(--s5); }
+.guide-block h2:first-child { margin-top: 0; }
+.guide-cards { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); margin-top: var(--s2); }
+.guide-cards a { display: grid; align-content: start; gap: 2px; height: 100%; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r); text-decoration: none; line-height: 1.45; }
+.guide-cards a:hover { background: var(--hover); border-color: var(--strong); }
+.guide-cards strong { display: flex; align-items: center; gap: .5em; min-width: 0; font-weight: var(--w-strong); }
+.guide-cards strong span { min-width: 0; overflow-wrap: anywhere; }
+.guide-cards .i { color: var(--muted); }
+.guide-cards small { color: var(--muted); font-size: var(--t-small); overflow-wrap: anywhere; }
+.guide-all { margin-top: var(--s3); font-size: var(--t-ui); }
+.guides { max-width: 960px; }
+
+/* sidebar */
+.side nav > .guide-list + .label { padding: var(--s3) 8px var(--s2); }
+.tree.guide-list { padding: 0; }
+.guide-list a.ref { display: flex; }
+.guide-list .i { color: var(--muted); }
+
+/* one guide */
+.guide > .doc-body { margin-top: var(--s5); }
+.guide > .rail { margin-top: var(--s5); }
+.md img { max-width: 100%; height: auto; }
+.guide-next { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s3) var(--s4); max-width: var(--measure); margin-top: var(--section); padding-top: var(--s4); border-top: 1px solid var(--line); }
+.guide-next [rel=next] { margin-left: auto; text-align: right; }
+
+@media (max-width: 640px) {
+  .guide-cards { grid-template-columns: minmax(0, 1fr); }
+}

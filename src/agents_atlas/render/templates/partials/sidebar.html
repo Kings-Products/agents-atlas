@@ -5,9 +5,28 @@
 <div class="search" role="search"><label class="field">{{ icon('search') }}<span class="sr">Search everything</span><input type="search" data-search placeholder="Search everything" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"><kbd aria-hidden="true">/</kbd></label><ul class="hits" id="hits" role="listbox" aria-label="Results" hidden></ul></div>
 <nav aria-label="Site"><ul class="side-nav">
 <li><a href="{{ shell.home }}"{% if shell.current == 'index.html' %} aria-current="page"{% endif %}>Home</a></li>
+{% if shell.guides %}
+<li><a href="{{ shell.guides }}"{% if shell.guide_tree is not none %} aria-current="{{ 'page' if shell.current == 'guides/index.html' else 'true' }}"{% endif %}>Guides</a></li>
+{% endif %}
 <li><a href="{{ shell.flow }}"{% if shell.current == 'flow.html' %} aria-current="page"{% endif %}>Flow</a></li>
 <li><a href="{{ shell.icons }}"{% if shell.current == 'icons.html' %} aria-current="page"{% endif %}>Icons</a></li>
 </ul></nav>
+{% if shell.guide_tree is not none %}
+<nav aria-label="Guides">
+{% for group in shell.guide_tree %}
+{% if group.title %}
+<p class="label">{{ group.title }}</p>
+{% elif shell.guide_tree|length == 1 %}
+<p class="label">Guides</p>
+{% endif %}
+<ul class="tree guide-list"{% if not group.title and shell.guide_tree|length > 1 %} aria-label="Guides"{% endif %}>
+{% for entry in group.entries %}
+<li><a class="ref guide" href="{{ entry.href }}"{% if entry.current %} aria-current="page"{% endif %}>{{ icon('guide') }}<span>{{ entry.title }}</span></a></li>
+{% endfor %}
+</ul>
+{% endfor %}
+</nav>
+{% else %}
 <nav aria-label="Plugins"><p class="label">{{ shell.tree_label }}</p>
 <ul class="tree">
 {% for plugin in shell.tree %}
@@ -23,5 +42,6 @@
 </ul></li>
 {% endfor %}
 </ul></nav>
+{% endif %}
 </div>
 </div>

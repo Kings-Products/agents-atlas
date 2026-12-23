@@ -1,0 +1,9 @@
+{% from "partials/macros.html" import icon %}
+
+{% macro cards(items) -%}
+<ul class="guide-cards">
+{% for card in items %}
+<li><a href="{{ card.href }}"><strong>{{ icon('guide') }}<span>{{ card.title }}</span></strong>{% if card.description %}<small>{{ card.description }}</small>{% endif %}</a></li>
+{% endfor %}
+</ul>
+{%- endmacro %}

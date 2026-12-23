@@ -29,6 +29,35 @@ class ConfigTests(RepoCase):
 
         self.assertEqual(config.commands[0].ignore, frozenset({"help"}))
 
+    def test_guides_are_read_and_show_four_on_home_by_default(self):
+        for text, home in (
+            ("guides: {path: wiki}", 4),
+            ("guides: {path: wiki, home: null}", 4),
+            ("guides: {path: wiki, home: true}", True),
+            ("guides: {path: wiki, home: false}", False),
+            ("guides: {path: wiki, home: 7}", 7),
+        ):
+            with self.subTest(text=text):
+                found = self.load(text).guides
+
+                self.assertEqual((found.path, found.home), ("wiki", home))
+                self.assertIs(type(found.home), type(home))
+
+    def test_bad_guides_are_refused(self):
+        for text, message in (
+            ("guides: wiki", "guides must be a mapping"),
+            ("guides: {}", "guides.path must be a non-empty text"),
+            ("guides: {path: 3}", "guides.path must be a non-empty text"),
+            ("guides: {path: wiki, title: x}", "guides has unknown keys: title"),
+            ("guides: {path: wiki, home: 0}", "guides.home must be true, false or a number"),
+            ("guides: {path: wiki, home: -1}", "guides.home must be"),
+            ("guides: {path: wiki, home: 1.5}", "guides.home must be"),
+            ("guides: {path: wiki, home: yes}", "guides.home must be"),
+            ("guides: {path: wiki, home: [1]}", "guides.home must be"),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
+                self.load(text)
+
     def test_an_empty_file_gives_the_defaults(self):
         config = self.load("")
 

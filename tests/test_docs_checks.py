@@ -21,11 +21,14 @@ BUILT = (
 )
 
 
-def config_page(keys, rule_keys):
+def config_page(keys, rule_keys, guide_keys=("path", "home")):
     def table(found):
         return "\n| Key | What |\n|---|---|\n" + "".join(f"| `{key}` | x |\n" for key in found)
 
-    return f"\n## Keys\n{table(keys)}\n## Command rules\n{table(rule_keys)}"
+    return (
+        f"\n## Keys\n{table(keys)}\n## Command rules\n{table(rule_keys)}"
+        f"\n## Guides\n{table(guide_keys)}"
+    )
 
 
 class CompletenessTests(unittest.TestCase):
@@ -89,20 +92,23 @@ class CodeReferenceTests(unittest.TestCase):
             check_command_options("# Command line\n")
 
     def test_the_tables_with_every_key_of_the_config_are_accepted(self):
-        page = config_page(["exclude", "commands"], ["prefix", "repository", "folders", "ignore"])
+        page = config_page(
+            ["exclude", "guides", "commands"], ["prefix", "repository", "folders", "ignore"]
+        )
 
         check_config_keys(page)
 
     def test_a_key_the_reader_does_not_accept_is_refused(self):
         page = config_page(
-            ["commands", "exclude", "theme"], ["prefix", "repository", "folders", "ignore"]
+            ["commands", "exclude", "guides", "theme"],
+            ["prefix", "repository", "folders", "ignore"],
         )
 
         with self.assertRaisesRegex(DocsError, "Keys: theme"):
             check_config_keys(page)
 
     def test_a_key_of_a_rule_that_is_not_listed_is_refused(self):
-        page = config_page(["commands", "exclude"], ["prefix", "repository", "folders"])
+        page = config_page(["commands", "exclude", "guides"], ["prefix", "repository", "folders"])
 
         with self.assertRaisesRegex(DocsError, "Command rules: ignore"):
             check_config_keys(page)

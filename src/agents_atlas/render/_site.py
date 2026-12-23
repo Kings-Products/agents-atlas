@@ -1,4 +1,4 @@
-"""Writes the whole site: Home, one page per plugin, skill and agent, Icons and the assets."""
+"""Writes the whole site: Home, one page per plugin, skill, agent and guide, and the assets."""
 
 import tempfile
 from collections.abc import Iterable
@@ -11,10 +11,11 @@ from ._assets import resolve_style, write_assets
 from ._context import SiteContext
 from ._environment import create_environment
 from ._flow import build_flow_page
+from ._guides import build_guide_page, build_guides_page
 from ._home import build_home
 from ._item import build_item_page
 from ._legend import build_icons_page
-from ._links import FLOW_PATH, ICONS_PATH, INDEX_PATH, PageLinks
+from ._links import FLOW_PATH, GUIDES_PATH, ICONS_PATH, INDEX_PATH, PageLinks
 from ._options import SiteOptions
 from ._output import prepare_output, publish
 from ._plugin_page import build_plugin_page
@@ -85,6 +86,8 @@ def build_site(
     roots = list(source_roots)
     inputs = [*read_files, *([custom_style] if custom_style else [])]
     inputs += [root / path for root in roots for path in _source_paths(model)]
+    if options.guides:
+        inputs += [options.guides.tree.root / guide.source for guide in options.guides.pages]
     previous = prepare_output(output, None, inputs)
     for root in roots:
         prepare_output(output, root, inputs)
@@ -109,7 +112,8 @@ def _source_paths(model: Model) -> list[str]:
 def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[str]:
     """Write the pages and assets into `staged`; return the page paths."""
     (staged / ".nojekyll").write_text("", encoding="utf-8")
-    writer = _SiteWriter(ctx, staged, write_assets(staged, custom_style))
+    sheets = write_assets(staged, custom_style, guides=ctx.guides is not None)
+    writer = _SiteWriter(ctx, staged, sheets)
     write_search_data(ctx, staged)
     links = ctx.links(INDEX_PATH)
     home = build_home(ctx, links)
@@ -128,4 +132,18 @@ def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[s
         links = ctx.links(ctx.pages.item(target))
         page = build_item_page(ctx, links, target)
         writer.write(links, "item.html", page, target.name, item.data.summary, target.plugin)
+    if ctx.guides:
+        _render_guides(ctx, writer)
+        ctx.images.write(staged)
     return writer.written
+
+
+def _render_guides(ctx: SiteContext, writer: _SiteWriter) -> None:
+    links = ctx.links(GUIDES_PATH)
+    home = build_guides_page(ctx, links)
+    writer.write(links, "guides.html", home, "Guides", home.lead)
+    for guide in ctx.guides.pages:
+        links = ctx.links(ctx.pages.guide(guide.name))
+        page = build_guide_page(ctx, links, guide)
+        description = ctx.guide_summaries[guide.name] or guide.title
+        writer.write(links, "guide.html", page, guide.title, description)

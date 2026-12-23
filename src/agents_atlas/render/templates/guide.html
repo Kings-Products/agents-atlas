@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, crumbs %}
+
+{% block main %}
+<div class="doc guide">
+{{ crumbs(page.crumbs, shell.home) }}
+<header class="head"><h1>{{ page.name }}</h1></header>
+<div class="doc-body">
+{% if page.toc %}
+<details class="text-toc"><summary>{{ icon('chevron') }}On this page <span class="count">{{ page.toc|length }}</span></summary><ol>{% for heading in page.toc %}<li class="l{{ heading.level }}"><a href="#{{ heading.ident }}">{{ heading.title }}</a></li>{% endfor %}</ol></details>
+{% endif %}
+<div class="md">{{ page.html }}</div>
+{% if page.previous or page.next %}
+<nav class="guide-next" aria-label="Other guides">
+{% if page.previous %}
+<a rel="prev" href="{{ page.previous.href }}"><span aria-hidden="true">&larr;</span> {{ page.previous.title }}</a>
+{% endif %}
+{% if page.next %}
+<a rel="next" href="{{ page.next.href }}">{{ page.next.title }} <span aria-hidden="true">&rarr;</span></a>
+{% endif %}
+</nav>
+{% endif %}
+</div>
+{% if page.toc %}
+<aside class="rail"><nav class="toc" aria-label="On this page"><p class="label">On this page</p><ol>
+{% for heading in page.toc %}
+<li class="l{{ heading.level }}"><a href="#{{ heading.ident }}">{{ heading.title }}</a></li>
+{% endfor %}
+</ol></nav></aside>
+{% endif %}
+</div>
+{% endblock %}
