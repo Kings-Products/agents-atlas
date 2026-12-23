@@ -103,6 +103,7 @@ out.filtered = [shown('.fnode.agent'), shown('[data-graph=bar]')];
 out.overlapsFiltered = overlaps();
 find.value = 'nothing at all'; find.dispatchEvent(new Event('input'));
 out.empty = !document.querySelector('[data-flow-empty]').hidden;
+out.said = document.querySelector('[data-flow-said]').textContent;
 document.querySelector('[data-flow-clear]').click();
 out.cleared = shown('.fnode.agent');
 document.querySelector('[data-flow-plugin=bar]').click();
@@ -176,6 +177,7 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual((out["overlaps"], out["overlapsFiltered"]), (0, 0))
         self.assertEqual(out["filtered"][1], 0)
         self.assertTrue(out["empty"])
+        self.assertEqual(out["said"], "Nothing in the drawing matches.")
         self.assertEqual(out["cleared"], AGENTS + 2)
         self.assertEqual(out["picked"], [0, 1])
         self.assertEqual(out["before"][0], 2)

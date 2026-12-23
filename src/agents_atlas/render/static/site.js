@@ -31,6 +31,11 @@
     $('span', burger).textContent = open ? 'Close' : 'Menu';
   }
   burger.addEventListener('click', () => setMenu(!menu.classList.contains('open')));
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menu.classList.contains('open') || event.target.matches('[data-search]')) return;
+    setMenu(false);
+    burger.focus();
+  });
 
   /* side tree: a page carries the items of its own plugin, the others are filled when opened */
   function fill(list, plugin) {
@@ -68,13 +73,25 @@
       return done;
     }
   }
+  /* a button with its own label keeps it for screen readers, so what happened is said apart */
+  const said = document.createElement('p');
+  said.className = 'sr';
+  said.setAttribute('role', 'status');
+  document.body.append(said);
   document.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-copy],[data-copy-code]');
     if (!button) return;
     const done = await copyText(button.dataset.copy ?? $('code', button.parentNode).textContent);
-    button.textContent = done ? 'Copied' : 'Select and copy';
+    const label = button.dataset.label ?? button.getAttribute('aria-label') ?? '';
+    button.dataset.label = label;
+    button.textContent = said.textContent = done ? 'Copied' : 'Select and copy';
+    button.removeAttribute('aria-label');
     clearTimeout(button.timer);
-    button.timer = setTimeout(() => { button.textContent = 'Copy'; }, 1600);
+    button.timer = setTimeout(() => {
+      button.textContent = 'Copy';
+      said.textContent = '';
+      if (label) button.setAttribute('aria-label', label);
+    }, 1600);
   });
 
   /* search everything */
@@ -129,6 +146,7 @@
       const option = $$('[role=option]', hits)[at];
       if (option && !hits.hidden) option.click();
     }
+    if (event.key === 'Tab') close();
     if (event.key === 'Escape') { input.value = ''; close(); input.blur(); }
   });
   document.addEventListener('click', (event) => { if (!box.contains(event.target)) close(); });
@@ -238,7 +256,9 @@
     const picked = (state.kind ? 1 : 0) + (state.access ? 1 : 0);
     $('[data-filter-name]').textContent = picked ? `Filter, ${picked} on` : 'Filter';
     $('[data-empty]').hidden = !busy || count > 0;
-    $('[data-found]').innerHTML = busy && count ? `${count} of ${rows.length} shown. <button type="button" class="link" data-clear>Clear</button>` : '';
+    let found = '';
+    if (busy) found = count ? `${count} of ${rows.length} shown. <button type="button" class="link" data-clear>Clear</button>` : '<span class="sr">Nothing matches.</span>';
+    $('[data-found]').innerHTML = found;
     const query = ['q', 'kind', 'access', 'open'].filter((k) => state[k]).map((k) => `${k}=${encodeURIComponent(state[k])}`).join('&');
     try { history.replaceState(null, '', query ? `#${query}` : location.pathname + location.search); } catch (e) { /* file:// in some browsers */ }
   };

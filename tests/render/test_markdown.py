@@ -60,6 +60,20 @@ class HostileTextTests(unittest.TestCase):
         self.assertEqual(Page(html).find("b"), [])
         self.assertFalse(any("onmouseover" in e.attrs for e in Page(html).elements))
 
+    def test_a_path_from_the_root_of_a_host_is_refused_whatever_the_resolver_takes(self):
+        anything = Resolver(link=lambda href: href)
+        for href in ("/etc/passwd", "//evil.test/x", "%5C%5Cevil.test"):
+            with self.subTest(href=href):
+                html = str(render_blocks(f"[label]({href})", anything).html)
+
+                self.assertEqual([a for a in anchors(html) if not a.startswith("%")], [])
+
+    def test_no_other_scheme_than_the_web_and_mail_reaches_the_resolver(self):
+        anything = Resolver(link=lambda href: href)
+        for href in ("data:text/html,x", "ftp://x.test/a", "vbscript:x", "file:///x", "tel:1"):
+            with self.subTest(href=href):
+                self.assertEqual(anchors(str(render_blocks(f"[a]({href})", anything).html)), [])
+
 
 class HeadingTests(unittest.TestCase):
     def test_headings_get_prefixed_unique_ids_below_the_page_title(self):
@@ -73,6 +87,18 @@ class HeadingTests(unittest.TestCase):
         html = blocks("## Cup\n\n[up](#cup) [gone](#nothing)\n", id_prefix="text-")
 
         self.assertEqual(anchors(html), ["#text-cup"])
+
+    def test_a_link_to_a_heading_with_letters_beyond_ascii_is_kept(self):
+        html = blocks("## Configuração\n\n[up](#configuração)\n", id_prefix="text-")
+
+        self.assertEqual(anchors(html), ["#text-configuração"])
+
+    def test_many_headings_with_the_same_title_stay_unique(self):
+        rendered = render_blocks("# a\n" * 3000 + "# a-1\n", RESOLVER, id_prefix="t-")
+
+        ids = [heading.ident for heading in rendered.toc]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(ids[:3], ["t-a", "t-a-1", "t-a-2"])
 
 
 class BlockTests(unittest.TestCase):
@@ -91,6 +117,7 @@ class BlockTests(unittest.TestCase):
 
     def test_inside_a_link_every_link_is_only_its_label(self):
         self.assertEqual(str(render_inline("[a](https://ok.test) b", links=False)), "a b")
+        self.assertEqual(str(render_inline("![a](https://ok.test/i.png)", links=False)), "a")
 
 
 if __name__ == "__main__":

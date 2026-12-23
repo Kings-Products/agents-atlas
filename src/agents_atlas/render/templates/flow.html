@@ -19,6 +19,7 @@
 {% if page.note %}
 <p class="note muted">{{ page.note }}</p>
 {% endif %}
+<p class="sr" role="status" data-flow-said></p>
 <div class="empty" data-flow-empty hidden><h2>Nothing in the drawing matches</h2><button type="button" class="btn" data-flow-clear>Clear filters</button></div>
 <div class="fgroups">
 {% for block in page.blocks %}

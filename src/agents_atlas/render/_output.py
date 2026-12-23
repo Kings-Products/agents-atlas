@@ -190,7 +190,8 @@ def _read_manifest(folder: Path, manifest: Path) -> tuple[str, ...]:
 
 def _stays_inside(name: object) -> bool:
     """Whether a manifest entry is a plain relative path with no `.`, `..` or empty part."""
-    if not isinstance(name, str) or not name:
+    # No file can have a NUL in its name, and asking the system about one raises.
+    if not isinstance(name, str) or not name or "\0" in name:
         return False
     if PurePosixPath(name).is_absolute() or PureWindowsPath(name).anchor:
         return False

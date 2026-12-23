@@ -103,7 +103,7 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
         Chip("skill", "Skills", len(skills), "skill"),
         Chip("agent", "Agents", len(agents), "agent"),
     ]
-    access = [Chip(service, service, number) for service, number in ctx.services()]
+    access = [Chip(service, service, number) for service, number in ctx.services]
     return HomePage(
         title=ctx.site_name,
         lead=f"What each skill and agent of {where} does, what to say to use it, "

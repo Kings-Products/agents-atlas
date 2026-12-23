@@ -174,6 +174,8 @@
       if (!graph.hidden) layout(graph);
     });
     if (empty) empty.hidden = any;
+    const said = $('[data-flow-said]');
+    if (said) said.textContent = any ? '' : 'Nothing in the drawing matches.';
   }
   document.addEventListener('click', (event) => {
     const button = event.target.closest('button');

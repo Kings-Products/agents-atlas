@@ -34,6 +34,19 @@ def plugin_path(text: str) -> tuple[str, Path]:
     return name, Path(path)
 
 
+def base_url(text: str) -> str | None:
+    """The value of `--base-url`; an empty one is the same as none.
+
+    Raises:
+        argparse.ArgumentTypeError: It is neither a web address nor a path from the host's root.
+    """
+    if not text:
+        return None
+    if not text.lower().startswith(("http://", "https://", "/")):
+        raise argparse.ArgumentTypeError(f"{text!r} is not http(s)://... nor a path from /")
+    return text
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the parser with its `inspect` and `build` subcommands."""
     parser = argparse.ArgumentParser(
@@ -59,7 +72,11 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument(
         "--site-name", help="title of the site (default: marketplace or plugin name)"
     )
-    build.add_argument("--base-url", help="prefix of every internal link and asset")
+    build.add_argument(
+        "--base-url",
+        type=base_url,
+        help="prefix of every internal link and asset: http(s)://... or a path that starts with /",
+    )
     return parser
 
 

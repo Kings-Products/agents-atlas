@@ -7,6 +7,8 @@ email, the pages of this site and the files of the repository, and no image is e
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import islice
+from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
 from markdown_it.common.utils import escapeHtml
@@ -93,16 +95,7 @@ def render_inline(text: str, resolver: Resolver | None = None, links: bool = Tru
     """
     parser = _parser()
     tokens = parser.parseInline(text)
-    if links:
-        _walk(tokens, resolver or Resolver(), set(), "")
-    else:
-        for token in tokens:
-            token.children = [
-                child
-                for child in token.children or []
-                if child.type not in ("link_open", "link_close")
-            ]
-        _walk(tokens, Resolver(), set(), "")
+    _walk(tokens, resolver if resolver and links else Resolver(), set(), "", links)
     return Markup(parser.renderer.render(tokens, parser.options, {}))
 
 
@@ -150,6 +143,7 @@ def _headings(tokens: list[Token], id_prefix: str, top_level: int) -> list[Headi
         return []
     highest = min(int(tokens[n].tag[1]) for n in opens)
     taken: set[str] = set()
+    repeats: dict[str, int] = {}
     found = []
     for n in opens:
         level = int(tokens[n].tag[1])
@@ -165,10 +159,13 @@ def _headings(tokens: list[Token], id_prefix: str, top_level: int) -> list[Headi
             if child.type in ("text", "code_inline")
         )
         slug = re.sub(r"\s", "-", _NOT_SLUG.sub("", title.lower()).strip())
-        ident, number = f"{id_prefix}{slug}", 0
+        base = f"{id_prefix}{slug}"
+        number = repeats.get(base, 0)
+        ident = f"{base}-{number}" if number else base
         while ident in taken:
             number += 1
-            ident = f"{id_prefix}{slug}-{number}"
+            ident = f"{base}-{number}"
+        repeats[base] = number
         taken.add(ident)
         tokens[n].attrSet("id", ident)
         found.append(Heading(level, title, ident))
@@ -189,7 +186,13 @@ def _index(headings: list[Heading]) -> tuple[Heading, ...]:
     return tuple(kept)
 
 
-def _walk(tokens: list[Token], resolver: Resolver, anchors: set[str], id_prefix: str) -> None:
+def _walk(
+    tokens: list[Token],
+    resolver: Resolver,
+    anchors: set[str],
+    id_prefix: str,
+    links: bool = True,
+) -> None:
     """Apply the rules of links, images, tables, notes and task lists to a parsed text."""
     for position, token in enumerate(tokens):
         if token.type == "table_open":
@@ -206,15 +209,21 @@ def _walk(tokens: list[Token], resolver: Resolver, anchors: set[str], id_prefix:
         elif token.type == "list_item_open":
             _task(tokens, position)
         elif token.type == "inline":
-            token.children = _inline(token.children or [], resolver, anchors, id_prefix)
+            token.children = _inline(token.children or [], resolver, anchors, id_prefix, links)
 
 
 def _inline(
-    children: list[Token], resolver: Resolver, anchors: set[str], id_prefix: str
+    children: list[Token],
+    resolver: Resolver,
+    anchors: set[str],
+    id_prefix: str,
+    links: bool,
 ) -> list[Token]:
     kept: list[Token] = []
     open_links: list[bool] = []
     for child in children:
+        if not links and child.type in ("link_open", "link_close"):
+            continue
         if child.type == "link_open":
             href = _href(str(child.attrGet("href") or ""), resolver, anchors, id_prefix)
             open_links.append(href is not None)
@@ -225,7 +234,7 @@ def _inline(
             if not open_links.pop():
                 continue
         elif child.type == "image":
-            kept.extend(_image(child, inside_link=any(open_links)))
+            kept.extend(_image(child, inside_link=not links or any(open_links)))
             continue
         elif child.type == "code_inline" and not any(open_links):
             child.meta = {"link": resolver.code(child.content)}
@@ -238,7 +247,7 @@ def _href(href: str, resolver: Resolver, anchors: set[str], id_prefix: str) -> s
     if _SCHEME.match(href):
         return href if _WEB.match(href) else None
     if href.startswith("#"):
-        ident = id_prefix + href[1:]
+        ident = id_prefix + unquote(href[1:])
         return f"#{ident}" if ident in anchors else None
     if href.startswith(("/", "\\")):
         return None
@@ -257,7 +266,7 @@ def _image(token: Token, inside_link: bool) -> list[Token]:
 
 def _columns(tokens: list[Token], start: int) -> int:
     count = 0
-    for token in tokens[start:]:
+    for token in islice(tokens, start, None):
         if token.type == "th_open":
             count += 1
         elif token.type == "thead_close":

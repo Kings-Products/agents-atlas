@@ -1,7 +1,8 @@
+import posixpath
 import unittest
 
 from agents_atlas.model import ItemKind, ItemRef, Plugin
-from agents_atlas.render._links import PageIndex, PageLinks, github_url
+from agents_atlas.render._links import PageIndex, PageLinks, _relative, github_url
 
 
 def plugin(name: str = "demo", repository: str | None = "acme/tools", ref: str | None = None):
@@ -22,6 +23,17 @@ def plugin(name: str = "demo", repository: str | None = "acme/tools", ref: str |
 
 def skill(plugin_name: str, name: str) -> ItemRef:
     return ItemRef(plugin_name, ItemKind.SKILL, name)
+
+
+class RelativeLinkTests(unittest.TestCase):
+    def test_it_gives_what_relpath_gives(self):
+        paths = ["index.html", "skills/a.html", "skills/b.html", "agents/a.html", "assets/f/x.js"]
+        for here in paths:
+            for path in paths:
+                with self.subTest(here=here, path=path):
+                    expected = posixpath.relpath(path, posixpath.dirname(here) or ".")
+
+                    self.assertEqual(_relative(path, here), expected)
 
 
 class PageIndexTests(unittest.TestCase):

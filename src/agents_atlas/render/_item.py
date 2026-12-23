@@ -22,6 +22,7 @@ from ._views import (
     Fact,
     Ref,
     Section,
+    SectionId,
     Source,
     model_view,
     plugin_ref,
@@ -155,15 +156,18 @@ def build_item_page(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Item
     instructions = _instructions(texts, item)
     build = _agent_sections if isinstance(item.data, Agent) else _skill_sections
     sections = [section for section in build(ctx, links, texts, item) if section]
-    sections.append(Section("instructions", "Instructions", instructions))
+    sections.append(Section(SectionId.INSTRUCTIONS, "Instructions", instructions))
     plugin_page = links.plugin(target.plugin)
     title = KIND_TITLES[target.kind]
+    lead = headline(item.data.summary)
     description = item.data.description
+    if _sentence(description) == _sentence(lead):
+        description = ""
     return ItemPage(
         kind=str(target.kind),
         kind_title=title,
         name=target.name,
-        lead=texts.inline(headline(item.data.summary)),
+        lead=texts.inline(lead),
         description=texts.inline(description, icons=False) if description else None,
         crumbs=[
             Crumb(target.plugin, ref=plugin_ref(links, target.plugin)),
@@ -176,6 +180,11 @@ def build_item_page(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Item
         sections=sections,
         toc=instructions.toc,
     )
+
+
+def _sentence(text: str) -> str:
+    """A text as compared to tell whether two say the same."""
+    return " ".join(text.split()).rstrip(".!?")
 
 
 def _facts(links: PageLinks, item: Item) -> list[Fact]:
@@ -218,11 +227,11 @@ def _skill_sections(
         if "\u2026" not in text and "..." not in text
     ]
     return [
-        _section("ask", "Ask for it like this", phrases),
-        _section("flow", "Flow", skill_flow(ctx, links, item)),
-        _section("steps", "Steps", _steps(ctx, links, texts, item)),
-        _section("touches", "What it touches", _access(ctx, links, item.ref)),
-        _section("scripts", "Scripts used", _scripts(texts, item)),
+        _section(SectionId.ASK, "Ask for it like this", phrases),
+        _section(SectionId.FLOW, "Flow", skill_flow(ctx, links, item)),
+        _section(SectionId.STEPS, "Steps", _steps(ctx, links, texts, item)),
+        _section(SectionId.TOUCHES, "What it touches", _access(ctx, links, item.ref)),
+        _section(SectionId.SCRIPTS, "Scripts used", _scripts(texts, item)),
         _never(texts, item),
         _files(item),
         _evals(texts, item),
@@ -239,17 +248,17 @@ def _agent_sections(
     output = _sources.outputs(data.body)
     return [
         _used_by(ctx, links, item.ref, title, folded=not ctx.callers(item.ref)),
-        _section("impact", "If you change this agent", _impact(ctx, links, item.ref)),
-        _section("receives", "What it receives", _inputs(texts, item)),
-        _section("returns", "What it returns", texts.blocks(output) if output else None),
-        Section("tools", "Tools", _tools(data)),
+        _section(SectionId.IMPACT, "If you change this agent", _impact(ctx, links, item.ref)),
+        _section(SectionId.RECEIVES, "What it receives", _inputs(texts, item)),
+        _section(SectionId.RETURNS, "What it returns", texts.blocks(output) if output else None),
+        Section(SectionId.TOOLS, "Tools", _tools(data)),
         _never(texts, item),
         _evals(texts, item),
         _also_mentions(ctx, links, item.ref),
     ]
 
 
-def _section(ident: str, title: str, data: object) -> Section | None:
+def _section(ident: SectionId, title: str, data: object) -> Section | None:
     """A section that is left out when it has nothing to show."""
     return Section(ident, title, data) if data else None
 
@@ -269,7 +278,7 @@ def _access(ctx: SiteContext, links: PageLinks, target: ItemRef) -> list[Access]
     found = ctx.access(target)
     return [
         Access(service, service_use(service), [ref(ctx, links, agent) for agent in found[service]])
-        for service, _ in ctx.services()
+        for service, _ in ctx.services
         if service in found
     ]
 
@@ -293,7 +302,7 @@ def _scripts(texts: Texts, item: Item) -> list[Script]:
 def _never(texts: Texts, item: Item) -> Section | None:
     entries = [texts.blocks(entry) for entry in _sources.limits(item.data.body)]
     entries = entries or [Markup.escape(limit) for limit in item.data.limits]
-    return _section("never", "What it never does", entries)
+    return _section(SectionId.NEVER, "What it never does", entries)
 
 
 def _files(item: Item) -> Section | None:
@@ -310,7 +319,7 @@ def _files(item: Item) -> Section | None:
         FileGroup(f"{folder}/" if folder else f"{base}/" if base else "./", files)
         for folder, files in sorted(groups.items())
     ]
-    return Section("files", "Files", found, len(data.files), folded=True)
+    return Section(SectionId.FILES, "Files", found, len(data.files), folded=True)
 
 
 def _evals(texts: Texts, item: Item) -> Section | None:
@@ -318,7 +327,7 @@ def _evals(texts: Texts, item: Item) -> Section | None:
     cases = [case for case in item.plugin.evals if case.owner == item.ref and case.name in names]
     if not cases:
         return None
-    return Section("evals", "Evals", eval_rows(texts, cases), len(cases), folded=True)
+    return Section(SectionId.EVALS, "Evals", eval_rows(texts, cases), len(cases), folded=True)
 
 
 def _evidence(
@@ -347,7 +356,7 @@ def _used_by(
     mentions = [_evidence(ctx, links, r, r.source, "") for r in ctx.mentioned_by(target)]
     if not (calls or mentions):
         return None
-    ident = "called-by" if title == "Called by" else "used-by"
+    ident = SectionId.CALLED_BY if title == "Called by" else SectionId.USED_BY
     data = UsedBy(calls, mentions)
     return Section(ident, title, data, len(calls) + len(mentions), folded)
 
@@ -356,7 +365,7 @@ def _also_mentions(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Secti
     found = [_evidence(ctx, links, r, r.target, "") for r in ctx.mentions(target)]
     if not found:
         return None
-    return Section("mentions", "Also mentions", found, len(found), folded=True)
+    return Section(SectionId.MENTIONS, "Also mentions", found, len(found), folded=True)
 
 
 def _impact(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Impact | None:

@@ -31,12 +31,7 @@ class Texts:
         self.links = links
         self.plugin = plugin
         self.item = item
-        self._by_source = {
-            other.data.source: ref
-            for ref, other in ctx.items.items()
-            if other.plugin.repository == plugin.repository
-            and (other.plugin.name == plugin.name or plugin.repository)
-        }
+        self._by_source = ctx.sources_near(plugin)
 
     def resolver(self, icons: bool = True) -> Resolver:
         """How the text of the item reaches the site.
@@ -74,7 +69,7 @@ class Texts:
         target = self._by_source.get(full) or self._by_source.get(posixpath.join(full, "SKILL.md"))
         if target:
             page = self.links.item(target)
-            ident = TEXT_PREFIX + fragment
+            ident = TEXT_PREFIX + unquote(fragment)
             return f"{page}#{ident}" if fragment and ident in self._ids(target) else page
         url = github_url(self.plugin, full, folder=path.endswith("/"))
         if url and fragment:

@@ -1,6 +1,5 @@
 """Page paths, the links between pages and the links to GitHub."""
 
-import posixpath
 import re
 import unicodedata
 from collections import Counter
@@ -96,7 +95,7 @@ class PageLinks:
         """Link to a path inside the site."""
         if self.base_url is not None:
             return self.root + quote(path)
-        return quote(posixpath.relpath(path, posixpath.dirname(self.here) or "."))
+        return quote(_relative(path, self.here))
 
     def plugin(self, name: str) -> str:
         """Link to the page of a plugin."""
@@ -109,6 +108,19 @@ class PageLinks:
     def asset(self, name: str) -> str:
         """Link to a file of the assets folder."""
         return self.to(f"{ASSETS_DIR}/{name}")
+
+
+def _relative(path: str, here: str) -> str:
+    """The way from the page `here` to `path`, both plain paths from the root of the site.
+
+    `posixpath.relpath` gives the same, but asks the system for the working folder twice.
+    """
+    start = here.split("/")[:-1]
+    parts = path.split("/")
+    common = 0
+    while common < min(len(start), len(parts) - 1) and start[common] == parts[common]:
+        common += 1
+    return "/".join([".."] * (len(start) - common) + parts[common:])
 
 
 def github_url(
