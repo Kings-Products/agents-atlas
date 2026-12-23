@@ -1,6 +1,7 @@
 name: pr
 
 # One graph per PR: Verify (title, actionlint, zizmor, gitleaks, dependency review) -> Tests -> Result.
+# Dependency review runs only on a public repository: a private one needs GitHub Advanced Security.
 # `Result` is the one check to require. The title-recheck workflow re-runs `Verify` by its job and step
 # names, so keep them.
 # Nothing starts on a draft: marking the PR ready for review starts the run, and so does doing it again.
@@ -58,7 +59,7 @@ jobs:
         uses: Kings-Platform/KingsActions/actions/gitleaks@v2
 
       - name: Dependency review
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.repository.private }}
         uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
