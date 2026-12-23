@@ -1,2 +1,11 @@
 Agents Atlas
 Copyright 2026 Guilherme Reis
+
+The generated sites include the following third-party material. The full licence texts are in
+src/agents_atlas/render/licenses/ and are copied to assets/licenses/ of every site.
+
+- Lucide icons (https://lucide.dev), ISC License; portions derived from Feather, MIT License.
+- Model maker logos from LobeHub Icons (https://github.com/lobehub/lobe-icons), MIT License.
+  The logos are trademarks of their owners.
+- Public Sans (https://github.com/uswds/public-sans), SIL Open Font License 1.1.
+- JetBrains Mono (https://github.com/JetBrains/JetBrainsMono), SIL Open Font License 1.1.

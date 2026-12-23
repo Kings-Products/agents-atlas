@@ -1,0 +1,16 @@
+{% from "partials/macros.html" import icon %}
+{% if section.data.calls %}
+{% with rows = section.data.calls %}{% include "sections/evidence.html" %}{% endwith %}
+{% endif %}
+{% if section.data.mentions %}
+{% with rows = section.data.mentions %}
+{% if section.data.calls and not section.folded %}
+<details class="fold minor"><summary>{{ icon('chevron') }}<h3>Only mentioned by <span class="count">{{ rows|length }}</span></h3></summary><div class="fold-body">
+{% include "sections/evidence.html" %}
+</div></details>
+{% else %}
+<h3 class="evidence-title">{{ 'Only mentioned by' if section.data.calls else 'Mentioned by' }}</h3>
+{% include "sections/evidence.html" %}
+{% endif %}
+{% endwith %}
+{% endif %}

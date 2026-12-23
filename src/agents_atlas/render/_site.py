@@ -1,0 +1,127 @@
+"""Writes the whole site: Home, one page per plugin, skill and agent, Icons and the assets."""
+
+import tempfile
+from collections.abc import Iterable
+from pathlib import Path
+
+from jinja2 import Environment
+
+from ..model import Model
+from ._assets import resolve_style, write_assets
+from ._context import SiteContext
+from ._environment import create_environment
+from ._home import build_home
+from ._item import build_item_page
+from ._legend import build_icons_page
+from ._links import ICONS_PATH, INDEX_PATH, PageLinks
+from ._options import SiteOptions
+from ._output import prepare_output, publish
+from ._plugin_page import build_plugin_page
+from ._search import write_search_data
+from ._shell import build_shell
+
+
+class _SiteWriter:
+    """Renders pages of one build into a folder."""
+
+    def __init__(self, ctx: SiteContext, output: Path, stylesheets: list[str]) -> None:
+        self._ctx = ctx
+        self._output = output
+        self._stylesheets = stylesheets
+        self._env: Environment = create_environment()
+        self.written: list[str] = []
+
+    def write(
+        self,
+        links: PageLinks,
+        template: str,
+        page: object,
+        title: str | None,
+        description: str,
+        open_plugin: str | None = None,
+    ) -> None:
+        """Render one page at the path of `links`."""
+        shell = build_shell(self._ctx, links, self._stylesheets, title, description, open_plugin)
+        html = self._env.get_template(template).render(shell=shell, page=page)
+        target = self._output / links.here
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(html, encoding="utf-8", newline="\n")
+        self.written.append(links.here)
+
+
+def build_site(
+    model: Model,
+    output: Path,
+    options: SiteOptions | None = None,
+    folder_name: str = "site",
+    source_roots: Iterable[Path] = (),
+    read_files: Iterable[Path] = (),
+) -> list[str]:
+    """Generate the site of a model.
+
+    The site is rendered in a temporary folder and only then copied to `output`, so a failure
+    leaves an earlier site untouched. A rebuild removes exactly the files its predecessor listed
+    in `.agents-atlas.json`; any other file of the folder stays.
+
+    Args:
+        model: The read repository.
+        output: Folder of the site; created when missing. It must be empty or hold an earlier
+            build.
+        options: What shapes the site.
+        folder_name: Title of the site when the model names no marketplace nor lone plugin.
+        source_roots: The repository folders that were read; the output may not be one of them
+            or a parent.
+        read_files: Other files the build read (config); the output may not contain them.
+
+    Returns:
+        The page paths written, relative to `output`, in the order they were rendered.
+
+    Raises:
+        OptionsError: The style option names nothing usable, or `output` cannot receive a site.
+    """
+    options = options or SiteOptions()
+    custom_style = resolve_style(options.style)
+    roots = list(source_roots)
+    inputs = [*read_files, *([custom_style] if custom_style else [])]
+    inputs += [root / path for root in roots for path in _source_paths(model)]
+    previous = prepare_output(output, None, inputs)
+    for root in roots:
+        prepare_output(output, root, inputs)
+    ctx = SiteContext.create(model, options, folder_name)
+    with tempfile.TemporaryDirectory(prefix="agents-atlas-") as tmp:
+        staged = Path(tmp)
+        written = _render(ctx, staged, custom_style)
+        publish(output, staged, previous)
+    return written
+
+
+def _source_paths(model: Model) -> list[str]:
+    """Paths, from the root of their repository, of the files the pages were made from."""
+    paths = []
+    for plugin in model.plugins:
+        paths += [skill.source for skill in plugin.skills]
+        paths += [agent.source for agent in plugin.agents]
+        paths += [case.path for case in plugin.evals]
+    return paths
+
+
+def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[str]:
+    """Write the pages and assets into `staged`; return the page paths."""
+    (staged / ".nojekyll").write_text("", encoding="utf-8")
+    writer = _SiteWriter(ctx, staged, write_assets(staged, custom_style))
+    write_search_data(ctx, staged)
+    links = ctx.links(INDEX_PATH)
+    home = build_home(ctx, links)
+    writer.write(links, "home.html", home, None, home.lead)
+    links = ctx.links(ICONS_PATH)
+    legend = "Legend of icons, colours and borders."
+    writer.write(links, "icons.html", build_icons_page(ctx, links), "Icons", legend)
+    for plugin in ctx.model.plugins:
+        links = ctx.links(ctx.pages.plugin(plugin.name))
+        page = build_plugin_page(ctx, links, plugin)
+        writer.write(links, "plugin.html", page, plugin.name, page.lead, plugin.name)
+    for target, item in ctx.items.items():
+        links = ctx.links(ctx.pages.item(target))
+        page = build_item_page(ctx, links, target)
+        writer.write(links, "item.html", page, target.name, item.data.summary, target.plugin)
+    return writer.written

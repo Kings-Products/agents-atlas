@@ -20,6 +20,13 @@ class CommandTests(unittest.TestCase):
             ],
         )
 
+    def test_an_ignored_command_is_not_listed(self):
+        rule = CommandRule("kit", "acme/tools", {}, frozenset({"help"}))
+
+        found = find_commands("Run `kit help`, then `kit disk`.", [rule])
+
+        self.assertEqual([command.command for command in found], ["kit disk"])
+
     def test_prose_and_longer_words_are_not_commands(self):
         found = find_commands("The kit disk is here, `toolkit disk` too.", RULES)
 

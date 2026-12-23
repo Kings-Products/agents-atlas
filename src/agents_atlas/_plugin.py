@@ -1,6 +1,5 @@
 """Reads the skills, agents and evals of one plugin."""
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -15,9 +14,6 @@ from ._unicode import clean
 from ._yaml import FrontMatter, split_front_matter
 from .model import Agent, Eval, Grader, ItemKind, ItemRef, Skill
 
-_INPUT = re.compile(r"\binputs?\b", re.IGNORECASE)
-_OUTPUT = re.compile(r"\b(outputs?|report|returns?)\b", re.IGNORECASE)
-_LIMITS = re.compile(r"\b(never|fixed rules|avoid|limits)\b", re.IGNORECASE)
 _COMPONENT_FOLDERS = ("agents", "commands", "evals", "hooks", "skills")
 
 
@@ -191,8 +187,8 @@ class _Reader:
                 summary=_markdown.summary(description),
                 model=str(model) if model else None,
                 tools=group_tools(data.get("tools")),
-                inputs=tuple(_markdown.items(_markdown.section(body, _INPUT))),
-                outputs=_markdown.section_text(_markdown.section(body, _OUTPUT)),
+                inputs=tuple(_markdown.items(_markdown.input_section(body))),
+                outputs=_markdown.section_text(_markdown.output_section(body)),
                 limits=_limits(body),
                 source=clean(path),
                 updated=self.dates.get(path),
@@ -376,8 +372,8 @@ def _case_folders(files: list[str]) -> set[str]:
 
 
 def _limits(body: list[_markdown.Line]) -> tuple[str, ...]:
-    """Read the section of what an item never does; a numbered step is not one."""
-    return tuple(_markdown.items(_markdown.section(body, _LIMITS, steps_too=False)))
+    """Read the entries of the section of what an item never does."""
+    return tuple(_markdown.items(_markdown.limits_section(body)))
 
 
 def _text(value: Any) -> str:

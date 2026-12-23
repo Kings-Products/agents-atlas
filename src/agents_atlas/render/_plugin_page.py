@@ -1,0 +1,185 @@
+"""The page of one plugin."""
+
+from dataclasses import dataclass
+
+from markupsafe import Markup
+
+from ..model import Agent, ItemKind, ItemRef, Plugin
+from . import _markdown
+from ._context import SiteContext
+from ._evals import eval_rows
+from ._format import LOCAL_SERVICES, Day, day, headline, service_use
+from ._links import PageLinks, github_url
+from ._text import Texts, source_of
+from ._views import Copy, Crumb, Fact, Model, Ref, Section, SectionId, Source, model_view, ref
+
+_LOCAL_ORDER = ("Terminal", "Web", "Files", "Other")
+
+
+@dataclass(frozen=True, slots=True)
+class ScriptRef:
+    """A command of another repository."""
+
+    command: str
+    repository: str
+    url: str
+
+
+@dataclass(frozen=True, slots=True)
+class SkillLine:
+    """A row of the table of skills."""
+
+    ref: Ref
+    summary: Markup
+    agents: list[Ref]
+    scripts: list[ScriptRef]
+    day: Day | None
+
+
+@dataclass(frozen=True, slots=True)
+class AgentLine:
+    """A row of the table of agents."""
+
+    ref: Ref
+    summary: Markup
+    model: Model
+    callers: list[Ref]
+    day: Day | None
+
+
+@dataclass(frozen=True, slots=True)
+class Permission:
+    """A service and the agents of the plugin that reach it."""
+
+    service: str
+    use: str
+    agents: list[Ref]
+
+
+@dataclass(frozen=True, slots=True)
+class Install:
+    """A labelled command."""
+
+    label: str
+    copy: Copy
+
+
+@dataclass(frozen=True, slots=True)
+class PluginPage:
+    """Everything the plugin template draws."""
+
+    name: str
+    lead: str
+    crumbs: list[Crumb]
+    href: str | None
+    source: Source | None
+    facts: list[Fact]
+    note: str | None
+    sections: list[Section]
+
+
+def build_plugin_page(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> PluginPage:
+    """Build the data of the page of a plugin."""
+    description = _markdown.render_inline(plugin.description or "", links=False).striptags()
+    if description and not description.endswith((".", "!", "?")):
+        description += "."
+    note = None
+    if not plugin.read:
+        note = "Its files were not read, so its skills and agents are not listed."
+    elif not (plugin.skills or plugin.agents):
+        note = "This plugin has no skills or agents."
+    return PluginPage(
+        name=plugin.name,
+        lead=description,
+        crumbs=[Crumb(plugin.name)],
+        href=github_url(plugin, plugin.folder or "", folder=True),
+        source=source_of(plugin),
+        facts=_facts(ctx, plugin),
+        note=note,
+        sections=[section for section in _sections(ctx, links, plugin) if section],
+    )
+
+
+def _facts(ctx: SiteContext, plugin: Plugin) -> list[Fact]:
+    facts = [Fact("Version", plugin.version)] if plugin.version else []
+    if plugin.read:
+        facts.append(Fact("Skills", str(len(plugin.skills))))
+        facts.append(Fact("Agents", str(len(plugin.agents))))
+    if ctx.model.marketplace:
+        facts.append(Fact("Marketplace", ctx.model.marketplace.name))
+    return facts
+
+
+def _sections(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> list[Section | None]:
+    texts = Texts(ctx, links, plugin)
+    skills = [_skill(ctx, links, plugin, data.name) for data in plugin.skills]
+    agents = [_agent(ctx, links, plugin, data.name) for data in plugin.agents]
+    permissions = _permissions(ctx, links, plugin)
+    cases = [case for case in plugin.evals if case.owner is None]
+    installs = _installs(ctx, plugin)
+    return [
+        Section(SectionId.INSTALL, "Install", installs) if installs else None,
+        Section(SectionId.SKILLS, "Skills", skills, len(skills)) if skills else None,
+        Section(SectionId.AGENTS, "Agents", agents, len(agents)) if agents else None,
+        Section(SectionId.PERMISSIONS, "Permissions", permissions) if permissions else None,
+        Section(SectionId.EVALS, "Evals", eval_rows(texts, cases), len(cases), folded=True)
+        if cases
+        else None,
+    ]
+
+
+def _installs(ctx: SiteContext, plugin: Plugin) -> list[Install]:
+    market = ctx.model.marketplace
+    if not (market and market.install and plugin.install):
+        return []
+    return [
+        Install("Add the marketplace once", Copy(market.install, "Copy marketplace command")),
+        Install("Install the plugin", Copy(plugin.install, "Copy install command")),
+    ]
+
+
+def _skill(ctx: SiteContext, links: PageLinks, plugin: Plugin, name: str) -> SkillLine:
+    target = ItemRef(plugin.name, ItemKind.SKILL, name)
+    data = ctx.items[target].data
+    called = dict.fromkeys(relation.target for relation in ctx.calls(target))
+    return SkillLine(
+        ref=ref(ctx, links, target),
+        summary=_markdown.render_inline(headline(data.summary), links=False),
+        agents=[ref(ctx, links, other) for other in called],
+        scripts=[ScriptRef(c.command, c.repository, c.url) for c in data.commands],
+        day=day(data.updated),
+    )
+
+
+def _agent(ctx: SiteContext, links: PageLinks, plugin: Plugin, name: str) -> AgentLine:
+    target = ItemRef(plugin.name, ItemKind.AGENT, name)
+    data = ctx.items[target].data
+    callers = dict.fromkeys(relation.source for relation in ctx.callers(target))
+    return AgentLine(
+        ref=ref(ctx, links, target),
+        summary=_markdown.render_inline(headline(data.summary), links=False),
+        model=model_view(data.model),
+        callers=[ref(ctx, links, other) for other in callers],
+        day=day(data.updated),
+    )
+
+
+def _permissions(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> list[Permission]:
+    reach: dict[str, list[Ref]] = {}
+    every: list[Ref] = []
+    for data in plugin.agents:
+        agent = ref(ctx, links, ItemRef(plugin.name, ItemKind.AGENT, data.name))
+        for service in _services(data):
+            reach.setdefault(service, []).append(agent)
+        if data.tools is None:
+            every.append(agent)
+    outside = sorted(set(reach) - LOCAL_SERVICES, key=lambda s: (-len(reach[s]), s))
+    local = [service for service in _LOCAL_ORDER if service in reach]
+    found = [Permission(s, service_use(s), reach[s]) for s in (*outside, *local)]
+    if every:
+        found.append(Permission("Every tool", "No list of tools, so all of the session", every))
+    return found
+
+
+def _services(data: Agent) -> list[str]:
+    return [group.service for group in data.tools or ()]

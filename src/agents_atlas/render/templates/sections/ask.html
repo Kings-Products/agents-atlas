@@ -1,0 +1,4 @@
+{% from "partials/macros.html" import copy %}
+{% for phrase in section.data %}
+{{ copy(phrase) }}
+{% endfor %}

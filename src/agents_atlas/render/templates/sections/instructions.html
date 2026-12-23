@@ -1,0 +1,7 @@
+{% from "partials/macros.html" import icon %}
+{% set data = section.data %}
+{% if data.toc %}
+<details class="text-toc"><summary>{{ icon('chevron') }}Sections <span class="count">{{ data.toc|length }}</span></summary><ol>{% for heading in data.toc %}<li class="l{{ heading.level }}"><a href="#{{ heading.ident }}">{{ heading.title }}</a></li>{% endfor %}</ol></details>
+{% endif %}
+<div class="file"><div class="file-bar">{{ icon('file') }}<code>{{ data.path }}</code>{% if data.href %}<a href="{{ data.href }}">Open on GitHub</a>{% endif %}</div>
+<div class="md">{{ data.html }}</div></div>

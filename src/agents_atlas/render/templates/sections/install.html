@@ -1,0 +1,4 @@
+{% from "partials/macros.html" import copy %}
+{% for row in section.data %}
+<p class="label">{{ row.label }}</p>{{ copy(row.copy) }}
+{% endfor %}

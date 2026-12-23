@@ -37,6 +37,36 @@ class CliTests(RepoCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(output.read_text())["plugins"][0]["skills"][0]["name"], "brew")
 
+    def test_a_base_url_is_a_web_address_or_a_path_from_the_root(self):
+        self.write({PLUGIN: manifest(), "skills/brew/SKILL.md": skill()})
+        for value, code in (("https://a.test/x", 0), ("/x", 0), ("", 0), ("x", 2), ("ftp://a", 2)):
+            with self.subTest(value=value):
+                found, _, _ = self.run_cli(
+                    "build", str(self.root), "-o", str(self.tmp / "s"), f"--base-url={value}"
+                )
+
+                self.assertEqual(found, code)
+
+    def test_build_writes_the_site_and_counts_its_pages(self):
+        self.write({PLUGIN: manifest(), "skills/brew/SKILL.md": skill()})
+        output = self.tmp / "site"
+
+        code, _, err = self.run_cli(
+            "build", str(self.root), "-o", str(output), "--site-name", "Mine"
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn("4 pages written", err)
+        self.assertIn("Mine", (output / "index.html").read_text(encoding="utf-8"))
+
+    def test_build_refuses_an_unknown_style_and_the_repository_as_output(self):
+        self.write({PLUGIN: manifest()})
+        for args in (("-o", str(self.tmp / "s"), "--style", "nope"), ("-o", str(self.root))):
+            with self.subTest(args=args):
+                code, _, _ = self.run_cli("build", str(self.root), *args)
+
+                self.assertEqual(code, 2)
+
     def test_usage_errors_exit_with_2(self):
         self.write({"agents-atlas.yml": "nope: 1"})
         cases = (

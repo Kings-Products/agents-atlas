@@ -1,0 +1,5 @@
+<ul class="never">
+{% for entry in section.data %}
+<li{% if entry.box %} class="task"{% endif %}>{{ entry.box or '' }}{{ entry.text }}</li>
+{% endfor %}
+</ul>

@@ -13,6 +13,9 @@ _BULLET = re.compile(r"^(?:[-*+]|\d+\.)[ \t]+(.*)$")
 _PHRASE = re.compile(r'"([^"]+)"|“([^“”]+)”')
 _LINK = re.compile(r"\[([^\[\]]*)\]\((?:[^()]|\([^()]*\))*\)")
 _ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "vs.", "cf.")
+_INPUT = re.compile(r"\binputs?\b", re.IGNORECASE)
+_OUTPUT = re.compile(r"\b(outputs?|report|returns?)\b", re.IGNORECASE)
+_LIMITS = re.compile(r"\b(never|fixed rules|avoid|limits)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +94,21 @@ def section(body_lines: list[Line], title: re.Pattern[str], steps_too: bool = Tr
         elif inside:
             found.append(line)
     return found
+
+
+def input_section(body_lines: list[Line]) -> list[Line]:
+    """Return the section of what an agent receives."""
+    return section(body_lines, _INPUT)
+
+
+def output_section(body_lines: list[Line]) -> list[Line]:
+    """Return the section of what an agent gives back."""
+    return section(body_lines, _OUTPUT)
+
+
+def limits_section(body_lines: list[Line]) -> list[Line]:
+    """Return the section of what an item never does; a numbered step is not one."""
+    return section(body_lines, _LIMITS, steps_too=False)
 
 
 def section_text(section_lines: list[Line]) -> str:

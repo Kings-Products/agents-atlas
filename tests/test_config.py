@@ -24,6 +24,11 @@ class ConfigTests(RepoCase):
         self.assertEqual(config.commands[0].folders, {"disk": "Scripts/Disk"})
         self.assertEqual(config.exclude, ("drafts",))
 
+    def test_a_rule_reads_the_commands_it_ignores(self):
+        config = self.load("commands: [{prefix: kit, repository: a/b, ignore: [help]}]")
+
+        self.assertEqual(config.commands[0].ignore, frozenset({"help"}))
+
     def test_an_empty_file_gives_the_defaults(self):
         config = self.load("")
 
@@ -39,6 +44,9 @@ class ConfigTests(RepoCase):
             "commands: [{prefix: 'a|b', repository: a/b}]": "plain words",
             "commands: [{prefix: kit, repository: nope}]": "owner/name",
             "commands: [{prefix: kit, repository: a/b, folders: {x: ../y}}]": "inside",
+            "commands: [{prefix: kit, repository: a/b, ignore: help}]": "must be a list",
+            "commands: [{prefix: kit, repository: a/b, ignore: [kit help]}]": "command name",
+            "commands: [{prefix: kit, repository: a/b, ignore: [1]}]": "non-empty text",
         }
         for text, message in cases.items():
             with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):

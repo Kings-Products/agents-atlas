@@ -1,0 +1,285 @@
+/* Agents Atlas: theme, menu, tree, copy, search, and the filters and views of Home. */
+(function () {
+  'use strict';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+  const html = document.documentElement;
+  const root = html.dataset.root;
+  const atlas = window.ATLAS || { find: [] };
+  const escape = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const icon = (k) => `<svg class="i i-${k}" aria-hidden="true"><use href="#i-${k}"/></svg>`;
+  const fold = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const address = (f) => escape(f.k === 'script' ? f.u : root + encodeURI(f.u));
+  const store = (key, value) => { try { localStorage.setItem(key, value); } catch (e) { /* private window */ } };
+  const expanded = (button, on) => button.setAttribute('aria-expanded', String(on));
+
+  /* theme */
+  const themeName = () => { $('[data-theme-label]').textContent = html.dataset.theme === 'dark' ? 'Light' : 'Dark'; };
+  $('[data-theme-btn]').addEventListener('click', () => {
+    html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+    store('agents-atlas-theme', html.dataset.theme);
+    themeName();
+  });
+  themeName();
+
+  /* menu on small screens */
+  const burger = $('[data-menu]');
+  const menu = $('#menu');
+  function setMenu(open) {
+    menu.classList.toggle('open', open);
+    expanded(burger, open);
+    $('span', burger).textContent = open ? 'Close' : 'Menu';
+  }
+  burger.addEventListener('click', () => setMenu(!menu.classList.contains('open')));
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menu.classList.contains('open') || event.target.matches('[data-search]')) return;
+    setMenu(false);
+    burger.focus();
+  });
+
+  /* side tree: a page carries the items of its own plugin, the others are filled when opened */
+  function fill(list, plugin) {
+    let out = '';
+    for (const kind of ['skill', 'agent']) {
+      const found = atlas.find.filter((f) => f.g === plugin && f.k === kind);
+      if (!found.length) continue;
+      out += `<li class="tree-label">${kind === 'skill' ? 'Skills' : 'Agents'} <span class="count">${found.length}</span></li>`;
+      out += found.map((f) => `<li><a class="ref ${kind}" href="${address(f)}">${icon(kind)}<span>${escape(f.n)}</span></a></li>`).join('');
+    }
+    list.innerHTML = out;
+  }
+  $$('[data-tree]').forEach((button) => button.addEventListener('click', () => {
+    const list = button.closest('.tree-plugin').lastElementChild;
+    if (!list.firstElementChild) fill(list, button.dataset.tree);
+    list.hidden = !list.hidden;
+    expanded(button, !list.hidden);
+  }));
+  const side = $('.side nav:last-child');
+  const here = $('.tree [aria-current]');
+  if (side && here && side.scrollHeight > side.clientHeight) {
+    side.scrollTop += here.getBoundingClientRect().top - side.getBoundingClientRect().top - side.clientHeight / 2;
+  }
+
+  /* copy */
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.style.cssText = 'position:fixed;opacity:0';
+      document.body.append(field);
+      field.select();
+      const done = document.execCommand('copy');
+      field.remove();
+      return done;
+    }
+  }
+  /* a button with its own label keeps it for screen readers, so what happened is said apart */
+  const said = document.createElement('p');
+  said.className = 'sr';
+  said.setAttribute('role', 'status');
+  /* inside the page: after the body it would add to the height of a short one */
+  ($('main') || document.body).append(said);
+  document.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-copy],[data-copy-code]');
+    if (!button) return;
+    const done = await copyText(button.dataset.copy ?? $('code', button.parentNode).textContent);
+    const label = button.dataset.label ?? button.getAttribute('aria-label') ?? '';
+    button.dataset.label = label;
+    button.textContent = said.textContent = done ? 'Copied' : 'Select and copy';
+    button.removeAttribute('aria-label');
+    clearTimeout(button.timer);
+    button.timer = setTimeout(() => {
+      button.textContent = 'Copy';
+      said.textContent = '';
+      if (label) button.setAttribute('aria-label', label);
+    }, 1600);
+  });
+
+  /* search everything */
+  const input = $('[data-search]');
+  const hits = $('#hits');
+  const box = $('.search');
+  const entries = atlas.find.map((f) => ({ ...f, fn: fold(f.n), ft: fold(`${f.s} ${f.t} ${f.p || ''}`) }));
+  let at = -1;
+  function results(query) {
+    const words = fold(query).split(/\s+/).filter(Boolean);
+    return entries
+      .filter((f) => words.every((w) => f.fn.includes(w) || f.ft.includes(w)))
+      .map((f) => ({ f, rank: f.fn === words.join('-') ? 0 : f.fn.startsWith(words[0]) ? 1 : words.every((w) => f.fn.includes(w)) ? 2 : 3 }))
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, 50)
+      .map((hit) => hit.f);
+  }
+  function mark(i) {
+    const all = $$('[role=option]', hits);
+    at = all.length ? (i + all.length) % all.length : -1;
+    all.forEach((option, n) => option.setAttribute('aria-selected', String(n === at)));
+    if (all[at]) {
+      all[at].scrollIntoView({ block: 'nearest' });
+      input.setAttribute('aria-activedescendant', all[at].id);
+    } else input.removeAttribute('aria-activedescendant');
+  }
+  function close() {
+    hits.hidden = true;
+    expanded(input, false);
+  }
+  function show() {
+    const query = input.value.trim();
+    if (!query) { close(); return; }
+    hits.hidden = false;
+    expanded(input, true);
+    const found = results(query);
+    hits.innerHTML = found.length ? found.map((f, i) => (
+      `<li role="presentation"><a role="option" id="hit${i}" tabindex="-1" href="${address(f)}"><span class="ref ${f.k}">${icon(f.k)}<span>${escape(f.n)}</span></span>` +
+      `<span class="hit-where">${f.k === 'plugin' ? 'Plugin' : escape(f.p)}${f.k === 'script' ? icon('out') : ''}</span><span class="hit-say">${escape(f.s)}</span></a></li>`
+    )).join('') : `<li class="hit-none">Nothing found for “${escape(query)}”.</li>`;
+    hits.scrollTop = 0;
+    mark(0);
+  }
+  input.addEventListener('input', show);
+  input.addEventListener('focus', show);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      mark(at + (event.key === 'ArrowDown' ? 1 : -1));
+    }
+    if (event.key === 'Enter') {
+      const option = $$('[role=option]', hits)[at];
+      if (option && !hits.hidden) option.click();
+    }
+    if (event.key === 'Tab') close();
+    if (event.key === 'Escape') { input.value = ''; close(); input.blur(); }
+  });
+  document.addEventListener('click', (event) => { if (!box.contains(event.target)) close(); });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== '/' || event.metaKey || event.ctrlKey || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+    event.preventDefault();
+    if (getComputedStyle(burger).display !== 'none' && !input.offsetParent) setMenu(true);
+    input.focus();
+    input.select();
+  });
+
+  /* index of the page: marks the section being read */
+  const toc = $$('.rail .toc a')
+    .map((a) => ({ a, target: document.getElementById(decodeURIComponent(a.hash.slice(1))) }))
+    .filter((t) => t.target);
+  if (toc.length) {
+    let busy = false;
+    const spy = () => {
+      busy = false;
+      let current = toc[0];
+      toc.forEach((t) => { if (t.target.getBoundingClientRect().top < 160) current = t; });
+      toc.forEach((t) => t.a.toggleAttribute('aria-current', t === current));
+      const rail = $('.rail');
+      const link = current.a.getBoundingClientRect();
+      const frame = rail.getBoundingClientRect();
+      if (link.bottom > frame.bottom - 24 || link.top < frame.top + 24) rail.scrollTop += link.top - frame.top - frame.height / 2;
+    };
+    const watch = () => { if (!busy) { busy = true; requestAnimationFrame(spy); } };
+    addEventListener('scroll', watch, { passive: true });
+    document.addEventListener('toggle', watch, true);
+    spy();
+  }
+
+  /* a link to a folded section opens it */
+  const unfold = (hash) => {
+    let target = null;
+    try { target = hash.length > 1 && document.getElementById(decodeURIComponent(hash.slice(1))); } catch (e) { /* not an id */ }
+    if (!target) return;
+    const own = $(':scope > details.fold', target);
+    if (own) own.open = true;
+    for (let d = target.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    target.scrollIntoView();
+  };
+  const home = $('.home');
+  if (!home) {
+    document.addEventListener('click', (event) => {
+      const link = event.target.closest('a[href^="#"]');
+      if (link) setTimeout(() => unfold(link.hash));
+    });
+    addEventListener('hashchange', () => unfold(location.hash));
+    unfold(location.hash);
+    return;
+  }
+
+  /* Home: the picked view, List or Cards, is kept for the next visit */
+  let saved = null;
+  try { saved = localStorage.getItem('agents-atlas-view'); } catch (e) { /* private window */ }
+  $$('.view input').forEach((view) => {
+    view.checked = view.value === (saved === 'cards' ? 'cards' : 'list');
+    view.addEventListener('change', () => store('agents-atlas-view', view.value));
+  });
+
+  /* Home: the filter panel */
+  const toggle = $('[data-filter-toggle]');
+  const panel = $('#filters');
+  const showFilters = (on) => { expanded(toggle, on); panel.hidden = !on; };
+  toggle.addEventListener('click', () => showFilters(panel.hidden));
+  document.addEventListener('click', (event) => { if (!event.target.closest('.finder')) showFilters(false); });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !panel.hidden) { showFilters(false); toggle.focus(); }
+  });
+
+  /* Home: one plugin open at a time; a search or filter opens every plugin with a result.
+     The choice stays in the address, so Back keeps it. */
+  const text = Object.fromEntries(atlas.find.filter((f) => f.g).map((f) => [f.u, fold(`${f.n} ${f.s} ${f.t}`)]));
+  const find = $('[data-find]');
+  const plugins = $$('[data-acc]');
+  const rows = $$('[data-row]').map((row) => ({ row, access: JSON.parse(row.dataset.access) }));
+  const state = { q: '', kind: '', access: '', open: '', ...Object.fromEntries(new URLSearchParams(location.hash.slice(1))) };
+  let shut = [];
+  find.value = state.q;
+  const filtering = () => Boolean(state.q || state.kind || state.access);
+  const draw = () => {
+    const words = fold(state.q).split(/\s+/).filter(Boolean);
+    const busy = filtering();
+    let count = 0;
+    rows.forEach(({ row, access }) => {
+      const on = words.every((w) => (text[row.dataset.row] || '').includes(w))
+        && (!state.kind || row.dataset.kind === state.kind)
+        && (!state.access || access.includes(state.access));
+      row.hidden = !on;
+      count += on ? 1 : 0;
+    });
+    $$('[data-rows]').forEach((group) => {
+      const left = $$('[data-row]:not([hidden])', group).length;
+      group.hidden = !left;
+      $('[data-count]', group).textContent = left;
+    });
+    plugins.forEach((plugin) => {
+      const any = Boolean($('[data-row]:not([hidden])', plugin));
+      const open = busy ? any && !shut.includes(plugin.dataset.acc) : state.open === plugin.dataset.acc;
+      plugin.hidden = busy && !any;
+      $('.acc-body', plugin).hidden = !open;
+      expanded($('[data-acc-btn]', plugin), open);
+    });
+    $$('[data-pick]').forEach((c) => c.setAttribute('aria-pressed', String(state[c.dataset.pick] === c.dataset.value)));
+    const picked = (state.kind ? 1 : 0) + (state.access ? 1 : 0);
+    $('[data-filter-name]').textContent = picked ? `Filter, ${picked} on` : 'Filter';
+    $('[data-empty]').hidden = !busy || count > 0;
+    let found = '';
+    if (busy) found = count ? `${count} of ${rows.length} shown. <button type="button" class="link" data-clear>Clear</button>` : '<span class="sr">Nothing matches.</span>';
+    $('[data-found]').innerHTML = found;
+    const query = ['q', 'kind', 'access', 'open'].filter((k) => state[k]).map((k) => `${k}=${encodeURIComponent(state[k])}`).join('&');
+    try { history.replaceState(null, '', query ? `#${query}` : location.pathname + location.search); } catch (e) { /* file:// in some browsers */ }
+  };
+  find.addEventListener('input', () => { state.q = find.value.trim(); shut = []; draw(); });
+  document.addEventListener('click', (event) => {
+    const pick = event.target.closest('[data-pick]');
+    const button = event.target.closest('[data-acc-btn]');
+    if (pick) { state[pick.dataset.pick] = pick.dataset.value; shut = []; draw(); }
+    if (event.target.closest('[data-clear]')) {
+      state.q = state.kind = state.access = find.value = '';
+      draw();
+      find.focus();
+    }
+    if (button) {
+      const name = button.closest('[data-acc]').dataset.acc;
+      if (filtering()) shut = shut.includes(name) ? shut.filter((s) => s !== name) : [...shut, name];
+      else state.open = state.open === name ? '' : name;
+      draw();
+      if (button.getBoundingClientRect().top < 0) button.scrollIntoView();
+    }
+  });
+  draw();
+})();

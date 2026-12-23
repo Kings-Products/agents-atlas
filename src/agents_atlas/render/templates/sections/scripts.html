@@ -1,0 +1,5 @@
+{% from "partials/macros.html" import script, code_path %}
+{% for row in section.data %}
+<div class="script-row">{{ script(row) }}<p class="excerpt">{{ row.excerpt }}</p>
+<p class="where-row">{% if row.where_href %}<a class="where" href="{{ row.where_href }}"><code>{{ row.where }}</code></a>{% else %}<span class="where"><code>{{ row.where }}</code></span>{% endif %}{% if row.folder %}<a href="{{ row.url }}"><code>{{ row.folder }}</code></a>{% endif %}</p></div>
+{% endfor %}
