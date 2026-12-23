@@ -1,6 +1,8 @@
+import dataclasses
 import itertools
 import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from agents_atlas.render import _flow
@@ -253,6 +255,295 @@ class AnyRepositoryTests(SiteCase):
 
         self.assertEqual((page.find("b"), page.find("img")), ([], []))
         self.assertIn("<b x=1>", page.text())
+
+
+def line_of(path: str, text: str) -> int:
+    return next(n for n, line in enumerate(FILES[path].splitlines(), 1) if text in line)
+
+
+def entries(page) -> dict[str, str]:
+    """The text of each entry of the list, by what its line says."""
+    labels = {
+        w.attrs["data-w"]: w.attrs["aria-label"].removesuffix(": where it is written")
+        for w in page.find(None, cls="wire")
+    }
+    return {labels[e.attrs["id"]]: e.text for e in page.find("div", cls="said-body")}
+
+
+class LineTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.page_site = self.build(FILES)
+        self.page = read_page(self.page_site, "flow.html")
+
+    def test_each_kind_of_line_links_the_exact_place(self):
+        base = "https://github.com/acme/tools/blob/HEAD/lab/skills/brew/SKILL.md?plain=1#L"
+        expected = {
+            "brew calls grinder": "Call the `grinder`",
+            "brew calls roaster": "far:roaster",
+            "brew only mentions taste": "See `taste`",
+            "brew runs kit disk": "kit disk",
+        }
+        found = {
+            w.attrs["aria-label"].removesuffix(": where it is written"): w.attrs["href"]
+            for w in self.page.find("a", cls="wire")
+        }
+
+        self.assertEqual(
+            found,
+            {
+                label: f"{base}{line_of('lab/skills/brew/SKILL.md', text)}"
+                for label, text in expected.items()
+            },
+        )
+
+    def test_an_entry_says_the_step_the_plugin_and_the_file(self):
+        found = entries(self.page)
+
+        self.assertIn("in step 1", found["brew calls grinder"])
+        self.assertIn("in step 2", found["brew calls roaster"])
+        line = line_of("lab/skills/brew/SKILL.md", "far:roaster")
+        self.assertIn(f"skills/brew/SKILL.md:{line}", found["brew calls roaster"])
+        targets = [e.text for e in self.page.find("span", cls="said-target")]
+        self.assertIn("roasterfrom farstep 2, Roast", [" ".join(t.split()) for t in targets])
+
+    def test_lines_that_only_mention_have_no_arrow_and_arrows_point_at_the_target(self):
+        for wire in re.findall(r'class="wire (\w+)".*?</a>', self.html(), re.DOTALL):
+            self.assertIn(wire, ("calls", "mentions", "script"))
+        for block in re.findall(r'<a class="wire .*?</a>', self.html(), re.DOTALL):
+            tip = re.search(r'class="tip" d="M([\d.]+) [\d.]+L([\d.]+) ', block)
+            if "wire mentions" in block:
+                self.assertIsNone(tip)
+                continue
+            start, end = map(
+                float, re.search(r'data-x="([\d.]+) .*? ([\d.]+) -?1"', block).groups()
+            )
+            before, at = map(float, tip.groups())
+            self.assertEqual(at, end)
+            # The arrow comes from the side the line comes from.
+            self.assertEqual(before < at, start < end)
+
+    def html(self) -> str:
+        return (Path(self.page_site) / "flow.html").read_text(encoding="utf-8")
+
+    def test_the_button_counts_the_mentions(self):
+        (button,) = [b for b in self.page.find("button") if "data-mentions" in b.attrs]
+
+        self.assertEqual(button.text.split()[-1], "1")
+
+
+class DrawingTests(SiteCase):
+    def wires(self, files: dict[str, str]) -> dict[str, tuple[list[float], str]]:
+        """The horizontal positions and the path of each line, by what it says."""
+        page = read_page(self.build(files), "flow.html")
+        return {
+            w.attrs["aria-label"].removesuffix(": where it is written"): (
+                [float(n) for n in w.attrs["data-x"].split()],
+                w.attrs["data-o"],
+            )
+            for w in page.find(None, cls="wire")
+        }
+
+    def test_a_line_inside_a_column_leaves_it_to_the_outside(self):
+        found = self.wires(
+            {
+                PLUGIN: manifest("solo"),
+                "skills/brew/SKILL.md": skill("brew", body="See `taste-it`.\n"),
+                "skills/taste-it/SKILL.md": skill("taste-it"),
+                "agents/a.md": agent("a-one", body="See `b-two`.\n"),
+                "agents/b.md": agent("b-two"),
+            }
+        )
+
+        (x1, c1, *_), _ = found["brew only mentions taste-it"]
+        self.assertLess(c1, x1)
+        (x1, c1, *_), _ = found["a-one only mentions b-two"]
+        self.assertGreater(c1, x1)
+
+    def test_lines_that_reach_the_same_box_end_apart(self):
+        found = self.wires(
+            {
+                PLUGIN: manifest("solo"),
+                "skills/s1/SKILL.md": skill("s1", body="Call the `a` agent.\n"),
+                "skills/s2/SKILL.md": skill("s2", body="Call the `a` agent.\n"),
+                "agents/a.md": agent("a"),
+            }
+        )
+
+        ends = {offsets.split()[1] for _, offsets in found.values()}
+        self.assertEqual(len(ends), 2)
+
+    def test_lines_that_only_mention_are_drawn_under_the_calls(self):
+        page = read_page(self.build(FILES), "flow.html")
+
+        kinds = [" ".join(w.classes - {"wire"}) for w in page.find(None, cls="wire")]
+        self.assertEqual(kinds[0], "mentions")
+        self.assertNotIn("mentions", kinds[1:])
+
+    def test_the_files_of_a_skill_are_linked_and_found_by_the_filter(self):
+        page = read_page(self.build(FILES), "flow.html")
+
+        base = "https://github.com/acme/tools/blob/HEAD/lab/skills/brew/notes.md"
+        self.assertIn(base, page.hrefs())
+        for tag, cls in (("li", "fnode"), ("li", "lrow")):
+            texts = [e.attrs["data-text"] for e in page.find(tag, cls=cls)]
+            self.assertTrue([t for t in texts if "brew" in t and "notes.md" in t], cls)
+
+    def test_scripts_are_announced_and_their_column_named_after_the_repository(self):
+        page = read_page(self.build(FILES), "flow.html")
+
+        self.assertTrue(page.find("li", cls="lg-out"))
+        self.assertIn("acme/scripts", page.find("span", cls="outside-repo")[0].text)
+
+    def test_scripts_of_several_repositories_share_a_column_with_no_one_name(self):
+        config = (
+            "commands: [{prefix: kit, repository: acme/scripts}, "
+            "{prefix: box, repository: acme/boxes}]\n"
+        )
+        page = read_page(
+            self.build(
+                {
+                    "agents-atlas.yml": config,
+                    PLUGIN: manifest("solo"),
+                    "skills/s/SKILL.md": skill("s", body="Run `kit a` and `box b`.\n"),
+                }
+            ),
+            "flow.html",
+        )
+
+        self.assertIn("Scripts of other repositories", page.text())
+
+    def test_the_select_of_plugins_is_not_refilled_by_the_browser(self):
+        names = [f"p{n}" for n in range(_flow.MAX_PLUGIN_CHIPS + 1)]
+        files = {MARKETPLACE: marketplace(*({"name": n, "source": f"./{n}"} for n in names))}
+        for name in names:
+            files[f"{name}/.claude-plugin/plugin.json"] = manifest(name)
+            files[f"{name}/agents/a.md"] = agent("a")
+
+        (select,) = read_page(self.build(files), "flow.html").find("select")
+
+        self.assertEqual(select.attrs["autocomplete"], "off")
+
+
+class CrossRepositoryTests(SiteCase):
+    def test_a_declared_call_quotes_and_links_the_file_of_the_target(self):
+        model = self.read(
+            {
+                MARKETPLACE: marketplace(
+                    {"name": "lab", "source": "./lab"}, {"name": "far", "source": "./far"}
+                ),
+                "lab/.claude-plugin/plugin.json": manifest("lab"),
+                "lab/skills/brew/SKILL.md": skill("brew", "Uses far:roaster.", body="Text.\n"),
+                "far/.claude-plugin/plugin.json": manifest("far"),
+                "far/agents/roaster.md": agent("roaster", "Called by the lab:brew skill."),
+            },
+            repository="acme/tools",
+        )
+        plugins = tuple(
+            dataclasses.replace(p, repository="other/place", external=True)
+            if p.name == "far"
+            else p
+            for p in model.plugins
+        )
+        site = self.build_model(dataclasses.replace(model, plugins=plugins))
+        expected = "https://github.com/other/place/blob/HEAD/far/agents/roaster.md?plain=1#L3"
+
+        for page in ("flow.html", "agents/roaster.html", "skills/brew.html", "plugins/lab.html"):
+            with self.subTest(page=page):
+                found = read_page(site, page)
+                wrong = [h for h in found.hrefs() if "acme/tools" in h and "roaster.md" in h]
+                self.assertEqual(wrong, [])
+        self.assertIn(expected, read_page(site, "flow.html").hrefs())
+        self.assertIn(expected, read_page(site, "agents/roaster.html").hrefs())
+        self.assertIn("agents/roaster.md:3", read_page(site, "flow.html").text())
+
+
+class ListRowTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        site = self.build(
+            {
+                PLUGIN: manifest("solo"),
+                "skills/brew/SKILL.md": skill("brew", body="Call the `busy` agent.\n"),
+                "agents/busy.md": agent("busy"),
+                "agents/idle.md": agent("idle"),
+                "agents/named.md": agent("named", body="See `brew`.\n"),
+            }
+        )
+        page = read_page(site, "flow.html")
+        self.rows = {r.text.split()[0]: r for r in page.find("li", cls="lrow")}
+
+    def test_every_agent_has_a_row_that_says_who_calls_it(self):
+        self.assertEqual(sorted(self.rows), ["brew", "busy", "idle", "named"])
+        self.assertIn("Called by brew", " ".join(self.rows["busy"].text.split()))
+        self.assertIn("Calls nothing", self.rows["idle"].text)
+
+    def test_a_row_with_only_mentions_is_shown_without_them(self):
+        self.assertIn("Calls nothing", self.rows["named"].text)
+        self.assertNotIn("only-mentions", self.rows["named"].classes)
+
+    def test_the_filter_text_has_the_callers_and_not_the_mentions(self):
+        self.assertEqual(self.rows["busy"].attrs["data-text"], "solo busy brew")
+        self.assertEqual(self.rows["named"].attrs["data-text"], "solo named")
+
+
+class LimitTests(SiteCase):
+    def test_the_limit_of_lines_is_the_last_that_is_drawn(self):
+        for limit, drawn in ((3, True), (2, False)):
+            with self.subTest(limit=limit), mock.patch.object(_flow, "MAX_LINES", limit):
+                page = read_page(self.build(many(skills=1, agents=3)), "flow.html")
+
+                self.assertEqual(bool(page.find("div", cls="fdraw")), drawn)
+
+    def test_as_many_plugins_as_fit_are_buttons(self):
+        names = [f"p{n}" for n in range(_flow.MAX_PLUGIN_CHIPS)]
+        files = {MARKETPLACE: marketplace(*({"name": n, "source": f"./{n}"} for n in names))}
+        for name in names:
+            files[f"{name}/.claude-plugin/plugin.json"] = manifest(name)
+            files[f"{name}/agents/a.md"] = agent("a")
+
+        page = read_page(self.build(files), "flow.html")
+
+        self.assertEqual(page.find("select"), [])
+        chips = [b for b in page.find("button") if "data-flow-plugin" in b.attrs]
+        self.assertEqual(len(chips), len(names) + 1)
+
+
+class SharedNameTests(SiteCase):
+    def test_a_name_of_both_a_skill_and_an_agent_says_which_on_its_lines(self):
+        page = read_page(
+            self.build(
+                {
+                    PLUGIN: manifest("solo"),
+                    "skills/review/SKILL.md": skill("review", body="Call the `review` agent.\n"),
+                    "agents/review.md": agent("review", "Called by the review skill."),
+                }
+            ),
+            "flow.html",
+        )
+
+        (wire,) = page.find(None, cls="wire")
+        self.assertEqual(
+            wire.attrs["aria-label"], "review (skill) calls review (agent): where it is written"
+        )
+
+
+class WireMarkupTests(SiteCase):
+    def test_without_a_script_no_line_is_a_button(self):
+        for repository, tag in (("acme/tools", "a"), (None, "g")):
+            with self.subTest(repository=repository):
+                page = read_page(self.build(FILES, repository=repository), "flow.html")
+
+                wires = page.find(None, cls="wire")
+                self.assertEqual({w.tag for w in wires}, {tag})
+                for wire in wires:
+                    self.assertNotIn("role", wire.attrs)
+                    self.assertNotIn("tabindex", wire.attrs)
+
+    def test_the_plugin_page_loads_the_script_of_the_drawings(self):
+        site = self.build(FILES)
+
+        self.assertIn("../assets/flow.js", read_page(site, "plugins/lab.html").hrefs())
 
 
 if __name__ == "__main__":

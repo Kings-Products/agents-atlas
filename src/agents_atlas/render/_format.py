@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from ..model import Step
+from ..model import Plugin, Step
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _LOGOS = (
@@ -32,6 +32,12 @@ class Day:
 
     iso: str
     label: str
+
+
+def relative_to_plugin(plugin: Plugin, path: str) -> str:
+    """A path of the repository as seen from the plugin's folder."""
+    folder = f"{plugin.folder}/" if plugin.folder else ""
+    return path.removeprefix(folder)
 
 
 def plural(number: int, word: str) -> str:

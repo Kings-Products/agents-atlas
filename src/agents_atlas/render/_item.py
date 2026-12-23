@@ -11,7 +11,7 @@ from . import _sources
 from ._context import Item, SiteContext
 from ._evals import eval_rows
 from ._flow import skill_flow
-from ._format import day, headline, service_use, step_label
+from ._format import day, headline, relative_to_plugin, service_use, step_label
 from ._links import PageLinks, github_url
 from ._markdown import Heading
 from ._text import Texts, source_of
@@ -200,18 +200,12 @@ def _facts(links: PageLinks, item: Item) -> list[Fact]:
     return facts
 
 
-def _relative(item_plugin_folder: str | None, path: str) -> str:
-    """A path of the repository as seen from the plugin's folder."""
-    folder = f"{item_plugin_folder}/" if item_plugin_folder else ""
-    return path.removeprefix(folder)
-
-
 def _instructions(texts: Texts, item: Item) -> Instructions:
     rendered = texts.instructions(item.data.body)
     return Instructions(
         rendered.html,
         rendered.toc,
-        _relative(item.plugin.folder, item.data.source),
+        relative_to_plugin(item.plugin, item.data.source),
         github_url(item.plugin, item.data.source),
     )
 
@@ -284,7 +278,7 @@ def _access(ctx: SiteContext, links: PageLinks, target: ItemRef) -> list[Access]
 
 
 def _scripts(texts: Texts, item: Item) -> list[Script]:
-    path = _relative(item.plugin.folder, item.data.source)
+    path = relative_to_plugin(item.plugin, item.data.source)
     return [
         Script(
             command=command.command,
@@ -307,7 +301,7 @@ def _never(texts: Texts, item: Item) -> Section | None:
 
 def _files(item: Item) -> Section | None:
     data = item.data
-    base = _relative(item.plugin.folder, item.folder)
+    base = relative_to_plugin(item.plugin, item.folder)
     groups: dict[str, list[tuple[str, str | None]]] = {}
     for file in data.files:
         folder, name = posixpath.split(file)
@@ -333,14 +327,14 @@ def _evals(texts: Texts, item: Item) -> Section | None:
 def _evidence(
     ctx: SiteContext, links: PageLinks, relation: Relation, who: ItemRef, verb: str
 ) -> Evidence:
-    source = ctx.items[relation.source]
+    source = ctx.written_in(relation)
     texts = Texts(ctx, links, source.plugin, source)
     return Evidence(
         ref=ref(ctx, links, who),
         verb=verb,
         step=step_label(relation.step) if verb else None,
         excerpt=texts.excerpt(relation.excerpt),
-        where=f"{_relative(source.plugin.folder, relation.file)}:{relation.line}",
+        where=f"{relative_to_plugin(source.plugin, relation.file)}:{relation.line}",
         href=github_url(source.plugin, relation.file, relation.line),
     )
 

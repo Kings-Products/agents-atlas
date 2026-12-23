@@ -89,6 +89,15 @@ class SiteContext:
         """Every skill or every agent, in the order of the plugins."""
         return [item for item in self.items.values() if item.ref.kind == kind]
 
+    def written_in(self, relation: Relation) -> Item:
+        """The item whose file holds the evidence of a relation.
+
+        That is the source, except for a call known only from the target's description. The two
+        can be in different repositories.
+        """
+        source = self.items[relation.source]
+        return source if relation.file == source.data.source else self.items[relation.target]
+
     def calls(self, ref: ItemRef) -> list[Relation]:
         """What an item calls."""
         return self.outgoing.get((ref, RelationKind.CALLS), [])

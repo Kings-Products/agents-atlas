@@ -4,8 +4,8 @@ from pathlib import Path
 
 from agents_atlas import read_repository
 from agents_atlas.render import build_site
-from helpers import MARKETPLACE, RepoCase, agent, manifest, marketplace, skill
-from render.chrome import find_chrome, run_page
+from helpers import MARKETPLACE, PLUGIN, RepoCase, agent, manifest, marketplace, skill
+from render.chrome import find_chrome, needs_chrome, run_page
 
 CHROME = find_chrome()
 SKILLS, AGENTS = 12, 8
@@ -34,6 +34,9 @@ def dense() -> dict[str, str]:
             body += "See `bar:a-bartender-with-a-rather-long-hyphenated-name`.\n"
         files[f"lab/skills/skill-{n}/SKILL.md"] = skill(f"skill-{n}", body=body)
         files[f"lab/skills/skill-{n}/notes.md"] = "Notes.\n"
+        # Names of several lengths, so that a narrower box wraps some of them once more.
+        for length in (18, 21, 24, 27, 30):
+            files[f"lab/skills/skill-{n}/{'r' * length}.md"] = "Notes.\n"
     for n in range(AGENTS):
         files[f"lab/agents/agent-{n}.md"] = agent(f"agent-{n}")
     return files
@@ -140,7 +143,293 @@ out.overflow = document.documentElement.scrollWidth - document.documentElement.c
 """
 
 
-@unittest.skipUnless(CHROME, "no Chrome on this machine")
+# Every drawn line starts and ends on the sides of the boxes it joins, its arrow at its end.
+GEOMETRY = """
+const ends = () => {
+  const wrong = [];
+  let count = 0;
+  document.querySelectorAll('.fdraw').forEach((draw) => {
+    const box = (id) => draw.querySelector(`.fnode[data-node="${id}"]`).getBoundingClientRect();
+    draw.querySelectorAll('.wire').forEach((wire) => {
+      if (!wire.getClientRects().length) return;
+      const path = wire.querySelector('.ink');
+      const at = (length) => path.getPointAtLength(length).matrixTransform(path.getScreenCTM());
+      const points = [[at(0), box(wire.dataset.a)], [at(path.getTotalLength()), box(wire.dataset.b)]];
+      count++;
+      points.forEach(([p, r]) => {
+        const side = Math.min(Math.abs(p.x - r.left), Math.abs(p.x - r.right));
+        if (side > 6 || p.y < r.top || p.y > r.bottom) wrong.push(wire.getAttribute('aria-label'));
+      });
+      const tip = wire.querySelector('.tip');
+      if (tip) {
+        const end = tip.getPointAtLength(tip.getTotalLength() / 2).matrixTransform(tip.getScreenCTM());
+        const last = points[1][0];
+        if (Math.hypot(end.x - last.x, end.y - last.y) > 1.5) wrong.push(`tip ${wire.getAttribute('aria-label')}`);
+      }
+    });
+  });
+  return [count, wrong.slice(0, 5)];
+};
+const overlaps = () => [...document.querySelectorAll('.fdraw')].reduce((count, draw) => {
+  const boxes = [...draw.querySelectorAll('.fnode')].map((n) => n.getBoundingClientRect())
+    .filter((r) => r.width);
+  boxes.forEach((r, i) => boxes.slice(i + 1).forEach((s) => {
+    if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1
+      && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 1) count++;
+  }));
+  return count;
+}, 0);
+const shown = (selector) => [...document.querySelectorAll(selector)]
+  .filter((e) => e.getClientRects().length).length;
+const type = (text) => {
+  const find = document.querySelector('[data-flow-q]');
+  find.value = text; find.dispatchEvent(new Event('input'));
+};
+const press = (selector) => document.querySelector(selector).click();
+"""
+
+MOVES = (
+    GEOMETRY
+    + """
+out.start = ends();
+const headed = () => [...document.querySelectorAll('.fcol')].filter((c) => !c.hidden).every((column) => {
+  const label = column.querySelector('.label').getBoundingClientRect().bottom;
+  return [...column.querySelectorAll('.fnode')].every((n) => n.hidden || n.getBoundingClientRect().top >= label);
+});
+document.querySelector('[data-graph=lab] .node-files summary').click();
+await wait(100);
+out.one = [overlaps(), ...ends()];
+out.headed = headed();
+press('[data-files]');
+await wait(100);
+out.all = [overlaps(), ...ends()];
+document.querySelector('main').style.maxWidth = '960px';
+window.resized();
+await wait(100);
+out.watched = window.watched;
+out.narrowed = [overlaps(), ...ends()];
+out.width = document.querySelector('.fdraw').offsetWidth;
+press('[data-files]');
+type('agent-3');
+await wait(100);
+out.filtered = ends();
+const kept = () => [shown('[data-graph=lab] .fnode.skill'), shown('[data-graph=lab] .fnode.agent')];
+out.kept = kept();
+type('\u00c1gent-3');
+out.accented = kept();
+type('skill-7');
+out.called = kept();
+"""
+)
+
+LIST = (
+    GEOMETRY
+    + """
+press('[data-view=list]');
+type('agent-3');
+const why = () => [...document.querySelectorAll('.why')].filter((e) => e.getClientRects().length)
+  .map((e) => e.textContent);
+out.rows = [shown('[data-graph=lab] .lrow'), shown('[data-graph=bar]')];
+out.why = why();
+press('[data-mentions]');
+out.withMentions = [shown('[data-graph=lab] .lrow'), why().length];
+type('nothing at all');
+out.empty = [shown('[data-flow-empty]'), shown('.lrow')];
+press('[data-flow-clear]');
+out.cleared = [shown('.lrow'), document.querySelector('[data-flow-q]').value];
+out.address = location.hash;
+"""
+)
+
+CARD = (
+    GEOMETRY
+    + """
+const card = () => document.querySelector('.wire-card');
+const closed = () => card().hidden;
+const wire = document.querySelector('.wires a.wire.calls');
+out.roles = [wire.getAttribute('role'), wire.getAttribute('aria-haspopup')];
+let prevented = null;
+addEventListener('click', (e) => { prevented = e.defaultPrevented; e.preventDefault(); });
+const click = (options) => wire.dispatchEvent(new MouseEvent('click',
+  { bubbles: true, cancelable: true, ...options }));
+click({ metaKey: true });
+out.modified = [prevented, closed()];
+click({ ctrlKey: true });
+out.control = closed();
+wire.focus();
+wire.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+out.space = [closed(), document.activeElement === card().querySelector('button')];
+card().querySelector('button').click();
+out.button = [closed(), document.activeElement === wire];
+click({});
+out.copies = [...card().querySelectorAll('[id]')].length;
+document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+out.escape = [closed(), document.activeElement === wire];
+click({});
+document.querySelector('h1').click();
+out.outside = closed();
+click({});
+type('skill');
+out.filtering = closed();
+type('');
+/* a point where several lines cross lists every one of them */
+press('[data-mentions]');
+out.crossing = null;
+for (const path of document.querySelectorAll('.wires .wire .hit')) {
+  if (out.crossing) break;
+  path.scrollIntoView({ block: 'center' });
+  for (let i = 1; i < 40 && !out.crossing; i++) {
+    const p = path.getPointAtLength(path.getTotalLength() * i / 40).matrixTransform(path.getScreenCTM());
+    const found = new Set(document.elementsFromPoint(p.x, p.y).map((e) => e.closest('.wire')).filter(Boolean));
+    if (found.size < 3) continue;
+    path.dispatchEvent(new MouseEvent('click',
+      { bubbles: true, cancelable: true, detail: 1, clientX: p.x, clientY: p.y }));
+    out.crossing = [found.size, card().querySelectorAll('.wire-who').length];
+  }
+}
+press('[data-mentions]');
+/* a node under the pointer shows its mentions too */
+const node = document.querySelector('[data-graph=lab] .fnode.skill');
+out.quiet = shown('.wires .wire.mentions');
+node.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+out.hovered = shown('.wires .wire.mentions');
+"""
+)
+
+STATE = (
+    GEOMETRY
+    + """
+const value = (selector) => document.querySelector(selector)?.value;
+const pressed = (selector) => document.querySelector(selector)?.getAttribute('aria-pressed');
+const read = () => ({
+  q: value('[data-flow-q]'), plugin: value('[data-flow-select]'), list: pressed('[data-view=list]'),
+  mentions: pressed('[data-mentions]'), graphs: shown('[data-graph]'),
+});
+out.loaded = read();
+out.injected = document.querySelectorAll('img, b').length;
+press('[data-flow-clear]');
+const select = document.querySelector('[data-flow-select]');
+if (select) { select.value = 'p07'; select.dispatchEvent(new Event('change')); }
+type('a b&c');
+out.address = location.hash;
+out.picked = read();
+location.hash = 'plugin=p02';
+await wait(100);
+out.changed = read();
+"""
+)
+
+GAP = """
+const note = document.querySelector('.note').getBoundingClientRect();
+out.gap = document.querySelector('.fgroups').getBoundingClientRect().top - note.bottom;
+"""
+
+WITHOUT_REPOSITORY = """
+const wire = document.querySelector('.wires g.wire');
+out.attributes = [wire.getAttribute('role'), wire.getAttribute('tabindex')];
+wire.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+out.open = !document.querySelector('.wire-card').hidden;
+"""
+
+
+def crowd() -> dict[str, str]:
+    """More plugins than fit as buttons."""
+    names = [f"p{n:02}" for n in range(14)]
+    files = {MARKETPLACE: marketplace(*({"name": n, "source": f"./{n}"} for n in names))}
+    for name in names:
+        files[f"{name}/.claude-plugin/plugin.json"] = manifest(name)
+        files[f"{name}/agents/{name}-helper.md"] = agent(f"{name}-helper")
+        files[f"{name}/skills/{name}-go/SKILL.md"] = skill(
+            f"{name}-go", body=f"See `{name}-helper`.\n"
+        )
+    return files
+
+
+def built(case: type[unittest.TestCase], files: dict[str, str], repository: str | None) -> Path:
+    source = RepoCase()
+    source.setUp()
+    case.addClassCleanup(source.doCleanups)
+    source.write(files)
+    tmp = tempfile.TemporaryDirectory()
+    case.addClassCleanup(tmp.cleanup)
+    build_site(read_repository(source.root, repository), Path(tmp.name))
+    return Path(tmp.name)
+
+
+def many_skills() -> dict[str, str]:
+    return {f"skills/s{n}/SKILL.md": skill(f"s{n}") for n in range(61)}
+
+
+# Headless Chrome draws one frame, so a change of size is never observed: the test reports it.
+OBSERVER = """window.ResizeObserver = class {
+  constructor(callback) { window.resized = callback; }
+  observe(node) { window.watched = node.tagName; }
+};"""
+
+
+@needs_chrome
+class StateBrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.crowd = built(cls, crowd(), "acme/tools")
+        cls.bare = built(cls, dense(), None)
+
+    def run_on(self, site: Path, script: str, **options) -> dict:
+        out = run_page(CHROME, site / "flow.html", script, **options)
+        self.assertNotIn("error", out)
+        return out
+
+    def test_the_address_brings_the_choices_back(self):
+        out = self.run_on(
+            self.crowd,
+            STATE,
+            first_script="history.replaceState(null, '', '#q=p03&plugin=p03&view=list&mentions=1')",
+            width=1440,
+        )
+
+        self.assertEqual(
+            out["loaded"],
+            {"q": "p03", "plugin": "p03", "list": "true", "mentions": "true", "graphs": 1},
+        )
+        self.assertEqual(out["address"], "#q=a+b%26c&plugin=p07&view=list&mentions=1")
+        self.assertEqual(out["picked"]["plugin"], "p07")
+        self.assertEqual(
+            out["changed"],
+            {"q": "", "plugin": "p02", "list": "false", "mentions": "false", "graphs": 1},
+        )
+
+    def test_a_hostile_address_changes_nothing(self):
+        address = "#q=%3Cimg%20src%3Dx%3E&plugin=%22%5D%5B&view=__proto__&mentions=%&q2=%E0%A4"
+        out = self.run_on(
+            self.crowd, STATE, first_script=f"history.replaceState(null, '', '{address}')"
+        )
+
+        self.assertEqual(out["injected"], 0)
+        self.assertEqual(
+            out["loaded"],
+            {"q": "<img src=x>", "plugin": "", "list": "false", "mentions": "false", "graphs": 0},
+        )
+
+    def test_an_address_naming_no_plugin_shows_every_plugin(self):
+        out = self.run_on(
+            self.crowd, STATE, first_script="history.replaceState(null, '', '#plugin=nothing')"
+        )
+
+        self.assertEqual((out["loaded"]["plugin"], out["loaded"]["graphs"]), ("", 14))
+
+    def test_a_note_keeps_its_distance_from_the_blocks(self):
+        out = self.run_on(self.crowd, GAP)
+
+        self.assertGreaterEqual(out["gap"], 12)
+
+    def test_without_a_repository_the_script_makes_the_lines_buttons(self):
+        out = self.run_on(self.bare, WITHOUT_REPOSITORY, width=1440)
+
+        self.assertEqual(out["attributes"], ["button", "0"])
+        self.assertTrue(out["open"])
+
+
+@needs_chrome
 class BrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -197,6 +486,77 @@ class BrowserTests(unittest.TestCase):
 
         self.assertEqual(out["views"], [0, 2])
         self.assertEqual(out["overflow"], 0)
+
+    def test_lines_stay_on_their_boxes_when_boxes_move(self):
+        out = self.run_on("flow.html", MOVES, before_site_script=OBSERVER, width=1920, height=1000)
+
+        self.assertEqual(out["watched"], "MAIN")
+
+        overlapping, count, wrong = out["one"]
+        self.assertEqual((overlapping, wrong), (0, []))
+        self.assertTrue(out["headed"])
+        for moment in ("start", "filtered"):
+            count, wrong = out[moment]
+            self.assertGreater(count, 8, moment)
+            self.assertEqual(wrong, [], moment)
+        for moment in ("all", "narrowed"):
+            overlapping, count, wrong = out[moment]
+            self.assertEqual((overlapping, wrong), (0, []), moment)
+            self.assertGreater(count, 50, moment)
+        self.assertLess(out["width"], 960)
+        # The nine skills that call agent-3 stay with it.
+        self.assertEqual(out["kept"], [9, 1])
+        self.assertEqual(out["accented"], [9, 1])
+        # And the five agents that skill-7 calls stay with it.
+        self.assertEqual(out["called"], [1, 5])
+
+    def test_the_list_is_filtered_and_says_why_a_row_stays(self):
+        out = self.run_on("flow.html", LIST, width=1440, height=900)
+
+        # Nine callers, one skill that only mentions it and the agent itself.
+        self.assertEqual(out["rows"], [11, 0])
+        self.assertEqual(out["why"], ["Matches agent-3, which it only mentions"])
+        self.assertEqual(out["withMentions"], [11, 0])
+        self.assertEqual(out["empty"], [1, 0])
+        self.assertEqual(out["cleared"], [SKILLS + AGENTS + 2, ""])
+        self.assertEqual(out["address"], "#view=list&mentions=1")
+
+    def test_the_card_of_a_line(self):
+        out = self.run_on("flow.html", CARD, width=1440, height=900)
+
+        self.assertEqual(out["roles"], ["button", "dialog"])
+        self.assertEqual(out["modified"], [False, True])
+        self.assertTrue(out["control"])
+        self.assertEqual(out["space"], [False, True])
+        self.assertEqual(out["button"], [True, True])
+        self.assertEqual(out["copies"], 0)
+        self.assertEqual(out["escape"], [True, True])
+        self.assertTrue(out["outside"])
+        self.assertTrue(out["filtering"])
+        self.assertGreaterEqual(out["crossing"][0], 3)
+        self.assertEqual(out["crossing"][0], out["crossing"][1])
+        self.assertEqual(out["quiet"], 0)
+        self.assertGreater(out["hovered"], 0)
+
+    def test_a_drawing_that_is_only_listed_shows_the_list(self):
+        site = built(type(self), {PLUGIN: manifest("solo"), **many_skills()}, "acme/tools")
+
+        out = run_page(CHROME, site / "flow.html", NARROW, width=1440)
+
+        self.assertEqual(out["views"], [0, 1])
+
+    def test_without_javascript_the_list_and_the_mentions_are_there(self):
+        script = """
+document.documentElement.classList.remove('js');
+const shown = (selector) => [...document.querySelectorAll(selector)]
+  .filter((e) => e.getClientRects().length).length;
+out.shown = [shown('.flist'), shown('.lm'), shown('.lrow'), shown('.js-only')];
+"""
+        out = self.run_on("flow.html", script, width=1440)
+
+        flists, mentions, rows, tools = out["shown"]
+        self.assertEqual((flists, rows, tools), (2, SKILLS + AGENTS + 2, 0))
+        self.assertGreater(mentions, 0)
 
 
 if __name__ == "__main__":

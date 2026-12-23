@@ -14,7 +14,7 @@
 
 {% macro line(said) -%}
 <li><span class="said-target">{% if said.script %}{{ script(said.script) }}{% else %}{{ ref(said.target) }}{% endif %}{% if said.owner %}<span class="muted">from {{ said.owner }}</span>{% endif %}{% if said.step %}<span class="muted">{{ said.step }}</span>{% endif %}</span>
-<details class="said"><summary>{{ icon('chevron') }}where<span class="sr"> it is written: {{ said.source.name }} {{ said.verb }} {{ said.script.command if said.script else said.target.name }}</span></summary><div class="said-body" id="{{ said.ident }}">
+<details class="said"><summary>{{ icon('chevron') }}where<span class="sr"> it is written: {{ said.label }}</span></summary><div class="said-body" id="{{ said.ident }}">
 <p class="wire-who">{{ ref(said.source) }}<span class="muted">{{ said.verb }}</span>{% if said.script %}<a class="ref script" href="{{ said.script.url }}">{{ icon('script') }}<code>{{ said.script.command }}</code>{{ icon('out') }}</a>{% else %}{{ ref(said.target) }}{% endif %}{% if said.step %}<span class="muted">in {{ said.step }}</span>{% endif %}</p>
 {% for place in said.places %}
 <p class="excerpt">{{ place.excerpt }}</p>{% if place.href %}<a class="where" href="{{ place.href }}"><code>{{ place.where }}</code></a>{% else %}<span class="where"><code>{{ place.where }}</code></span>{% endif %}
@@ -35,7 +35,7 @@
 {% endfor %}
 <svg class="wires" viewBox="0 0 1070 {{ graph.height }}" preserveAspectRatio="none" role="group" aria-label="Lines of {{ graph.name }}">
 {% for wire in graph.wires %}
-<{{ 'a' if wire.href else 'g' }} class="wire {{ wire.kind }}" data-w="{{ wire.ident }}" data-a="{{ wire.source }}" data-b="{{ wire.target }}" data-x="{{ wire.x }}" data-o="{{ wire.offsets }}"{% if wire.aside %} hidden{% endif %} aria-label="{{ wire.label }}: where it is written"{% if wire.href %} href="{{ wire.href }}"{% else %} tabindex="0" role="button"{% endif %}><title>{{ wire.label }}</title><path class="hit" d="{{ wire.path }}"/><path class="ink" d="{{ wire.path }}"/>{% if wire.tip %}<path class="tip" d="{{ wire.tip }}"/>{% endif %}</{{ 'a' if wire.href else 'g' }}>
+<{{ 'a' if wire.href else 'g' }} class="wire {{ wire.kind }}" data-w="{{ wire.ident }}" data-a="{{ wire.source }}" data-b="{{ wire.target }}" data-x="{{ wire.x }}" data-o="{{ wire.offsets }}"{% if wire.aside %} hidden{% endif %} aria-label="{{ wire.label }}: where it is written"{% if wire.href %} href="{{ wire.href }}"{% endif %}><title>{{ wire.label }}</title><path class="hit" d="{{ wire.path }}"/><path class="ink" d="{{ wire.path }}"/>{% if wire.tip %}<path class="tip" d="{{ wire.tip }}"/>{% endif %}</{{ 'a' if wire.href else 'g' }}>
 {% endfor %}
 </svg>
 </div></div>
@@ -49,13 +49,18 @@
 {% endif %}
 <ul class="flist">
 {% for row in value.rows %}
-<li class="lrow{{ ' only-mentions' if row.ref.kind == 'agent' and not row.calls }}" data-text="{{ row.text }}">{{ ref(row.ref) }}{{ files(row.files) }}
+<li class="lrow" data-text="{{ row.text }}">{{ ref(row.ref) }}{{ files(row.files) }}
 {% if row.calls %}
 <p class="label">Calls</p><ul>{% for said in row.calls %}{{ line(said) }}{% endfor %}</ul>
 {% elif row.ref.kind == 'skill' %}
 <p class="muted">Calls no agent or script</p>
+{% elif row.called_by %}
+<p class="muted">Called by {% for caller in row.called_by %}{{ ref(caller, 'inline') }}{{ ', ' if not loop.last }}{% endfor %}</p>
+{% else %}
+<p class="muted">Calls nothing</p>
 {% endif %}
 {% if row.mentions %}
+<p class="muted why" hidden></p>
 <div class="lm"><p class="label">Only mentions</p><ul>{% for said in row.mentions %}{{ line(said) }}{% endfor %}</ul></div>
 {% endif %}
 </li>

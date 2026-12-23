@@ -533,7 +533,7 @@ html:not(.js) .js-only { display: none; }
 .lg.dash { stroke-dasharray: 3 4; }
 .fgroup { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
 .fgroup + .fgroup { margin-top: var(--s5); }
-.note + .empty + .fgroups { margin-top: var(--s4); }
+.note ~ .fgroups { margin-top: var(--s4); }
 .fhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s4) var(--s5) 0; }
 .fhead h2 { font-size: var(--t-h3); }
 .fhead .muted { font-size: var(--t-small); }
@@ -597,8 +597,9 @@ html:not(.js) .js-only { display: none; }
 .said[open] { flex-basis: 100%; }
 .said-body { padding: var(--s1) 0; }
 .said .wire-who { display: none; }
-.lm, .lrow.only-mentions { display: none; }
-.flow-mentions .lm, html:not(.js) .lm, .flow-mentions .lrow.only-mentions, html:not(.js) .lrow.only-mentions { display: block; }
+.lm { display: none; }
+.flow-mentions .lm, html:not(.js) .lm { display: block; }
+html:not(.js) g.wire { cursor: default; }
 .lrow .node-files { border: 0; }
 .lrow .node-files summary { padding: 2px 0; }
 .lrow .node-files ul { padding-left: 1.4em; }

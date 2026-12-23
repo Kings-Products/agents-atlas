@@ -190,6 +190,31 @@ class RelationTests(RepoCase):
 
         self.assertEqual((relation.target.name, str(relation.kind)), ("beans:grinder", "calls"))
 
+    def test_a_name_before_a_colon_and_a_word_is_another_name(self):
+        for body in (
+            "Run `/grinder:threat-model` first.\n",
+            "Run /grinder:threat-model first.\n",
+            "The grinder:threat agent.\n",
+            "The bean-grinder:threat model.\n",
+            "Run /demo:grinder:sub now.\n",
+        ):
+            with self.subTest(body=body):
+                name = "bean-grinder" if "bean-" in body else "grinder"
+                self.assertEqual(self.relations(body, name=name), [])
+
+    def test_a_colon_that_ends_the_name_still_counts(self):
+        for body in ("The bean-grinder: it grinds.\n", "Run /bean-grinder: it grinds.\n"):
+            with self.subTest(body=body):
+                self.assertEqual(self.kinds(body, name="bean-grinder"), [RelationKind.MENTIONS])
+
+    def test_many_colons_stay_fast(self):
+        body = "grinder:" * 20_000 + "\n"
+        start = time.perf_counter()
+
+        self.relations(body)
+
+        self.assertLess(time.perf_counter() - start, 2)
+
 
 class CallTextTests(RepoCase):
     def kinds(self, body: str) -> list[RelationKind]:

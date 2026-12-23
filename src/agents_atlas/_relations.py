@@ -202,7 +202,7 @@ class _Source:
         """This item's name as another one's description writes it."""
         return re.compile(
             rf"(?<![\w:-])(?:{re.escape(self.document.namespace)}:)?"
-            rf"{re.escape(self.ref.name)}(?![\w-])"
+            rf"{re.escape(self.ref.name)}(?![\w-]|:\w)"
         )
 
 
@@ -281,12 +281,12 @@ def _mention_patterns(name: str, namespace: str, local: bool) -> list[re.Pattern
     distinctive = _distinctive(name)
     name, plugin = re.escape(name), re.escape(namespace)
     span = rf"`/?(?:{plugin}:)?{name}`" if local else rf"`/?{plugin}:{name}`"
-    word = rf"(?<![\w:/.-]){name}(?![\w/-]|\.\w)"
+    word = rf"(?<![\w:/.-]){name}(?![\w/-]|[.:]\w)"
     if not distinctive:
         word += r"(?=\s+(?:skill|agent)\b)"
-    patterns = [span, word, rf"(?<![\w:/.-])/?{plugin}:{name}(?![\w-])"]
+    patterns = [span, word, rf"(?<![\w:/.-])/?{plugin}:{name}(?![\w-]|:\w)"]
     if local:
-        patterns.append(rf"(?<![\w:/.-])/{name}(?![\w/-])")
+        patterns.append(rf"(?<![\w:/.-])/{name}(?![\w/-]|:\w)")
     return [re.compile(pattern) for pattern in patterns]
 
 
@@ -321,7 +321,7 @@ def _handing_patterns(name: str, namespace: str, local: bool) -> list[re.Pattern
     name, plugin = re.escape(name), re.escape(namespace)
     prefix = rf"(?:{plugin}:)?" if local else rf"{plugin}:"
     code = rf"`/?{prefix}{name}`"
-    word = rf"(?<![\w:/.`-]){prefix}{name}(?![\w/`-]|\.\w)"
+    word = rf"(?<![\w:/.`-]){prefix}{name}(?![\w/`-]|[.:]\w)"
     agent = r"(?=\s+(?:sub)?agents?\b)"
     if needs_agent:
         word += agent

@@ -15,7 +15,7 @@ from markupsafe import Markup
 from ..model import Agent, Command, ItemKind, ItemRef, Plugin, Relation, Skill
 from . import _markdown
 from ._context import Item, SiteContext
-from ._format import headline, plural, step_label
+from ._format import headline, plural, relative_to_plugin, step_label
 from ._links import PageLinks, github_url
 from ._text import Texts, source_of
 from ._views import Crumb, Model, Ref, Source, model_view, plugin_ref, ref
@@ -132,6 +132,7 @@ class Said:
     owner: str | None
     step: str | None
     places: list[Place]
+    label: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +143,10 @@ class Row:
     files: list[tuple[str, str | None]]
     calls: list[Said]
     mentions: list[Said]
+    called_by: list[Ref]
+    """Who calls an agent that calls nothing itself."""
     text: str
+    """What the filter of the page matches, the mentions aside."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,6 +291,7 @@ class _Edge:
     """An item, or the name of a command."""
     places: list[Place]
     step: str | None
+    label: str = ""
 
 
 def _edges(ctx: SiteContext, links: PageLinks, own: list[ItemRef]) -> list[_Edge]:
@@ -295,34 +300,46 @@ def _edges(ctx: SiteContext, links: PageLinks, own: list[ItemRef]) -> list[_Edge
     for source in own:
         item = ctx.items[source]
         texts = Texts(ctx, links, item.plugin, item)
-        folder = f"{item.plugin.folder}/" if item.plugin.folder else ""
         for kind, relations in (("calls", ctx.calls(source)), ("mentions", ctx.mentions(source))):
             grouped: dict[ItemRef, list[Relation]] = {}
             for relation in relations:
                 if relation.target != source:
                     grouped.setdefault(relation.target, []).append(relation)
             for target, same in grouped.items():
-                places = [
-                    Place(
-                        texts.excerpt(r.excerpt),
-                        f"{r.file.removeprefix(folder)}:{r.line}",
-                        github_url(item.plugin, r.file, r.line),
-                        step_label(r.step),
-                    )
-                    for r in same
-                ]
+                places = [_place(ctx, links, r) for r in same]
                 step = next((place.step for place in places if place.step), None)
                 edges.append(_Edge(kind, source, target, places, step))
         for command in _commands(item):
             path = item.data.source
             place = Place(
                 texts.excerpt(command.excerpt),
-                f"{path.removeprefix(folder)}:{command.line}",
+                f"{relative_to_plugin(item.plugin, path)}:{command.line}",
                 github_url(item.plugin, path, command.line),
                 None,
             )
             edges.append(_Edge("script", source, command.command, [place], None))
     return edges
+
+
+def _place(ctx: SiteContext, links: PageLinks, relation: Relation) -> Place:
+    item = ctx.written_in(relation)
+    return Place(
+        Texts(ctx, links, item.plugin, item).excerpt(relation.excerpt),
+        f"{relative_to_plugin(item.plugin, relation.file)}:{relation.line}",
+        github_url(item.plugin, relation.file, relation.line),
+        step_label(relation.step),
+    )
+
+
+def _label(edge: _Edge, shared: set[str]) -> str:
+    """What a line says, with the kind of a name that both a skill and an agent have."""
+
+    def named(end: ItemRef | str) -> str:
+        if isinstance(end, str):
+            return end
+        return f"{end.name} ({end.kind})" if end.name in shared else end.name
+
+    return f"{named(edge.source)} {_VERBS[edge.kind]} {named(edge.target)}"
 
 
 def _files(ctx: SiteContext, target: ItemRef) -> list[tuple[str, str | None]]:
@@ -348,6 +365,10 @@ def _ordered(keys: list, users: dict, place: dict[ItemRef, int]) -> list:
 def _graph(ctx: SiteContext, links: PageLinks, plugin: Plugin, prefix: str) -> Graph:
     own = [ref_ for ref_ in ctx.items if ref_.plugin == plugin.name]
     edges = _edges(ctx, links, own)
+    shared = {r.name for r in ctx.items if r.kind == ItemKind.SKILL}
+    shared &= {r.name for r in ctx.items if r.kind == ItemKind.AGENT}
+    for edge in edges:
+        edge.label = _label(edge, shared)
     scripts = {
         command.command: _script(command)
         for target in own
@@ -561,8 +582,6 @@ def _wires(
         tip = None
         if edge.kind != "mentions":
             tip = f"M{x2 - 6 * head} {y2 - 4:.1f}L{x2} {y2}L{x2 - 6 * head} {y2 + 4:.1f}"
-        source = edge.source.name
-        target = edge.target if isinstance(edge.target, str) else edge.target.name
         wires.append(
             Wire(
                 ident=f"{prefix}-{number}",
@@ -573,7 +592,7 @@ def _wires(
                 tip=tip,
                 x=f"{x1} {c1} {c2} {x2} {head}",
                 offsets=f"{shift[number, 'a']} {shift[number, 'b']}",
-                label=f"{source} {_VERBS[edge.kind]} {target}",
+                label=edge.label,
                 href=edge.places[0].href,
                 aside=nodes[a].aside or nodes[b].aside,
             )
@@ -620,22 +639,30 @@ def _rows(
                 owner,
                 edge.step,
                 edge.places,
+                edge.label,
             )
         )
     rows = []
     for source in own:
         found = said.get(source, [])
-        if source.kind == ItemKind.AGENT and not found:
-            continue
+        calls = [s for s in found if s.kind != "mentions"]
+        callers = []
+        if source.kind == ItemKind.AGENT and not calls:
+            callers = [
+                ref(ctx, links, caller)
+                for caller in dict.fromkeys(r.source for r in ctx.callers(source))
+            ]
         files = _files(ctx, source)
         words = [plugin.name, source.name, *(name for name, _ in files)]
-        words += [s.target.name if s.target else s.script.command for s in found]
+        words += [s.target.name if s.target else s.script.command for s in calls]
+        words += [caller.name for caller in callers]
         rows.append(
             Row(
                 ref(ctx, links, source),
                 files,
-                [s for s in found if s.kind != "mentions"],
+                calls,
                 [s for s in found if s.kind == "mentions"],
+                callers,
                 " ".join(words).lower(),
             )
         )

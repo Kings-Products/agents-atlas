@@ -1,5 +1,6 @@
 /* Agents Atlas: the drawings. Positions come with the page; this moves them when files are opened
-   or nodes are filtered out, with the same arithmetic, and shows where a line was written. */
+   or nodes are filtered out, with the same arithmetic, shows where a line was written and keeps the
+   filters in the address. */
 (function () {
   'use strict';
   const $ = (s, r) => (r || document).querySelector(s);
@@ -127,9 +128,18 @@
     graph.addEventListener('focusout', () => set(null));
     $$('.fnode details', graph).forEach((d) => d.addEventListener('toggle', () => layout(graph)));
     if (!svg) return;
+    /* only a script makes a line open something, so only then is it announced as a button */
+    $$('.wire', svg).forEach((wire) => {
+      wire.setAttribute('role', 'button');
+      wire.setAttribute('aria-haspopup', 'dialog');
+      if (!wire.hasAttribute('href')) wire.setAttribute('tabindex', '0');
+    });
     svg.addEventListener('click', (event) => {
       const wire = event.target.closest('.wire');
       if (!wire) return;
+      /* a modified click on a link stays the browser's: new tab, new window, download */
+      const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+      if (modified && wire.hasAttribute('href')) return;
       event.preventDefault();
       /* a click from the keyboard has no point: it means this line. One from the pointer shows
          every line that passes under it, so that none is covered by another. */
@@ -138,26 +148,37 @@
       show([...new Set([wire, ...found])], wire);
     });
     svg.addEventListener('keydown', (event) => {
-      const wire = event.target.closest('g.wire');
-      if (!wire || (event.key !== 'Enter' && event.key !== ' ')) return;
+      const wire = event.target.closest('.wire');
+      /* Enter on a link already arrives as a click */
+      if (!wire || (event.key !== ' ' && (event.key !== 'Enter' || wire.hasAttribute('href')))) return;
       event.preventDefault();
       show([wire], wire);
     });
   });
 
-  /* tools of the page */
-  const state = { q: '', plugin: '' };
+  /* tools of the page. Their state is in the address, so that going back or reloading keeps it;
+     whatever is found there is only compared or shown as text. */
+  const state = { q: '', plugin: '', list: false, mentions: false };
   const empty = $('[data-flow-empty]');
+  const search = $('[data-flow-q]');
+  const select = $('[data-flow-select]');
+  const names = graphs.map((graph) => graph.dataset.graph);
+
+  function showWhy(row, names) {
+    const why = $('.why', row);
+    if (!why) return;
+    why.hidden = !names.length;
+    why.textContent = names.length ? `Matches ${names.join(', ')}, which it only mentions` : '';
+  }
   function filter() {
     const query = fold(state.q.trim());
-    const mentions = body.classList.contains('flow-mentions');
     let any = false;
     graphs.forEach((graph) => {
       const name = graph.dataset.graph;
       const named = !query || fold(name).includes(query);
       const all = $$('.fnode', graph), rows = $$('.lrow', graph);
       /* a node of another plugin that is only mentioned is there while mentions are */
-      const nodes = all.filter((n) => mentions || !('aside' in n.dataset));
+      const nodes = all.filter((n) => state.mentions || !('aside' in n.dataset));
       const hit = new Set(nodes.filter((n) => named || fold(n.dataset.text).includes(query)).map((n) => n.dataset.node));
       const keep = new Set(hit);
       $$('.wire:not(.mentions)', graph).forEach((w) => {
@@ -165,10 +186,16 @@
         if (hit.has(w.dataset.b)) keep.add(w.dataset.a);
       });
       all.forEach((n) => { n.hidden = !keep.has(n.dataset.node) || !nodes.includes(n); });
-      rows.forEach((r) => { r.hidden = !named && !fold(r.dataset.text).includes(query); });
+      rows.forEach((row) => {
+        const own = named || fold(row.dataset.text).includes(query);
+        const mentioned = own ? [] : [...new Set($$('.lm .said-target .ref', row)
+          .map((target) => target.textContent.trim()).filter((t) => fold(t).includes(query)))];
+        row.hidden = !own && !mentioned.length;
+        showWhy(row, state.mentions ? [] : mentioned);
+      });
       const drawing = $('.fscroll', graph);
-      const left = drawing && getComputedStyle(drawing).display !== 'none'
-        ? keep.size > 0 : rows.some((r) => !r.hidden);
+      const drawn = drawing && getComputedStyle(drawing).display !== 'none';
+      const left = drawn ? keep.size > 0 : rows.some((row) => !row.hidden);
       graph.hidden = Boolean(state.plugin && state.plugin !== name) || (!left && Boolean(query));
       any = any || !graph.hidden;
       if (!graph.hidden) layout(graph);
@@ -177,18 +204,49 @@
     const said = $('[data-flow-said]');
     if (said) said.textContent = any ? '' : 'Nothing in the drawing matches.';
   }
+
+  /* make the page and its controls show the state */
+  function apply() {
+    body.classList.toggle('flow-as-list', state.list);
+    body.classList.toggle('flow-mentions', state.mentions);
+    $$('[data-view]').forEach((v) => press(v, (v.dataset.view === 'list') === state.list));
+    $$('[data-mentions]').forEach((b) => press(b, state.mentions));
+    $$('[data-flow-plugin]').forEach((b) => press(b, b.dataset.flowPlugin === state.plugin));
+    if (search && search.value !== state.q) search.value = state.q;
+    if (select) select.value = state.plugin;
+    filter();
+  }
+  function read() {
+    const found = new URLSearchParams(location.hash.slice(1));
+    const plugin = found.get('plugin');
+    state.q = search ? (found.get('q') || '').slice(0, 200) : '';
+    state.plugin = names.includes(plugin) && (select || $('[data-flow-plugin]')) ? plugin : '';
+    state.list = found.get('view') === 'list' && Boolean($('[data-view]'));
+    state.mentions = found.get('mentions') === '1' && Boolean($('[data-mentions]'));
+    apply();
+  }
+  /* a change made with the controls */
+  function change(values) {
+    Object.assign(state, values);
+    close(false);
+    apply();
+    const query = new URLSearchParams();
+    if (state.q) query.set('q', state.q);
+    if (state.plugin) query.set('plugin', state.plugin);
+    if (state.list) query.set('view', 'list');
+    if (state.mentions) query.set('mentions', '1');
+    /* an anchor of the page is not ours to remove */
+    const hash = query.toString();
+    if (!hash && !location.hash.includes('=')) return;
+    try { history.replaceState(null, '', hash ? `#${hash}` : location.pathname + location.search); } catch (e) { /* file:// in some browsers */ }
+  }
+
   document.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (button && button.dataset.view) {
-      body.classList.toggle('flow-as-list', button.dataset.view === 'list');
-      $$('[data-view]').forEach((v) => press(v, v.dataset.view === button.dataset.view));
-      filter();
-      close(false);
+      change({ list: button.dataset.view === 'list' });
     } else if (button && 'mentions' in button.dataset) {
-      const on = body.classList.toggle('flow-mentions');
-      $$('[data-mentions]').forEach((b) => press(b, on));
-      filter();
-      close(false);
+      change({ mentions: !state.mentions });
     } else if (button && 'files' in button.dataset) {
       const open = button.getAttribute('aria-pressed') !== 'true';
       press(button, open);
@@ -196,22 +254,24 @@
       $$('.node-files').forEach((d) => { d.open = open; });
       graphs.forEach(layout);
     } else if (button && 'flowPlugin' in button.dataset) {
-      state.plugin = button.dataset.flowPlugin;
-      $$('[data-flow-plugin]').forEach((b) => press(b, b === button));
-      filter();
+      change({ plugin: button.dataset.flowPlugin });
     } else if (button && 'flowClear' in button.dataset) {
-      state.q = state.plugin = '';
-      $('[data-flow-q]').value = '';
-      $$('[data-flow-plugin]').forEach((b) => press(b, b.dataset.flowPlugin === ''));
-      if ($('[data-flow-select]')) $('[data-flow-select]').value = '';
-      filter();
-      $('[data-flow-q]').focus();
+      change({ q: '', plugin: '' });
+      if (search) search.focus();
     } else if (!card.hidden && !card.contains(event.target) && !event.target.closest('.wire')) close(false);
   });
-  matchMedia('(max-width: 1100px)').addEventListener('change', filter);
-  const search = $('[data-flow-q]');
-  if (search) search.addEventListener('input', () => { state.q = search.value; filter(); });
-  const select = $('[data-flow-select]');
-  if (select) select.addEventListener('change', () => { state.plugin = select.value; filter(); });
+  if (search) search.addEventListener('input', () => change({ q: search.value }));
+  if (select) select.addEventListener('change', () => change({ plugin: select.value }));
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(true); });
+  addEventListener('hashchange', () => { if (!location.hash || location.hash.includes('=')) read(); });
+
+  /* the boxes are placed again when the room changes: names and files wrap differently */
+  const main = $('main');
+  let width = main.clientWidth;
+  new ResizeObserver(() => {
+    if (main.clientWidth === width) return;
+    width = main.clientWidth;
+    setTimeout(filter);
+  }).observe(main);
+  read();
 })();

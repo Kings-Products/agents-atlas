@@ -7,7 +7,7 @@ from urllib.parse import quote
 from agents_atlas import read_repository
 from agents_atlas.render import build_site
 from helpers import PLUGIN, RepoCase, agent, manifest, skill
-from render.chrome import find_chrome, run_page
+from render.chrome import find_chrome, needs_chrome, run_page
 from render.support import FULL_FILES
 
 CHROME = find_chrome()
@@ -50,7 +50,7 @@ out.tree = document.querySelectorAll('.tree a.ref').length;
 """
 
 
-@unittest.skipUnless(CHROME, "no Chrome on this machine")
+@needs_chrome
 class BrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -196,7 +196,7 @@ for (const page of PAGES) {
 """
 
 
-@unittest.skipUnless(CHROME, "no Chrome on this machine")
+@needs_chrome
 class HostileBrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
