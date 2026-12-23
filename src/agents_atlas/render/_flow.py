@@ -22,6 +22,8 @@ from ._views import Crumb, Model, Ref, Source, model_view, plugin_ref, ref
 
 WIDTH = 1070
 """Width the horizontal positions refer to; the page scales them to the room it has."""
+SMALLEST = 900
+"""The drawing is laid out as above in no less room than this."""
 MAX_COLUMN = 60
 MAX_LINES = 250
 """A block with a longer column or more lines is only listed: its drawing could not be followed."""
@@ -94,6 +96,8 @@ class Column:
     """`left` and `width` are percentages of the drawing."""
     narrow_left: float
     narrow_width: float
+    widest: float
+    """Pixels of the column in the smallest drawing laid out as usual; narrower, it gets no more."""
     nodes: list[Node]
     aside: bool
     """Every node of the column is drawn only while mentions are shown."""
@@ -489,6 +493,7 @@ def _columns(
                 width=round(100 * width / WIDTH, 3),
                 narrow_left=round(100 * narrow_x / NARROW, 3),
                 narrow_width=round(100 * narrow_width / NARROW, 3),
+                widest=round(SMALLEST * width / WIDTH, 1),
                 nodes=nodes,
                 aside=all(node.aside for node in nodes),
             )

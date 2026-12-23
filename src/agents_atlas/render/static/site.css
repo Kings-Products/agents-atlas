@@ -29,7 +29,8 @@
 
 /* ---------- 3. Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-padding-top: var(--anchor); -webkit-text-size-adjust: 100%; color-scheme: light; }
+/* a scrollbar that comes and goes with the height of a page would change its width with it */
+html { scrollbar-gutter: stable; scroll-padding-top: var(--anchor); -webkit-text-size-adjust: 100%; color-scheme: light; }
 html[data-theme=dark] { color-scheme: dark; }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-body)/1.6 var(--font); overflow-wrap: break-word; }
 [hidden] { display: none !important; }
@@ -611,7 +612,13 @@ html:not(.js) g.wire { cursor: default; }
    lines; without it the list says the same */
 @container (max-width: 899px) {
   .fdraw { min-width: 0; }
-  .fcol { left: var(--narrow-left); width: var(--narrow-width); }
+  /* no box wider than in the smallest usual drawing: files would wrap less, the page would get
+     shorter and lose its scrollbar, and the wider room would bring the usual drawing back */
+  .fcol {
+    --box: min(var(--narrow-width), var(--widest));
+    width: var(--box);
+    left: calc(var(--narrow-left) + (var(--narrow-width) - var(--box)) / 2);
+  }
   html:not(.js) .fdraw { display: none; }
   /* a command keeps the lines its box was given: the dashed border already says it is outside */
   .fnode.script > .ref { font-size: .9em; }

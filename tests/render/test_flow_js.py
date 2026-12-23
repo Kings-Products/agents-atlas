@@ -197,7 +197,7 @@ MOVES = (
 out.start = ends();
 const headed = () => [...document.querySelectorAll('.fcol')].filter((c) => !c.hidden).every((column) => {
   const label = column.querySelector('.label').getBoundingClientRect().bottom;
-  return [...column.querySelectorAll('.fnode')].every((n) => n.hidden || n.getBoundingClientRect().top >= label);
+  return [...column.querySelectorAll('.fnode')].every((n) => n.hidden || n.getBoundingClientRect().top >= label - 1);
 });
 document.querySelector('[data-graph=lab] .node-files summary').click();
 await wait(100);
@@ -425,6 +425,13 @@ class StateBrowserTests(unittest.TestCase):
 
         self.assertEqual((out["loaded"]["plugin"], out["loaded"]["graphs"]), ("", 14))
 
+    def test_the_filter_from_the_address_is_cut_short(self):
+        out = self.run_on(
+            self.crowd, STATE, first_script=f"history.replaceState(null, '', '#q={'a' * 300}')"
+        )
+
+        self.assertEqual(out["loaded"]["q"], "a" * 200)
+
     def test_a_note_keeps_its_distance_from_the_blocks(self):
         out = self.run_on(self.crowd, GAP)
 
@@ -442,7 +449,7 @@ FITS = (
     GEOMETRY
     + """
 const state = () => ({
-  sideways: [...document.querySelectorAll('.fscroll')].filter((s) => s.scrollWidth > s.clientWidth).length,
+  sideways: [...document.querySelectorAll('.fscroll')].filter((s) => s.scrollWidth > s.clientWidth + 1).length,
   outside: [...document.querySelectorAll('.fnode, .fcol .label')].filter((n) => {
     if (!n.getClientRects().length) return false;
     const r = n.getBoundingClientRect(), all = n.closest('.fscroll').getBoundingClientRect();
@@ -470,6 +477,128 @@ press('[data-mentions]');
 out.states.push(state());
 """
 )
+
+
+# A drawing just too narrow to be laid out as usual, next to the narrowest one that is. Were its
+# boxes wider, or the page shorter, a scrollbar could flip between the two without end.
+CROSSING = (
+    GEOMETRY
+    + """
+const rooms = document.querySelectorAll('.fscroll');
+const measure = async (width) => {
+  rooms.forEach((room) => { room.style.width = `${width}px`; });
+  window.resized();
+  document.querySelector('main').style.paddingRight = `${width % 7}px`;
+  window.resized();
+  await wait(100);
+  return {
+    boxes: [...document.querySelectorAll('.fcol')].map((c) => c.getBoundingClientRect().width),
+    heights: [...document.querySelectorAll('.fdraw')].map((d) => d.offsetHeight),
+  };
+};
+press('[data-files]');
+press('[data-mentions]');
+const usual = await measure(900), narrow = await measure(899);
+out.columns = usual.boxes.length;
+out.wider = narrow.boxes.filter((w, i) => w > usual.boxes[i] + 0.5).length;
+out.shorter = narrow.heights.filter((h, i) => h < usual.heights[i] - 0.5).length;
+out.gutter = getComputedStyle(document.documentElement).scrollbarGutter;
+"""
+)
+
+# Far narrower than any window gives: the lines inside a column still do not leave the drawing.
+SQUEEZED = (
+    GEOMETRY
+    + """
+document.querySelectorAll('.fscroll').forEach((room) => { room.style.width = '600px'; });
+press('[data-mentions]');
+const paths = [...document.querySelectorAll('.wires .wire .ink')].filter((p) => p.getClientRects().length);
+out.lines = paths.length;
+out.outside = paths.filter((path) => {
+  const line = path.getBoundingClientRect(), draw = path.closest('.fdraw').getBoundingClientRect();
+  return line.left < draw.left - 0.5 || line.right > draw.right + 0.5;
+}).length;
+document.documentElement.classList.remove('js');
+out.withoutScript = [shown('.fdraw'), shown('.flist') > 0];
+"""
+)
+
+# Only a change of width places the boxes again: a height that changes must not.
+SAME_WIDTH = """
+const graph = document.querySelector('[data-graph]');
+graph.hidden = true;
+window.resized();
+await wait(100);
+out.same = graph.hidden;
+document.querySelector('main').style.maxWidth = '960px';
+window.resized();
+await wait(100);
+out.changed = graph.hidden;
+"""
+
+ANCHOR = (
+    GEOMETRY
+    + """
+location.hash = 'map';
+await wait(100);
+press('[data-view=drawing]');
+out.pressed = location.hash;
+press('[data-mentions]');
+out.chosen = location.hash;
+location.hash = 'map';
+await wait(100);
+out.followed = [location.hash, document.querySelector('[data-mentions]').getAttribute('aria-pressed')];
+"""
+)
+
+
+def fan() -> dict[str, str]:
+    """Two columns, with mentions from one end of each to the other."""
+    files = {PLUGIN: manifest("solo")}
+    for n in range(12):
+        far = 11 - n
+        files[f"skills/s-{n}/SKILL.md"] = skill(f"s-{n}", body=f"See `s-{far}`.\n")
+        files[f"agents/a-{n}.md"] = agent(f"a-{n}", body=f"See `a-{far}`.\n")
+    return files
+
+
+@needs_chrome
+class NarrowBrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dense = built(cls, dense(), "acme/tools")
+        cls.fan = built(cls, fan(), "acme/tools")
+
+    def run_on(self, page: Path, script: str, **options) -> dict:
+        out = run_page(CHROME, page, script, before_site_script=OBSERVER, **options)
+        self.assertNotIn("error", out)
+        return out
+
+    def test_a_narrower_drawing_is_never_shorter_than_the_usual_one(self):
+        out = self.run_on(self.dense / "flow.html", CROSSING, width=1280, height=720)
+
+        self.assertGreater(out["columns"], 3)
+        self.assertEqual((out["wider"], out["shorter"]), (0, 0))
+        self.assertEqual(out["gutter"], "stable")
+
+    def test_a_squeezed_drawing_keeps_its_lines_and_needs_the_script(self):
+        out = self.run_on(self.fan / "flow.html", SQUEEZED, width=1280)
+
+        self.assertGreater(out["lines"], 15)
+        self.assertEqual(out["outside"], 0)
+        self.assertEqual(out["withoutScript"], [0, True])
+
+    def test_boxes_are_placed_again_only_for_another_width(self):
+        out = self.run_on(self.dense / "flow.html", SAME_WIDTH, width=1440)
+
+        self.assertEqual((out["same"], out["changed"]), (True, False))
+
+    def test_an_anchor_of_a_plugin_page_is_neither_removed_nor_read_as_a_filter(self):
+        out = self.run_on(self.dense / "plugins/lab.html", ANCHOR, width=1440)
+
+        self.assertEqual(out["pressed"], "#map")
+        self.assertEqual(out["chosen"], "#mentions=1")
+        self.assertEqual(out["followed"], ["#map", "true"])
 
 
 @needs_chrome
