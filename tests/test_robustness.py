@@ -92,6 +92,16 @@ class LargeInputTests(RepoCase):
     def test_many_periods(self):
         self.quickly(_markdown.summary, "a. b" * (SIZE // 4))
 
+    def test_many_negations_after_a_long_run_of_spaces(self):
+        body = "x." + " " * 40_000 + "z " + "not " * 10_000 + "run gr-x\n"
+        files = {
+            PLUGIN: manifest(),
+            "skills/brew/SKILL.md": skill(body=body),
+            "agents/gr-x.md": agent("gr-x"),
+        }
+
+        self.quickly(self.read, files)
+
     def test_bodies_full_of_names_verbs_and_steps(self):
         bodies = {
             "negated": "no run gr-x " * (SIZE // 12),

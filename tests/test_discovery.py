@@ -1,7 +1,7 @@
 import json
 
 from agents_atlas import RepositoryError
-from helpers import MARKETPLACE, PLUGIN, RepoCase, manifest, marketplace, skill
+from helpers import MARKETPLACE, PLUGIN, RepoCase, agent, manifest, marketplace, skill
 
 REMOTE = {
     "name": "far",
@@ -160,3 +160,39 @@ class DiscoveryTests(RepoCase):
         model = self.read({MARKETPLACE: marketplace({"name": "p", "source": source})})
 
         self.assertIsNone(model.plugins[0].repository)
+
+
+class EntryTests(RepoCase):
+    def test_the_entry_description_wins_and_the_manifest_version_stays(self):
+        entry = {"name": "p", "source": "./p", "description": "Entry.", "version": "9"}
+        self.write(
+            {
+                MARKETPLACE: marketplace(entry),
+                f"p/{PLUGIN}": manifest("p", description="Manifest."),
+            }
+        )
+
+        plugin = self.read().plugins[0]
+
+        self.assertEqual((plugin.description, plugin.version), ("Entry.", "1.0.0"))
+
+    def test_a_component_path_without_dot_slash_is_read_and_reported(self):
+        model = self.read(
+            {
+                PLUGIN: manifest(skills=["more", "."], agents="x.md", commands="./c.md"),
+                "more/brew/SKILL.md": skill(),
+                "x.md": agent(),
+                "c.md": "Do it.\n",
+            }
+        )
+
+        reasons = [reason for _, reason in self.problems(model)]
+
+        self.assertEqual([item.name for item in model.plugins[0].skills], ["brew"])
+        self.assertCountEqual(
+            [reason for reason in reasons if "must start" in reason],
+            [
+                "plugin demo: skills path 'more' must start with ./",
+                "plugin demo: agents path 'x.md' must start with ./",
+            ],
+        )

@@ -405,11 +405,15 @@ def _reaches(text: str, negations: list[int]) -> Iterator[int]:
         index = bisect_left(marks, offset)
         return marks[index] if index < len(marks) else len(text)
 
+    # A clause is tested once: the match rescans its leading white space every time.
+    conditional: dict[int, bool] = {}
     for negation in negations:
         index = bisect_left(openings, negation)
         clause = openings[index - 1] + 1 if index else 0
         reach = following(ends, negation)
-        if _CONDITION.match(text, clause):
+        if clause not in conditional:
+            conditional[clause] = bool(_CONDITION.match(text, clause))
+        if conditional[clause]:
             # Short of the closing mark, so that "when there is no cache:" negates no list.
             reach = min(reach - 1, following(pauses, negation))
         yield reach
