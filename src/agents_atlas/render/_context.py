@@ -122,7 +122,8 @@ class SiteContext:
         what the agents it calls do, listed for each service.
         """
         if ref.kind == ItemKind.AGENT:
-            return {service: [] for service in _services(self.items[ref]) - LOCAL_SERVICES}
+            services = sorted(_services(self.items[ref]) - LOCAL_SERVICES)
+            return {service: [] for service in services}
         found: dict[str, list[ItemRef]] = {}
         for relation in self.calls(ref):
             if relation.target.kind != ItemKind.AGENT:
