@@ -42,6 +42,7 @@ class SiteContext:
     source_cache: dict[tuple[str | None, str | None], dict[str, ItemRef]] = field(
         default_factory=dict
     )
+    near_cache: dict[str, dict[str, ItemRef]] = field(default_factory=dict)
 
     @classmethod
     def create(cls, model: Model, options: SiteOptions, folder_name: str) -> "SiteContext":
@@ -136,8 +137,21 @@ class SiteContext:
         """The items whose files a relative link of `plugin` can reach, by path.
 
         Those are the items of the same repository. Without a known repository, the plugins of the
-        folder that was read share it, and a plugin copied from elsewhere stands alone.
+        folder that was read share it, and a plugin copied from elsewhere stands alone. A file
+        that the plugin lists too is its own item, not the one of another plugin.
         """
+        if plugin.name not in self.near_cache:
+            shared = self._shared_sources(plugin)
+            own = {
+                item.data.source: ref
+                for ref, item in self.items.items()
+                if ref.plugin == plugin.name
+            }
+            taken = any(shared[path] != ref for path, ref in own.items())
+            self.near_cache[plugin.name] = {**shared, **own} if taken else shared
+        return self.near_cache[plugin.name]
+
+    def _shared_sources(self, plugin: Plugin) -> dict[str, ItemRef]:
         if plugin.repository:
             key = (plugin.repository, None)
         else:

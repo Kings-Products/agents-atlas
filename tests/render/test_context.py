@@ -2,6 +2,8 @@ import dataclasses
 import unittest
 
 from agents_atlas.model import ItemKind, ItemRef
+from agents_atlas.render._context import SiteContext
+from agents_atlas.render._options import SiteOptions
 from helpers import MARKETPLACE, agent, manifest, marketplace
 from render.support import FULL_FILES, RICH_FILES, SiteCase
 
@@ -64,6 +66,33 @@ class SiteContextTests(SiteCase):
             moved = dataclasses.replace(relation, file="nowhere")
             self.assertEqual(ctx.written_in(moved).ref, relation.target)
         self.assertIn(True, seen)
+
+    def test_a_file_that_two_plugins_list_is_the_item_of_the_one_that_links(self):
+        model = self.read(RICH_FILES)
+        first, second = (p for p in model.plugins[:2])
+        second = dataclasses.replace(second, skills=first.skills, agents=())
+        plugins = (first, second, *model.plugins[2:])
+        ctx = SiteContext.create(
+            dataclasses.replace(model, plugins=plugins, relations=()), SiteOptions(), "x"
+        )
+
+        source = first.skills[0].source
+        for plugin in (first, second):
+            self.assertEqual(ctx.sources_near(plugin)[source].plugin, plugin.name)
+
+    def test_a_plugin_copied_from_elsewhere_is_out_of_reach_of_the_others(self):
+        model = self.read(RICH_FILES, repository=None)
+        first, *rest = model.plugins
+        first = dataclasses.replace(first, external=True, repository=None)
+        ctx = SiteContext.create(
+            dataclasses.replace(model, plugins=(first, *rest), relations=()), SiteOptions(), "x"
+        )
+        copied = {item.data.source for item in ctx.items.values() if item.plugin is first}
+        local = next(p for p in rest if p.skills or p.agents)
+
+        self.assertTrue(copied)
+        self.assertFalse(copied & set(ctx.sources_near(local)))
+        self.assertEqual(set(ctx.sources_near(first)), copied)
 
 
 if __name__ == "__main__":
