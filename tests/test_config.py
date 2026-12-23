@@ -1,0 +1,73 @@
+from unittest.mock import patch
+
+from agents_atlas import ConfigError
+from agents_atlas._config import load_config, parse_config
+from helpers import RepoCase
+
+VALID = """\
+commands:
+  - prefix: kit
+    repository: acme/tools
+    folders: {disk: Scripts/Disk}
+exclude: ["drafts"]
+"""
+
+
+class ConfigTests(RepoCase):
+    def load(self, text: str):
+        self.write({"agents-atlas.yml": text})
+        return load_config(self.root / "agents-atlas.yml")
+
+    def test_commands_and_exclude_are_read(self):
+        config = self.load(VALID)
+
+        self.assertEqual(config.commands[0].folders, {"disk": "Scripts/Disk"})
+        self.assertEqual(config.exclude, ("drafts",))
+
+    def test_a_rule_reads_the_commands_it_ignores(self):
+        config = self.load("commands: [{prefix: kit, repository: a/b, ignore: [help]}]")
+
+        self.assertEqual(config.commands[0].ignore, frozenset({"help"}))
+
+    def test_an_empty_file_gives_the_defaults(self):
+        config = self.load("")
+
+        self.assertEqual((config.commands, config.exclude), ((), ()))
+
+    def test_bad_files_are_refused(self):
+        cases = {
+            "[": "invalid YAML",
+            "- a": "must be a mapping",
+            "other: 1": "unknown keys",
+            "exclude: a": "must be a list",
+            "commands: [{prefix: kit}]": "repository",
+            "commands: [{prefix: 'a|b', repository: a/b}]": "plain words",
+            "commands: [{prefix: kit, repository: nope}]": "owner/name",
+            "commands: [{prefix: kit, repository: a/b, folders: {x: ../y}}]": "inside",
+            "commands: [{prefix: kit, repository: a/b, ignore: help}]": "must be a list",
+            "commands: [{prefix: kit, repository: a/b, ignore: [kit help]}]": "command name",
+            "commands: [{prefix: kit, repository: a/b, ignore: [1]}]": "non-empty text",
+        }
+        for text, message in cases.items():
+            with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
+                self.load(text)
+
+    def test_the_repository_config_is_not_read_through_a_link(self):
+        (self.tmp / "outside.yml").write_text("exclude: []")
+        self.write({".claude-plugin/plugin.json": "{}"})
+        (self.root / "agents-atlas.yml").symlink_to(self.tmp / "outside.yml")
+
+        with self.assertRaisesRegex(ConfigError, "symbolic link"):
+            self.read()
+
+    def test_a_huge_repository_config_is_refused(self):
+        files = {".claude-plugin/plugin.json": "{}", "agents-atlas.yml": "#" * 2_000_001}
+
+        with self.assertRaisesRegex(ConfigError, "larger"):
+            self.read(files)
+
+    def test_surrogates_from_yaml_escapes_are_replaced(self):
+        with patch("agents_atlas._config.load_yaml", return_value={"exclude": ["a\ud800"]}):
+            config = parse_config("", "x")
+
+        self.assertEqual(config.exclude, ("a\ufffd",))

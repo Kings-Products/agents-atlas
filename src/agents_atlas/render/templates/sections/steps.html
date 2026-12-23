@@ -1,0 +1,6 @@
+{% from "partials/macros.html" import refs %}
+<ol class="steps">
+{% for step in section.data %}
+<li><span class="step-n">{{ step.number }}</span><div><strong>{{ step.title }}</strong>{% if step.refs %}<span class="refs">{{ refs(step.refs) }}</span>{% endif %}</div></li>
+{% endfor %}
+</ol>

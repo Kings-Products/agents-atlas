@@ -1,0 +1,82 @@
+"""The frame of a page: title, assets, sidebar tree and footer."""
+
+from ..model import ItemKind, ItemRef, Plugin
+from ._assets import FAVICON, FLOW_JS, SITE_JS
+from ._context import SiteContext
+from ._format import plural
+from ._links import FLOW_PATH, ICONS_PATH, INDEX_PATH, PageLinks, github_url
+from ._options import PRODUCT_NAME
+from ._search import DATA_JS
+from ._views import Shell, Source, TreeGroup, TreePlugin, plugin_ref, ref
+
+
+def build_shell(
+    ctx: SiteContext,
+    links: PageLinks,
+    stylesheets: list[str],
+    title: str | None,
+    description: str,
+    open_plugin: str | None,
+) -> Shell:
+    """Build the frame of one page.
+
+    Args:
+        ctx: The site.
+        links: Link builder of the page.
+        stylesheets: Names of the sheets in the assets folder.
+        title: Name of the page, or None on Home.
+        description: For the `description` meta tag.
+        open_plugin: Plugin whose items the sidebar shows, if the page is one of its own.
+    """
+    model = ctx.model
+    count = plural(len(model.plugins), "plugin")
+    label = model.marketplace.name if model.marketplace else "Plugin"
+    return Shell(
+        title=f"{title} · {ctx.site_name}" if title else f"{ctx.site_name} · {PRODUCT_NAME}",
+        description=description,
+        site_name=ctx.site_name,
+        favicon=links.asset(FAVICON),
+        root=links.root,
+        stylesheets=[links.asset(name) for name in stylesheets],
+        data_script=links.asset(DATA_JS),
+        script=links.asset(SITE_JS),
+        flow_script=links.asset(FLOW_JS),
+        home=links.to(INDEX_PATH),
+        flow=links.to(FLOW_PATH),
+        icons=links.to(ICONS_PATH),
+        current=links.here,
+        tree_label=label,
+        tree=[_tree_plugin(ctx, links, plugin, open_plugin) for plugin in model.plugins],
+        footer=f"{model.marketplace.name}, {count}" if model.marketplace else count,
+        repository=_repository(ctx),
+    )
+
+
+def _tree_plugin(
+    ctx: SiteContext, links: PageLinks, plugin: Plugin, open_plugin: str | None
+) -> TreePlugin:
+    path = ctx.pages.plugin(plugin.name)
+    is_open = plugin.name == open_plugin
+    groups = []
+    for kind, found in ((ItemKind.SKILL, plugin.skills), (ItemKind.AGENT, plugin.agents)):
+        if not (is_open and found):
+            continue
+        refs = [ItemRef(plugin.name, kind, data.name) for data in found]
+        items = [(ref(ctx, links, one), ctx.pages.item(one) == links.here) for one in refs]
+        groups.append(TreeGroup(f"{kind.capitalize()}s", items))
+    return TreePlugin(
+        ref=plugin_ref(links, plugin.name),
+        path=path,
+        current=path == links.here,
+        open=is_open,
+        has_items=bool(plugin.skills or plugin.agents),
+        groups=groups,
+    )
+
+
+def _repository(ctx: SiteContext) -> Source | None:
+    model = ctx.model
+    if not model.repository:
+        return None
+    root = Plugin("", "", None, None, "", model.repository, False, True, None, None, None)
+    return Source(github_url(root, ""), model.repository)

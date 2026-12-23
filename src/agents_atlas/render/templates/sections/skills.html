@@ -1,0 +1,6 @@
+{% from "partials/macros.html" import ref, refs, script, day %}
+<div class="table-wrap cols-3 list" tabindex="0"><table><thead><tr><th scope="col">Skill</th><th scope="col">Uses</th><th scope="col">Last change</th></tr></thead><tbody>
+{% for row in section.data %}
+<tr><td>{{ ref(row.ref) }}<p>{{ row.summary }}</p></td><td><span class="refs">{{ refs(row.agents) }}{% for item in row.scripts %}{{ script(item) }}{% endfor %}{% if not (row.agents or row.scripts) %}<span class="muted">No agent or script</span>{% endif %}</span></td><td>{{ day(row.day) }}</td></tr>
+{% endfor %}
+</tbody></table></div>

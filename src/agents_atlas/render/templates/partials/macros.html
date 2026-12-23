@@ -1,0 +1,61 @@
+{% macro icon(name, class='') -%}
+<svg class="i i-{{ name }}{{ ' ' ~ class if class }}" aria-hidden="true"><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+
+{% macro ref(item, class='', current=false) -%}
+<a class="ref {{ item.kind }}{{ ' ' ~ class if class }}" href="{{ item.href }}"{% if current %} aria-current="page"{% endif %}>{{ icon(item.kind) }}<span>{{ item.name }}</span></a>
+{%- endmacro %}
+
+{% macro refs(items) -%}
+{% for item in items %}{{ ref(item) }}{% endfor %}
+{%- endmacro %}
+
+{% macro day(value) -%}
+{% if value %}<time datetime="{{ value.iso }}">{{ value.label }}</time>{% endif %}
+{%- endmacro %}
+
+{% macro model(value) -%}
+{% if value.name %}<span class="model">{% if value.logo %}{{ icon(value.logo, 'logo') }}{% endif %}{{ value.name }}</span>{% else %}Inherits the session's model{% endif %}
+{%- endmacro %}
+
+{% macro copy(value) -%}
+<div class="copy{{ '' if value.code else ' phrase' }}">{% if value.code %}<code>{{ value.text }}</code>{% else %}<q>{{ value.text }}</q>{% endif %}<button type="button" class="btn" data-copy="{{ value.text }}" aria-label="{{ value.label }}">Copy</button></div>
+{%- endmacro %}
+
+{# The only look of anything that lives in another repository. #}
+{% macro outside(href, repository, label='', class='') -%}
+<{{ 'a' if href else 'span' }} class="outside{{ ' ' ~ class if class }}"{% if href %} href="{{ href }}"{% endif %}>{{ label }}<span class="outside-repo">{{ repository }}{{ icon('out') }}</span></{{ 'a' if href else 'span' }}>
+{%- endmacro %}
+
+{% macro source(value, class='seal') -%}
+{% if value %}{{ outside(value.href, value.repository, '<span>Source:</span>'|safe, class) }}{% endif %}
+{%- endmacro %}
+
+{% macro script(value, class='') -%}
+{% set label %}<span class="ref script">{{ icon('script') }}<code>{{ value.command }}</code></span>{% endset %}
+{{- outside(value.url, value.repository, label, class) }}
+{%- endmacro %}
+
+{% macro code_path(href, text) -%}
+{% if href %}<a href="{{ href }}"><code>{{ text }}</code></a>{% else %}<code>{{ text }}</code>{% endif %}
+{%- endmacro %}
+
+{% macro crumbs(items, home) -%}
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="{{ home }}">Home</a></li>
+{%- for crumb in items -%}
+<li>{% if crumb.ref %}{{ ref(crumb.ref) }}{% elif crumb.href %}<a href="{{ crumb.href }}">{{ crumb.label }}</a>{% else %}<span aria-current="page">{{ crumb.label }}</span>{% endif %}</li>
+{%- endfor %}</ol></nav>
+{%- endmacro %}
+
+{% macro facts(items) -%}
+<dl class="facts">
+{% for fact in items %}
+<div><dt>{{ fact.label }}</dt><dd>{% if fact.ref %}{{ ref(fact.ref) }}{% elif fact.day %}{{ day(fact.day) }}{% elif fact.model %}{{ model(fact.model) }}{% else %}{{ fact.text }}{% endif %}</dd></div>
+{% endfor %}
+</dl>
+{%- endmacro %}
+
+{# A section of a page; a folded one starts closed, with its total beside the title. #}
+{% macro section_head(section) -%}
+<h2>{{ section.title }}{% if section.count is not none %} <span class="count">{{ section.count }}</span>{% endif %}</h2>
+{%- endmacro %}

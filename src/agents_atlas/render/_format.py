@@ -1,0 +1,95 @@
+"""Small texts shown on several pages: counts, dates, models and services."""
+
+import re
+from dataclasses import dataclass
+from datetime import date
+
+from ..model import Plugin, Step
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_LOGOS = (
+    ("claude", re.compile(r"claude|haiku|sonnet|opus|fable", re.IGNORECASE)),
+    ("openai", re.compile(r"gpt|\bo\d\b|openai", re.IGNORECASE)),
+    ("gemini", re.compile(r"gemini", re.IGNORECASE)),
+)
+_SERVICE_USES = {
+    "Browser": "Opens and reads pages in a browser",
+    "Email": "Reads and writes email",
+    "Terminal": "Runs commands through Bash",
+    "Web": "Fetches pages and searches without the browser",
+    "Files": "Reads local files; with Write or Edit, changes them",
+    "Other": "Loads skills, starts agents and other tools of the session",
+}
+LOCAL_SERVICES = frozenset({"Files", "Terminal", "Web", "Other"})
+"""Services of the machine the session runs on: the others are access to somewhere else."""
+_ASIDE = re.compile(r"\s+\([^()]*\)")
+_SHORTEST = 20
+
+
+@dataclass(frozen=True, slots=True)
+class Day:
+    """A date as data and as text."""
+
+    iso: str
+    label: str
+
+
+def relative_to_plugin(plugin: Plugin, path: str) -> str:
+    """A path of the repository as seen from the plugin's folder."""
+    folder = f"{plugin.folder}/" if plugin.folder else ""
+    return path.removeprefix(folder)
+
+
+def plural(number: int, word: str) -> str:
+    """`1 skill`, `2 skills`."""
+    return f"{number} {word}{'' if number == 1 else 's'}"
+
+
+def day(iso: str | None) -> Day | None:
+    """A date of the model, or None when it has none or it is not a date."""
+    if not iso:
+        return None
+    try:
+        parsed = date.fromisoformat(iso)
+    except ValueError:
+        return None
+    return Day(iso, f"{_MONTHS[parsed.month - 1]} {parsed.day}, {parsed.year}")
+
+
+def model_name(model: str | None) -> str | None:
+    """The model an agent declares, or None when it takes the session's."""
+    return None if not model or model.strip().lower() == "inherit" else model.strip()
+
+
+def model_logo(model: str) -> str | None:
+    """The icon of the maker of a model, when it is one that is drawn."""
+    return next((logo for logo, pattern in _LOGOS if pattern.search(model)), None)
+
+
+def service_use(service: str) -> str:
+    """What the tools of a service are for."""
+    return _SERVICE_USES.get(service) or f"Uses the tools of the {service} server"
+
+
+def step_label(step: Step | None) -> str | None:
+    """How a numbered step is named beside a call: its number and the start of its title."""
+    if not step:
+        return None
+    title = step.title.split(" \u2014 ")[0]
+    return f"step {step.number}, {title}"
+
+
+def headline(summary: str) -> str:
+    """The short form of a summary for headers and lists: no asides, nothing after a dash.
+
+    The full description is always on the item's page. The summary is kept whole when
+    shortening it would leave too little or cut a code span in half.
+    """
+
+    def aside(match: re.Match[str]) -> str:
+        return match.group() if match.string.count("`", 0, match.start()) % 2 else ""
+
+    short = _ASIDE.sub(aside, summary).split(" \u2014 ", 1)[0].rstrip(" ,;:")
+    if short.count("`") % 2 or len(short) < _SHORTEST:
+        return summary
+    return short if short.endswith((".", "!", "?", "\u2026")) else f"{short}."

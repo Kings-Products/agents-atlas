@@ -1,0 +1,224 @@
+"""What every page builder shares: the model indexed by page, caller and service."""
+
+import posixpath
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from functools import cached_property
+
+from ..model import Agent, Command, ItemKind, ItemRef, Model, Plugin, Relation, RelationKind, Skill
+from ._format import LOCAL_SERVICES
+from ._links import PageIndex, PageLinks
+from ._options import SiteOptions
+
+
+@dataclass(frozen=True, slots=True)
+class Item:
+    """A skill or agent with the plugin that holds it."""
+
+    ref: ItemRef
+    plugin: Plugin
+    data: Skill | Agent
+
+    @property
+    def folder(self) -> str:
+        """Folder of its file, from the root of its repository."""
+        return posixpath.dirname(self.data.source)
+
+
+@dataclass
+class SiteContext:
+    """The model and the indexes built once from it."""
+
+    model: Model
+    options: SiteOptions
+    site_name: str
+    pages: PageIndex
+    items: dict[ItemRef, Item]
+    outgoing: dict[tuple[ItemRef, RelationKind], list[Relation]]
+    incoming: dict[tuple[ItemRef, RelationKind], list[Relation]]
+    scripts: dict[str, list[tuple[ItemRef, Command]]]
+    """Commands of other repositories, by name, with the skills that run each."""
+    heading_cache: dict[ItemRef, frozenset[str]] = field(default_factory=dict)
+    source_cache: dict[tuple[str | None, str | None], dict[str, ItemRef]] = field(
+        default_factory=dict
+    )
+    near_cache: dict[str, dict[str, ItemRef]] = field(default_factory=dict)
+
+    @classmethod
+    def create(cls, model: Model, options: SiteOptions, folder_name: str) -> "SiteContext":
+        """Index a model.
+
+        Args:
+            model: The read repository.
+            options: Build options.
+            folder_name: Title of the site when neither an option nor the model names it.
+        """
+        items = {item.ref: item for plugin in model.plugins for item in _items(plugin)}
+        outgoing: dict[tuple[ItemRef, RelationKind], list[Relation]] = {}
+        incoming: dict[tuple[ItemRef, RelationKind], list[Relation]] = {}
+        for relation in model.relations:
+            if relation.source in items and relation.target in items:
+                outgoing.setdefault((relation.source, relation.kind), []).append(relation)
+                incoming.setdefault((relation.target, relation.kind), []).append(relation)
+        for found in outgoing.values():
+            found.sort(key=lambda r: (r.line, r.target.name, r.target.plugin, r.target.kind))
+        for found in incoming.values():
+            found.sort(key=lambda r: (r.source.name, r.source.plugin, r.source.kind))
+        scripts: dict[str, list[tuple[ItemRef, Command]]] = {}
+        for ref, item in items.items():
+            if isinstance(item.data, Skill):
+                for command in item.data.commands:
+                    scripts.setdefault(command.command, []).append((ref, command))
+        only = model.plugins[0].name if len(model.plugins) == 1 else None
+        name = model.marketplace.name if model.marketplace else only
+        return cls(
+            model=model,
+            options=options,
+            site_name=options.site_name or name or folder_name,
+            pages=PageIndex(model.plugins, list(items)),
+            items=items,
+            outgoing=outgoing,
+            incoming=incoming,
+            scripts=scripts,
+        )
+
+    def links(self, here: str) -> PageLinks:
+        """Link builder of the page at `here`."""
+        return PageLinks(self.pages, here, self.options.base_url)
+
+    def of_kind(self, kind: ItemKind) -> list[Item]:
+        """Every skill or every agent, in the order of the plugins."""
+        return [item for item in self.items.values() if item.ref.kind == kind]
+
+    def written_in(self, relation: Relation) -> Item:
+        """The item whose file holds the evidence of a relation.
+
+        That is the source, except for a call known only from the target's description. The two
+        can be in different repositories.
+        """
+        source = self.items[relation.source]
+        return source if relation.file == source.data.source else self.items[relation.target]
+
+    def calls(self, ref: ItemRef) -> list[Relation]:
+        """What an item calls."""
+        return self.outgoing.get((ref, RelationKind.CALLS), [])
+
+    def mentions(self, ref: ItemRef) -> list[Relation]:
+        """What an item names without calling it."""
+        return self.outgoing.get((ref, RelationKind.MENTIONS), [])
+
+    def callers(self, ref: ItemRef) -> list[Relation]:
+        """The calls of an item."""
+        return self.incoming.get((ref, RelationKind.CALLS), [])
+
+    def mentioned_by(self, ref: ItemRef) -> list[Relation]:
+        """The mentions of an item."""
+        return self.incoming.get((ref, RelationKind.MENTIONS), [])
+
+    def access(self, ref: ItemRef) -> dict[str, list[ItemRef]]:
+        """What an item reaches outside the machine of the session, by service.
+
+        An agent reaches what its tools do; the list of agents is then empty. A skill reaches
+        what the agents it calls do, listed for each service.
+        """
+        if ref.kind == ItemKind.AGENT:
+            services = sorted(_services(self.items[ref]) - LOCAL_SERVICES)
+            return {service: [] for service in services}
+        found: dict[str, list[ItemRef]] = {}
+        for relation in self.calls(ref):
+            if relation.target.kind != ItemKind.AGENT:
+                continue
+            for service in sorted(_services(self.items[relation.target]) - LOCAL_SERVICES):
+                agents = found.setdefault(service, [])
+                if relation.target not in agents:
+                    agents.append(relation.target)
+        return found
+
+    def sources_near(self, plugin: Plugin) -> dict[str, ItemRef]:
+        """The items whose files a relative link of `plugin` can reach, by path.
+
+        Those are the items of the same repository. Without a known repository, the plugins of the
+        folder that was read share it, and a plugin copied from elsewhere stands alone. A file
+        that the plugin lists too is its own item, not the one of another plugin.
+        """
+        if plugin.name not in self.near_cache:
+            shared = self._shared_sources(plugin)
+            own = {
+                item.data.source: ref
+                for ref, item in self.items.items()
+                if ref.plugin == plugin.name
+            }
+            taken = any(shared[path] != ref for path, ref in own.items())
+            self.near_cache[plugin.name] = {**shared, **own} if taken else shared
+        return self.near_cache[plugin.name]
+
+    def _shared_sources(self, plugin: Plugin) -> dict[str, ItemRef]:
+        if plugin.repository:
+            key = (plugin.repository, None)
+        else:
+            key = (None, plugin.name if plugin.external else None)
+        if key not in self.source_cache:
+            self.source_cache[key] = {
+                item.data.source: ref
+                for ref, item in self.items.items()
+                if item.plugin.repository == plugin.repository
+                and (
+                    plugin.repository
+                    or (
+                        item.plugin.name == plugin.name
+                        if plugin.external
+                        else not item.plugin.external
+                    )
+                )
+            }
+        return self.source_cache[key]
+
+    @cached_property
+    def services(self) -> list[tuple[str, int]]:
+        """The services some item reaches, the most common first, with how many items do."""
+        counts: dict[str, int] = {}
+        for ref in self.items:
+            for service in self.access(ref):
+                counts[service] = counts.get(service, 0) + 1
+        return sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+
+    def lookup(self, text: str, plugin: Plugin) -> ItemRef | None:
+        """The skill or agent a code span of `plugin` names, when there is no doubt about it.
+
+        `namespace:name` names an item of that plugin. A bare name is an item of the same plugin,
+        or the only one of the site with that name when the name has a hyphen or a colon.
+        """
+        name = text.removeprefix("/")
+        namespace, separator, rest = name.partition(":")
+        if separator:
+            owners = [other for other in self.model.plugins if other.namespace == namespace]
+            found = self._named(rest, owners)
+            if len(found) == 1:
+                return found[0]
+        own = self._named(name, [plugin])
+        if own:
+            return own[0]
+        if "-" not in name and ":" not in name:
+            return None
+        found = self._named(name, self.model.plugins)
+        return found[0] if len(found) == 1 else None
+
+    def _named(self, name: str, plugins: Iterable[Plugin]) -> list[ItemRef]:
+        """The items of those plugins with this name; a skill comes before an agent."""
+        return [
+            ref
+            for plugin in plugins
+            for kind in ItemKind
+            if (ref := ItemRef(plugin.name, kind, name)) in self.items
+        ]
+
+
+def _items(plugin: Plugin) -> Iterable[Item]:
+    for kind, found in ((ItemKind.SKILL, plugin.skills), (ItemKind.AGENT, plugin.agents)):
+        for data in found:
+            yield Item(ItemRef(plugin.name, kind, data.name), plugin, data)
+
+
+def _services(item: Item) -> set[str]:
+    data = item.data
+    return {group.service for group in data.tools or ()} if isinstance(data, Agent) else set()

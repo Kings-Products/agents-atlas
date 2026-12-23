@@ -1,0 +1,7 @@
+{% from "partials/macros.html" import refs %}
+<p class="muted">What its agents can reach, from the tools each one declares.</p>
+<div class="table-wrap cols-3 list" tabindex="0"><table><thead><tr><th scope="col">Service</th><th scope="col">What for</th><th scope="col">Agents</th></tr></thead><tbody>
+{% for row in section.data %}
+<tr><td><strong>{{ row.service }}</strong></td><td>{{ row.use }}</td><td><span class="refs">{{ refs(row.agents) }}</span></td></tr>
+{% endfor %}
+</tbody></table></div>

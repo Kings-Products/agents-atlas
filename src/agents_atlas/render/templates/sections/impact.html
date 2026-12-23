@@ -1,0 +1,6 @@
+{% from "partials/macros.html" import refs %}
+{% set data = section.data %}
+<p>Check the {{ data.callers_word }} that call{{ 's' if data.callers|length == 1 }} it first:</p><p class="refs">{{ refs(data.callers) }}</p>
+{% if data.then %}
+<p>Then what mentions {{ data.then_of }}:</p><p class="refs">{{ refs(data.then) }}</p>
+{% endif %}

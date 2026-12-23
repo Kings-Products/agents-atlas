@@ -1,0 +1,6 @@
+{% from "partials/macros.html" import ref %}
+<ul class="evidence">
+{% for row in rows %}
+<li><div class="ev-head">{{ ref(row.ref) }}{% if row.verb %}<span class="muted">{{ row.verb }}{% if row.step %} in {{ row.step }}{% endif %}</span>{% endif %}</div><p class="excerpt">{{ row.excerpt }}</p>{% if row.href %}<a class="where" href="{{ row.href }}"><code>{{ row.where }}</code></a>{% else %}<span class="where"><code>{{ row.where }}</code></span>{% endif %}</li>
+{% endfor %}
+</ul>

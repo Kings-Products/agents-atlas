@@ -1,0 +1,8 @@
+{% from "partials/macros.html" import icon, code_path %}
+{% for group in section.data %}
+<details class="files" open><summary>{{ icon('chevron') }}<code>{{ group.folder }}</code><span class="count">{{ group.files|length }}</span></summary><ul>
+{% for name, href in group.files %}
+<li>{{ code_path(href, name) }}</li>
+{% endfor %}
+</ul></details>
+{% endfor %}

@@ -1,0 +1,91 @@
+import contextlib
+import io
+import json
+
+from agents_atlas.cli import main
+from helpers import PLUGIN, RepoCase, manifest, marketplace, skill
+
+
+class CliTests(RepoCase):
+    def run_cli(self, *args: str) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = main(list(args))
+            except SystemExit as exit_:
+                code = exit_.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_inspect_prints_the_model(self):
+        self.write({PLUGIN: manifest()})
+
+        code, out, _ = self.run_cli("inspect", str(self.root), "--repository", "a/b")
+
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["repository"], "a/b")
+
+    def test_output_and_plugin_path_options_are_used(self):
+        remote = {"name": "far", "source": {"source": "github", "repo": "a/far"}}
+        self.write({".claude-plugin/marketplace.json": marketplace(remote)})
+        self.write({"skills/brew/SKILL.md": skill()}, self.tmp / "far")
+        output = self.tmp / "model.json"
+
+        code, _, _ = self.run_cli(
+            "inspect", str(self.root), "-o", str(output), "--plugin-path", f"far={self.tmp / 'far'}"
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.read_text())["plugins"][0]["skills"][0]["name"], "brew")
+
+    def test_a_base_url_is_a_web_address_or_a_path_from_the_root(self):
+        self.write({PLUGIN: manifest(), "skills/brew/SKILL.md": skill()})
+        for value, code in (("https://a.test/x", 0), ("/x", 0), ("", 0), ("x", 2), ("ftp://a", 2)):
+            with self.subTest(value=value):
+                found, _, _ = self.run_cli(
+                    "build", str(self.root), "-o", str(self.tmp / "s"), f"--base-url={value}"
+                )
+
+                self.assertEqual(found, code)
+
+    def test_build_writes_the_site_and_counts_its_pages(self):
+        self.write({PLUGIN: manifest(), "skills/brew/SKILL.md": skill()})
+        output = self.tmp / "site"
+
+        code, _, err = self.run_cli(
+            "build", str(self.root), "-o", str(output), "--site-name", "Mine"
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn("5 pages written", err)
+        self.assertIn("Mine", (output / "index.html").read_text(encoding="utf-8"))
+
+    def test_build_refuses_an_unknown_style_and_the_repository_as_output(self):
+        self.write({PLUGIN: manifest()})
+        for args in (("-o", str(self.tmp / "s"), "--style", "nope"), ("-o", str(self.root))):
+            with self.subTest(args=args):
+                code, _, _ = self.run_cli("build", str(self.root), *args)
+
+                self.assertEqual(code, 2)
+
+    def test_usage_errors_exit_with_2(self):
+        self.write({"agents-atlas.yml": "nope: 1"})
+        cases = (
+            ("inspect", str(self.tmp / "missing")),
+            ("inspect", str(self.root)),
+            ("inspect", str(self.root), "--repository", "bad"),
+            ("inspect", str(self.root), "--plugin-path", "bad"),
+        )
+        for args in cases:
+            with self.subTest(args=args):
+                code, _, err = self.run_cli(*args)
+
+                self.assertEqual(code, 2)
+                self.assertTrue(err)
+
+    def test_an_output_that_cannot_be_written_exits_with_1(self):
+        self.write({PLUGIN: manifest()})
+
+        code, _, err = self.run_cli("inspect", str(self.root), "-o", str(self.tmp))
+
+        self.assertEqual(code, 1)
+        self.assertIn("cannot write", err)

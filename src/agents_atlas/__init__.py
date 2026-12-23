@@ -1,0 +1,55 @@
+"""Agents Atlas: reference documentation generated from a Claude Code plugin repository.
+
+The public API is `read_repository`, which reads a repository folder into a `Model`, and the model
+types it returns.
+"""
+
+from importlib.metadata import PackageNotFoundError, version
+
+from ._config import ConfigError
+from ._discovery import RepositoryError
+from .model import (
+    Agent,
+    Command,
+    Eval,
+    Grader,
+    ItemKind,
+    ItemRef,
+    Marketplace,
+    Model,
+    Plugin,
+    Problem,
+    Relation,
+    RelationKind,
+    Skill,
+    Step,
+    ToolGroup,
+)
+from .reader import read_repository
+
+try:
+    __version__ = version("agents-atlas")
+except PackageNotFoundError:  # running from a source tree that was never installed
+    __version__ = "0+unknown"
+
+__all__ = [
+    "Agent",
+    "Command",
+    "ConfigError",
+    "Eval",
+    "Grader",
+    "ItemKind",
+    "ItemRef",
+    "Marketplace",
+    "Model",
+    "Plugin",
+    "Problem",
+    "Relation",
+    "RelationKind",
+    "RepositoryError",
+    "Skill",
+    "Step",
+    "ToolGroup",
+    "__version__",
+    "read_repository",
+]

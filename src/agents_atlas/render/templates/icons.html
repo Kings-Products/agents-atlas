@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, ref, source, script, crumbs %}
+
+{% block main %}
+<div class="wide narrow">
+{{ crumbs(page.crumbs, shell.home) }}
+<header class="head"><h1>Icons</h1><p class="lead">What each icon, colour and border means on every page.</p></header>
+<section id="types"><h2>Types</h2><ul class="legend-list">
+{% for row in page.types %}
+<li class="legend-row"><span class="legend-icon">{{ icon(row.icon) }}</span><div><strong>{{ row.name }}</strong><p>{{ row.what }}</p></div><div class="legend-ex">{% if row.example %}{{ ref(row.example) }}{% endif %}{% if row.script %}{{ script(row.script) }}{% endif %}</div></li>
+{% endfor %}
+</ul></section>
+{% if page.makers or page.inherit %}
+<section id="models"><h2>Models</h2>
+{% if page.makers %}
+<ul class="legend-list">
+{% for row in page.makers %}
+<li class="legend-row"><span class="legend-icon">{{ icon(row.logo, 'logo') }}</span><div><strong>{{ row.name }}</strong><p>{{ row.what }}</p></div><div class="legend-ex">{% for name, number in row.models %}<span>{{ icon(row.logo, 'logo') }}{{ name }} <span class="muted">{{ number }} agent{{ '' if number == 1 else 's' }}</span></span>{% endfor %}</div></li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if page.inherit %}
+<p>An agent with no model declared shows “Inherits the session's model”, with no logo. {{ page.inherit|length }} agent{{ ' does' if page.inherit|length == 1 else 's do' }}:</p>
+<p class="refs">{% for item in page.inherit %}{{ ref(item) }}{% endfor %}</p>
+{% endif %}
+</section>
+{% endif %}
+{% if page.source or page.script %}
+<section id="outside"><h2>Lives in another repository</h2>
+<p>A dashed border, the name of the repository and an arrow pointing out. Always the same, for a plugin or for a script.</p>
+<p class="outside-samples">{{ source(page.source) }}{% if page.script %}{{ script(page.script) }}{% endif %}</p></section>
+{% endif %}
+</div>
+{% endblock %}

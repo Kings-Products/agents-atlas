@@ -1,0 +1,163 @@
+"""Typed data handed to the templates."""
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+from ..model import ItemKind, ItemRef
+from ._context import SiteContext
+from ._format import Day, model_logo, model_name
+from ._links import PageLinks
+
+KIND_TITLES = {ItemKind.SKILL: "Skill", ItemKind.AGENT: "Agent"}
+
+
+class SectionId(StrEnum):
+    """The sections of a page; each has the template `templates/sections/<id>.html`."""
+
+    AGENTS = "agents"
+    ASK = "ask"
+    CALLED_BY = "called-by"
+    EVALS = "evals"
+    FILES = "files"
+    FLOW = "flow"
+    IMPACT = "impact"
+    INSTALL = "install"
+    INSTRUCTIONS = "instructions"
+    MAP = "map"
+    MENTIONS = "mentions"
+    NEVER = "never"
+    PERMISSIONS = "permissions"
+    RECEIVES = "receives"
+    RETURNS = "returns"
+    SCRIPTS = "scripts"
+    SKILLS = "skills"
+    STEPS = "steps"
+    TOOLS = "tools"
+    TOUCHES = "touches"
+    USED_BY = "used-by"
+
+
+@dataclass(frozen=True, slots=True)
+class Ref:
+    """The name of a plugin, skill or agent, linked to its page."""
+
+    kind: str
+    name: str
+    href: str
+
+
+@dataclass(frozen=True, slots=True)
+class Model:
+    """The model of an agent; `name` is None when it takes the session's."""
+
+    name: str | None
+    logo: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Crumb:
+    """One step of the trail above a title."""
+
+    label: str
+    href: str | None = None
+    ref: Ref | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Fact:
+    """A labelled value of a page: a text, a date, a model or a name."""
+
+    label: str
+    text: str | None = None
+    day: Day | None = None
+    model: Model | None = None
+    ref: Ref | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Copy:
+    """A text with its copy button."""
+
+    text: str
+    label: str
+    code: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class Source:
+    """The other repository something lives in; `href` is None when it has no address."""
+
+    href: str | None
+    repository: str
+
+
+@dataclass(frozen=True, slots=True)
+class Section:
+    """A block of a page, drawn by `templates/sections/<id>.html`."""
+
+    id: SectionId
+    title: str
+    data: object
+    count: int | None = None
+    folded: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class TreeGroup:
+    """The skills or the agents of a plugin in the sidebar."""
+
+    title: str
+    entries: list[tuple[Ref, bool]]
+    """Each with whether it is the current page."""
+
+
+@dataclass(frozen=True, slots=True)
+class TreePlugin:
+    """A plugin of the sidebar; only the open one is filled, the script fills the others."""
+
+    ref: Ref
+    path: str
+    current: bool
+    open: bool
+    has_items: bool
+    groups: list[TreeGroup] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class Shell:
+    """What surrounds the content of every page."""
+
+    title: str
+    description: str
+    site_name: str
+    favicon: str
+    root: str
+    stylesheets: list[str]
+    data_script: str
+    script: str
+    flow_script: str
+    home: str
+    flow: str
+    icons: str
+    current: str
+    """Path of the page."""
+    tree_label: str
+    tree: list[TreePlugin]
+    footer: str
+    repository: Source | None
+
+
+def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:
+    """The linked name of a skill or agent."""
+    return Ref(str(target.kind), target.name, links.item(target))
+
+
+def plugin_ref(links: PageLinks, name: str) -> Ref:
+    """The linked name of a plugin."""
+    return Ref("plugin", name, links.plugin(name))
+
+
+def model_view(model: str | None) -> Model:
+    """The model of an agent with the icon of its maker."""
+    name = model_name(model)
+    return Model(name, model_logo(name) if name else None)
