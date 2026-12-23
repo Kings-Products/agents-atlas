@@ -34,16 +34,16 @@ Inside `render/`:
 | `_context.py` | Indexes of the model shared by every page: items, callers, services, code span lookup |
 | `_links.py` | Page paths (collision free), relative links and GitHub addresses |
 | `_home.py`, `_plugin_page.py`, `_item.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, skill and agent pages, Icons, and what surrounds every page |
+| `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a skill |
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |
 | `_markdown.py`, `_text.py` | Safe Markdown, and the links of a repository's text |
 | `_evals.py`, `_sources.py` | The rules of the evals table, and the raw sections of a body |
 | `_search.py`, `_assets.py`, `_output.py`, `_options.py`, `_environment.py` | Search index, static files, output folder safety, options, Jinja |
-| `templates/`, `static/`, `licenses/` | Pages, `site.css` (tokens first: what `--style` overrides), `site.js`, fonts, licence texts |
+| `templates/`, `static/`, `licenses/` | Pages, `site.css` (tokens first: what `--style` overrides), `site.js`, `flow.js` (drawings only), fonts, licence texts |
 
 A page is a list of `Section`s, each drawn by `templates/sections/<id>.html`: a new section is one
 entry of that list and one template. The product name and icon of the sidebar live only in
 `templates/partials/brand.html`.
-
 
 A leading underscore marks a module that is not public API. Tests mirror `src/`: `tests/test_<module>.py`
 (without the underscore) covers `src/agents_atlas/[_]<module>.py` (`tests/render/` covers
@@ -78,6 +78,18 @@ exclude:                           # paths from the root; `*` also matches `/`
   tokens is tested in both themes.
 - Third-party files shipped in the package keep their licence text in `render/licenses/` and are
   cited in `NOTICE`.
+
+## Drawings
+
+- No layout library: `_flow.py` computes every position and path, so the same model gives the same
+  drawing and it can be read without JavaScript.
+- `static/flow.js` repeats the vertical arithmetic when files are opened or nodes are filtered out.
+  Change the two together: heights, gaps, margins and the point where a line leaves a node.
+- A plugin with a column longer than `MAX_COLUMN` or more lines than `MAX_LINES` is only listed, and
+  the page says so. Above `MAX_PLUGIN_CHIPS` plugins the filter is a `<select>`.
+- Every line of a drawing has an entry in the list with the same information, and can be reached by
+  pointer and by keyboard. A click shows all the lines under the pointer, so crossing lines do not
+  hide each other. Narrow windows show the list only.
 
 ## Code standards
 
