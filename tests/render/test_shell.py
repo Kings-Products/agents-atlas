@@ -37,7 +37,7 @@ class ShellTests(SiteCase):
         self.assertEqual(page.find("title")[0].text, "taste · shop")
         self.assertIn("https://github.com/acme/tools", home.hrefs())
 
-    def test_the_sidebar_names_the_repository_beside_the_icon_of_the_product(self):
+    def test_the_sidebar_names_the_site_beside_the_icon_of_the_product(self):
         brand = read_page(self.site, "skills/taste.html").find("a", cls="brand")[0]
         favicon = (self.site / "assets/favicon.svg").read_text(encoding="utf-8")
 

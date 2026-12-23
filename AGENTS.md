@@ -42,7 +42,7 @@ Inside `render/`:
 | `templates/`, `static/`, `licenses/` | Pages, `site.css` (tokens first: what `--style` overrides), `site.js`, `flow.js` (drawings only), fonts, licence texts |
 
 A page is a list of `Section`s, each drawn by `templates/sections/<id>.html`: a new section is one
-entry of that list and one template. The sidebar shows the site's name (the repository's) beside the
+entry of that list and one template. The sidebar shows the site's name (the marketplace's or plugin's) beside the
 product icon, in `templates/partials/brand.html`; the icon there and `static/favicon.svg` are one
 drawing, made for 16 and 20 px.
 
