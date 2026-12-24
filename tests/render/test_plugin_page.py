@@ -66,6 +66,55 @@ class PluginPageTests(SiteCase):
         self.assertNotIn("skills", read_page(site, "plugins/solo.html").sections())
 
 
+class UsesColumnTests(SiteCase):
+    def headings(self, files: dict[str, str]) -> list[str]:
+        files = {PLUGIN: manifest("solo"), **files}
+        page = read_page(self.build(files), "plugins/solo.html")
+        return [e.text for e in page.find("th")]
+
+    def test_it_is_left_out_when_no_skill_uses_an_agent_or_a_script(self):
+        headings = self.headings({"skills/a/SKILL.md": skill("a")})
+
+        self.assertEqual(headings, ["Skill", "Last change"])
+
+    def test_one_skill_that_calls_an_agent_brings_it_back_for_all(self):
+        headings = self.headings(
+            {
+                "skills/a/SKILL.md": skill("a"),
+                "skills/b/SKILL.md": skill("b", body="Call the `helper` agent.\n"),
+                "agents/helper.md": agent("helper"),
+            }
+        )
+
+        self.assertEqual(headings[:3], ["Skill", "Uses", "Last change"])
+
+    def test_a_script_brings_it_back_too(self):
+        headings = self.headings(
+            {
+                "agents-atlas.yml": "commands:\n  - {prefix: kit, repository: acme/kit}\n",
+                "skills/a/SKILL.md": skill("a", body="Run `kit seal`.\n"),
+            }
+        )
+
+        self.assertEqual(headings, ["Skill", "Uses", "Last change"])
+
+
+class UncalledAgentTests(SiteCase):
+    def said(self, files: dict[str, str]) -> list[str]:
+        site = self.build({PLUGIN: manifest("solo"), "agents/a.md": agent("a"), **files})
+        pages = [read_page(site, path).text() for path in ("index.html", "plugins/solo.html")]
+        return [
+            next(said for said in ("Nothing calls it", "No skill calls it") if said in text)
+            for text in pages
+        ]
+
+    def test_a_site_of_agents_only_names_no_skill(self):
+        self.assertEqual(self.said({}), ["Nothing calls it"] * 2)
+
+    def test_a_site_with_skills_says_that_no_skill_calls_it(self):
+        self.assertEqual(self.said({"skills/s/SKILL.md": skill("s")}), ["No skill calls it"] * 2)
+
+
 class SkillFolderPageTests(SiteCase):
     def setUp(self):
         super().setUp()

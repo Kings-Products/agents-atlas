@@ -19,6 +19,7 @@ from ._format import (
     plural_kinds,
     skill_folders,
     subject,
+    uncalled,
 )
 from ._guides import HomeGuides, home_guides
 from ._links import PageLinks
@@ -222,4 +223,4 @@ def _called_by(ctx: SiteContext, target: ItemRef) -> str:
         number = sum(source.kind == kind for source in sources)
         if number:
             return f"Called by {plural(number, kind)}"
-    return f"No {named_kinds(ctx.kinds, 'skill')} calls it"
+    return uncalled(ctx.kinds)

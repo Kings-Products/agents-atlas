@@ -63,7 +63,7 @@ button { cursor: pointer; }
 .ref > span, .ref > code { min-width: 0; overflow-wrap: anywhere; }
 a.ref:hover > span, a.ref:hover > code { text-decoration: underline; text-underline-offset: .2em; }
 .ref.command, .i-command { color: var(--command); }
-.call { display: grid; gap: var(--s2); justify-items: start; }
+.call { display: grid; gap: var(--s2); }
 .allowed { display: flex; flex-wrap: wrap; gap: var(--s2); list-style: none; }
 .allowed code { overflow-wrap: anywhere; }
 .ref.skill, .i-skill { color: var(--skill); }
@@ -446,6 +446,7 @@ section:not(.folded) + .folded { margin-top: var(--section); }
 }
 
 /* Skill and agent pages */
+.facts + .note { margin-top: var(--s5); }
 .description { max-width: 68ch; margin-top: var(--s5); color: var(--soft); line-height: 1.6; }
 .description + .folded, .facts + .folded { margin-top: var(--section); }
 #instructions { margin-top: calc(var(--section) * 2); }

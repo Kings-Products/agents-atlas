@@ -150,6 +150,8 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
   never moves an item in or out of it, nor opens it: only a new filter does, and the person.
 - Commands share the column of the skills, before them, since both start the work: the geometry
   has no case of its own for them. The column title says what it holds.
+- A drawing of agents only puts its column at the left and lets the lines between them reach across
+  the free width: at the place of the agents they would pile up at one edge.
 - A row never states that an item calls nothing while something else in it says more: who reaches
   the item, or the mentions it lists. A plugin with no line at all has no drawing, only its list.
 - Every line of a drawing has an entry in the list with the same information, and can be reached by

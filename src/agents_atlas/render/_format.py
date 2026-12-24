@@ -105,6 +105,13 @@ def at_line(path: str, line: int) -> str:
     return f"{path}:{line}" if line else path
 
 
+def uncalled(present: Sequence[ItemKind]) -> str:
+    """What the site says of an agent that nothing calls, with the kinds it has."""
+    if ItemKind.SKILL not in present and ItemKind.COMMAND not in present:
+        return "Nothing calls it"
+    return f"No {named_kinds(present, 'skill')} calls it"
+
+
 def plural_kinds(named: str) -> str:
     """`command, skill or agent` in the plural: `commands, skills or agents`."""
     return re.sub(r"(command|skill|agent)", r"\1s", named)

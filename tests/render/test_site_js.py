@@ -353,6 +353,41 @@ class LongListBrowserTests(unittest.TestCase):
 
 
 @needs_chrome
+class EmptyPluginBrowserTests(SiteCase):
+    def test_the_note_of_an_empty_plugin_stands_apart_from_its_facts(self):
+        site = self.build(
+            {
+                MARKETPLACE: marketplace({"name": "bare", "source": "./bare"}),
+                "bare/.claude-plugin/plugin.json": manifest("bare", version="1.0.0"),
+            }
+        )
+        script = (
+            "out.gap = document.querySelector('.note').getBoundingClientRect().top"
+            " - document.querySelector('.facts').getBoundingClientRect().bottom;"
+        )
+
+        out = run_page(CHROME, site / "plugins/bare.html", script)
+
+        self.assertGreaterEqual(out["gap"], 20)
+
+
+@needs_chrome
+class CallBrowserTests(SiteCase):
+    def test_how_to_call_a_command_fills_the_width_of_the_other_copy_boxes(self):
+        site = self.build({PLUGIN: manifest("solo"), "commands/go.md": skill("go")})
+        script = (
+            "const box = document.querySelector('.call > .copy');"
+            "out.widths = [box.offsetWidth, box.parentElement.offsetWidth,"
+            " parseFloat(getComputedStyle(box).maxWidth)];"
+        )
+
+        out = run_page(CHROME, site / "commands/go.html", script)
+
+        box, room, widest = out["widths"]
+        self.assertEqual(box, min(room, widest))
+
+
+@needs_chrome
 class BrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

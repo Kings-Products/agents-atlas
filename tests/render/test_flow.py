@@ -955,6 +955,37 @@ class SkillFolderFlowTests(SiteCase):
         self.assertIn('<use href="#i-folder"/>', chip)
 
 
+class AgentsOnlyDrawingTests(SiteCase):
+    def drawing(self, files: dict[str, str]):
+        # Each agent mentions the next, and the first and last are far apart.
+        agents = {
+            f"agents/step-{n}.md": agent(f"step-{n}", body=f"See `step-{(n + 1) % 12}`.\n")
+            for n in range(12)
+        }
+        site = self.build({PLUGIN: manifest("solo"), **agents, **files})
+        return read_page(site, "plugins/solo.html")
+
+    def reach(self, page) -> list[float]:
+        """How far right of its end each line goes, in the units of the drawing."""
+        lines = [e.attrs["data-x"].split()[:2] for e in page.find(cls="wire")]
+        return [float(control) - float(end) for end, control in lines]
+
+    def test_agents_alone_stand_at_the_left_with_their_lines_spread_to_the_right(self):
+        page = self.drawing({})
+
+        (column,) = page.find("div", cls="fcol")
+        self.assertIn("--left:6.729%", column.attrs["style"])
+        self.assertIn("--narrow-left:3.288%", column.attrs["style"])
+        self.assertGreater(max(self.reach(page)), 300)
+        self.assertLessEqual(max(self.reach(page)), 600)
+
+    def test_beside_skills_the_agents_stay_at_the_right(self):
+        page = self.drawing({"skills/s/SKILL.md": skill("s", body="Call the `step-0` agent.\n")})
+
+        _, column = page.find("div", cls="fcol")
+        self.assertIn("--left:68.972%", column.attrs["style"])
+
+
 class FlowWithoutOneKindTests(SiteCase):
     def header(self, files):
         (head,) = read_page(self.build(files), "flow.html").find("header", cls="fhead")

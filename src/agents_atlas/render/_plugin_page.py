@@ -19,6 +19,7 @@ from ._format import (
     nonzero,
     plural_kinds,
     service_use,
+    uncalled,
 )
 from ._links import PageLinks, github_url
 from ._text import Texts, source_of
@@ -193,7 +194,7 @@ def _agent(ctx: SiteContext, links: PageLinks, plugin: Plugin, name: str) -> Age
         summary=_markdown.render_inline(headline(data.summary), links=False),
         model=model_view(data.model),
         callers=[ref(ctx, links, other) for other in callers],
-        uncalled=f"No {named_kinds(ctx.kinds, 'skill')} calls it",
+        uncalled=uncalled(ctx.kinds),
         day=day(data.updated),
     )
 
