@@ -93,14 +93,14 @@ class CodeReferenceTests(unittest.TestCase):
 
     def test_the_tables_with_every_key_of_the_config_are_accepted(self):
         page = config_page(
-            ["exclude", "guides", "commands"], ["prefix", "repository", "folders", "ignore"]
+            ["exclude", "icon", "guides", "commands"], ["prefix", "repository", "folders", "ignore"]
         )
 
         check_config_keys(page)
 
     def test_a_key_the_reader_does_not_accept_is_refused(self):
         page = config_page(
-            ["commands", "exclude", "guides", "theme"],
+            ["commands", "exclude", "guides", "icon", "theme"],
             ["prefix", "repository", "folders", "ignore"],
         )
 
@@ -108,7 +108,9 @@ class CodeReferenceTests(unittest.TestCase):
             check_config_keys(page)
 
     def test_a_key_of_a_rule_that_is_not_listed_is_refused(self):
-        page = config_page(["commands", "exclude", "guides"], ["prefix", "repository", "folders"])
+        page = config_page(
+            ["commands", "exclude", "guides", "icon"], ["prefix", "repository", "folders"]
+        )
 
         with self.assertRaisesRegex(DocsError, "Command rules: ignore"):
             check_config_keys(page)
