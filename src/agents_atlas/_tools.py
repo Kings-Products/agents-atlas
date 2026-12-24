@@ -12,6 +12,8 @@ _BUILT_IN = {
 }
 _SERVERS = (("Browser", ("chrome", "playwright", "browser")), ("Email", ("gmail", "mail")))
 _SEPARATOR = re.compile(r"[(),]")
+# A name with what it holds in parentheses, which may have spaces: `Bash(git add:*)`.
+_SPACED = re.compile(r"(?:[^\s()]|\([^()]*\)?)+")
 
 
 def group_tools(declared: Any) -> tuple[ToolGroup, ...] | None:
@@ -25,6 +27,16 @@ def group_tools(declared: Any) -> tuple[ToolGroup, ...] | None:
             service, short = _service(name)
             groups.setdefault(service, []).append(short)
     return tuple(ToolGroup(service, tuple(tools)) for service, tools in groups.items())
+
+
+def split_tools(declared: Any) -> tuple[str, ...]:
+    """List an `allowed-tools` value: a list, or a text split at commas and spaces."""
+    if isinstance(declared, list):
+        found = [str(item) for item in declared]
+    else:
+        text = "" if declared is None else str(declared)
+        found = [part for piece in _split(text) for part in _SPACED.findall(piece)]
+    return tuple(name.strip() for name in found if name.strip())
 
 
 def _split(text: str) -> list[str]:

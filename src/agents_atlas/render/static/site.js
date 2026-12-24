@@ -40,10 +40,10 @@
   /* side tree: a page carries the items of its own plugin, the others are filled when opened */
   function fill(list, plugin) {
     let out = '';
-    for (const kind of ['skill', 'agent']) {
+    for (const kind of ['command', 'skill', 'agent']) {
       const found = atlas.find.filter((f) => f.g === plugin && f.k === kind);
       if (!found.length) continue;
-      out += `<li class="tree-label">${kind === 'skill' ? 'Skills' : 'Agents'} <span class="count">${found.length}</span></li>`;
+      out += `<li class="tree-label">${{ command: 'Commands', skill: 'Skills', agent: 'Agents' }[kind]} <span class="count">${found.length}</span></li>`;
       out += found.map((f) => `<li><a class="ref ${kind}" href="${address(f)}">${icon(kind)}<span>${escape(f.n)}</span></a></li>`).join('');
     }
     list.innerHTML = out;

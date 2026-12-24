@@ -23,6 +23,7 @@ from .model import (
     Relation,
     RelationKind,
     Skill,
+    SlashCommand,
     Step,
     ToolGroup,
 )
@@ -50,6 +51,7 @@ __all__ = [
     "RelationKind",
     "RepositoryError",
     "Skill",
+    "SlashCommand",
     "Step",
     "ToolGroup",
     "__version__",

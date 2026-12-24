@@ -199,7 +199,9 @@ class _GuideLinks:
             (
                 ref
                 for ref, item in self.ctx.items.items()
-                if not item.plugin.external and item.data.source in wanted
+                if not item.plugin.external
+                and item.data.source in wanted
+                and item.data.source.endswith(".md")
             ),
             None,
         )

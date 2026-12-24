@@ -1,12 +1,14 @@
 """The drawings of who calls whom: the Flow page, the Map of a plugin and the Flow of a skill.
 
-A drawing has one column per kind of node: scripts of other repositories, skills and agents. All
+A drawing has one column per kind of node: scripts of other repositories, skills and agents; slash
+commands start the work as skills do, so they share the column of the skills, before them. All
 positions are computed here; `static/flow.js` repeats the vertical part when files are opened or
 nodes are filtered out, so the two must stay alike. The same relations are also listed, which is
 what small screens show.
 """
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from math import ceil
 
@@ -19,6 +21,7 @@ from ._format import (
     counted,
     headline,
     installable,
+    named_kinds,
     plural,
     relative_to_plugin,
     skill_folders,
@@ -278,7 +281,7 @@ class SkillFlow:
 
 def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
     """Build the data of the Flow page."""
-    plugins = [plugin for plugin in ctx.model.plugins if plugin.skills or plugin.agents]
+    plugins = [p for p in ctx.model.plugins if any(found for _, found in p.by_kind())]
     shown = _starts_with_mentions(ctx, list(ctx.items))
     blocks = [
         Block(
@@ -289,14 +292,15 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
         )
         for number, plugin in enumerate(plugins)
     ]
-    lead = "Which skill calls which agent"
+    lead = f"Which {named_kinds(ctx.kinds, 'skill')} calls which agent"
     if ctx.scripts:
         lead += ", and which scripts come from another repository"
     note = None
     if not blocks:
-        note = "There is no skill or agent to draw."
+        note = f"There is no {named_kinds(ctx.kinds, 'skill', 'agent')} to draw."
     elif not any(wire.kind != "mentions" for block in blocks for wire in _lines(block.graph)):
-        note = "No skill or agent calls another one or a script."
+        kinds = named_kinds(ctx.kinds, "skill", "agent")
+        note = f"No {kinds} calls another one or a script."
     name, every, icon = _filter_words(plugins)
     return FlowPage(
         filter_name=name,
@@ -316,7 +320,15 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
 
 
 def _counts(plugin: Plugin) -> str:
-    return ", ".join(counted([(len(plugin.skills), "skill"), (len(plugin.agents), "agent")]))
+    return ", ".join(
+        counted(
+            [
+                (len(plugin.slash_commands), "command"),
+                (len(plugin.skills), "skill"),
+                (len(plugin.agents), "agent"),
+            ]
+        )
+    )
 
 
 def _filter_words(entries: list[Plugin]) -> tuple[str, str, str]:
@@ -353,7 +365,7 @@ def skill_flow(ctx: SiteContext, links: PageLinks, item: Item) -> SkillFlow | No
                 summary=_markdown.render_inline(headline(data.summary), links=False),
             )
         )
-    called += [Called(None, _script(command), None, None, [], None) for command in _commands(item)]
+    called += [Called(None, _script(command), None, None, [], None) for command in _run_by(item)]
     return SkillFlow(ref(ctx, links, item.ref), called) if called else None
 
 
@@ -374,7 +386,7 @@ def _shows_files(graph: Graph) -> bool:
 
 def _linked(ctx: SiteContext, source: ItemRef) -> bool:
     """Whether any call, mention or script joins an item to something else."""
-    if _commands(ctx.items[source]):
+    if _run_by(ctx.items[source]):
         return True
     found = (ctx.calls, ctx.mentions, ctx.callers, ctx.mentioned_by)
     return any(relations(source) for relations in found)
@@ -384,7 +396,8 @@ def _lines(graph: Graph) -> list[Said]:
     return [said for row in graph.rows for said in (*row.calls, *row.mentions)]
 
 
-def _commands(item: Item) -> tuple[Command, ...]:
+def _run_by(item: Item) -> tuple[Command, ...]:
+    """The commands of other repositories that an item runs."""
     return item.data.commands if isinstance(item.data, Skill) else ()
 
 
@@ -420,7 +433,7 @@ def _edges(ctx: SiteContext, links: PageLinks, own: list[ItemRef]) -> list[_Edge
                 places = [_place(ctx, links, r) for r in same]
                 step = next((place.step for place in places if place.step), None)
                 edges.append(_Edge(kind, source, target, places, step))
-        for command in _commands(item):
+        for command in _run_by(item):
             path = item.data.source
             place = Place(
                 texts.excerpt(command.excerpt),
@@ -476,20 +489,21 @@ def _ordered(keys: list, users: dict, place: dict[ItemRef, int]) -> list:
 def _graph(ctx: SiteContext, links: PageLinks, plugin: Plugin, prefix: str, shown: bool) -> Graph:
     own = [ref_ for ref_ in ctx.items if ref_.plugin == plugin.name]
     edges = _edges(ctx, links, own)
-    shared = {r.name for r in ctx.items if r.kind == ItemKind.SKILL}
-    shared &= {r.name for r in ctx.items if r.kind == ItemKind.AGENT}
+    named = Counter(name for name, _ in {(r.name, r.kind) for r in ctx.items})
+    shared = {name for name, kinds in named.items() if kinds > 1}
     for edge in edges:
         edge.label = _label(edge, shared)
     scripts = {
         command.command: _script(command)
         for target in own
-        for command in _commands(ctx.items[target])
+        for command in _run_by(ctx.items[target])
     }
     users: dict[object, list[ItemRef]] = {}
     for edge in edges:
         if edge.kind != "mentions":
             users.setdefault(edge.target, []).append(edge.source)
-    skills = [target for target in own if target.kind == ItemKind.SKILL]
+    # Commands come before skills: `own` lists them first, and so must those of other plugins.
+    skills = [target for target in own if target.kind != ItemKind.AGENT]
     agents = [target for target in own if target.kind == ItemKind.AGENT]
     place = {target: number for number, target in enumerate(skills)}
     outside = dict.fromkeys(
@@ -498,9 +512,12 @@ def _graph(ctx: SiteContext, links: PageLinks, plugin: Plugin, prefix: str, show
         if isinstance(edge.target, ItemRef) and edge.target.plugin != plugin.name
     )
     agents = _ordered(agents, users, place)
+    starting = sorted(
+        (t for t in outside if t.kind != ItemKind.AGENT), key=lambda t: t.kind != ItemKind.COMMAND
+    )
     columns: dict[str, list[ItemRef | str]] = {
         _SCRIPTS: _ordered(list(scripts), users, place),
-        _SKILLS: [*skills, *(t for t in outside if t.kind == ItemKind.SKILL)],
+        _SKILLS: [*skills, *starting],
         _AGENTS: [*agents, *(t for t in outside if t.kind == ItemKind.AGENT)],
     }
     listed = _rows(ctx, links, plugin, own, edges, scripts, prefix)
@@ -594,7 +611,7 @@ def _columns(
         drawn.append(
             Column(
                 kind,
-                *_column_title(kind, scripts),
+                *_column_title(kind, keys, scripts),
                 left=round(100 * x / WIDTH, 3),
                 width=round(100 * width / WIDTH, 3),
                 narrow_left=round(100 * narrow_x / NARROW, 3),
@@ -638,7 +655,14 @@ def _stack(heights: dict[str, list[float]]) -> tuple[dict[str, list[float]], flo
     return tops, inner
 
 
-def _column_title(kind: str, scripts: dict[str, ScriptNode]) -> tuple[str, str | None]:
+def _column_title(
+    kind: str, keys: list[ItemRef | str], scripts: dict[str, ScriptNode]
+) -> tuple[str, str | None]:
+    """The title of a column, which says what it holds, and where it links to."""
+    if kind == _SKILLS:
+        found = {key.kind for key in keys if isinstance(key, ItemRef)}
+        if ItemKind.COMMAND in found:
+            return "Commands and skills" if ItemKind.SKILL in found else "Commands", None
     if kind != _SCRIPTS:
         return kind.capitalize(), None
     repositories = sorted({script.repository for script in scripts.values()})

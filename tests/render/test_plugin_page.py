@@ -2,6 +2,7 @@ import unittest
 
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
+    COMMAND_FILES,
     FULL_FILES,
     LOOSE_FILES,
     MIXED_FILES,
@@ -128,6 +129,25 @@ class PluginFactsTests(SiteCase):
         files = {PLUGIN: '{"name": "hollow"}'}
 
         self.assertEqual(self.facts(files, "plugins/hollow.html"), [])
+
+
+class CommandPluginPageTests(SiteCase):
+    def test_commands_have_a_table_before_the_skills_and_a_fact(self):
+        page = read_page(self.build(COMMAND_FILES), "plugins/cafe.html")
+
+        self.assertEqual(page.sections()[:4], ["map", "commands", "skills", "agents"])
+        table = page.find("section", id="commands")[0].text
+        self.assertIn("CommandUses", table)
+        self.assertIn("order", table)
+        self.assertIn("Commands1", "".join(page.find("dl", cls="facts")[0].text.split()))
+
+    def test_a_plugin_with_only_commands_is_not_said_to_be_empty(self):
+        page = read_page(
+            self.build({PLUGIN: manifest("cafe"), "commands/go.md": "x"}), "plugins/cafe.html"
+        )
+
+        self.assertNotIn("no skills or agents", page.text())
+        self.assertEqual(page.sections(), ["map", "commands"])
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ from agents_atlas.model import ItemKind, ItemRef
 from agents_atlas.render._context import SiteContext
 from agents_atlas.render._options import SiteOptions
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
-from render.support import FULL_FILES, MIXED_FILES, RICH_FILES, SiteCase
+from render.support import COMMAND_FILES, FULL_FILES, MIXED_FILES, RICH_FILES, SiteCase
 
 BREW = ItemRef("cafe", ItemKind.SKILL, "brew")
 GRINDER = ItemRef("cafe", ItemKind.AGENT, "grinder")
@@ -115,6 +115,26 @@ class SkillFolderContextTests(SiteCase):
 
     def test_a_lone_plugin_still_names_the_site_beside_folders(self):
         self.assertEqual(self.context(MIXED_FILES).site_name, "cafe")
+
+
+class CommandLookupTests(SiteCase):
+    def test_a_link_to_the_manifest_does_not_reach_a_command_written_in_it(self):
+        files = {PLUGIN: manifest("cafe", commands={"go": {"content": "x"}})}
+        ctx = self.context(files)
+
+        self.assertEqual(ctx.sources_near(ctx.model.plugins[0]), {})
+
+    def test_a_slash_names_the_command_and_no_slash_the_skill(self):
+        files = {**COMMAND_FILES, "commands/brew.md": "x"}
+        ctx = self.context(files)
+        plugin = ctx.model.plugins[0]
+
+        found = {t: ctx.lookup(t, plugin).kind for t in ("brew", "/brew", "/cafe:brew", "order")}
+
+        self.assertEqual(
+            found,
+            {"brew": "skill", "/brew": "command", "/cafe:brew": "command", "order": "command"},
+        )
 
 
 if __name__ == "__main__":

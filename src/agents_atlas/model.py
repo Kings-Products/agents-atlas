@@ -29,6 +29,8 @@ class ItemKind(StrEnum):
 
     SKILL = "skill"
     AGENT = "agent"
+    COMMAND = "command"
+    """A slash command of a plugin, not a `Command` of another repository."""
 
 
 class RelationKind(StrEnum):
@@ -40,7 +42,7 @@ class RelationKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ItemRef:
-    """Points at a skill or an agent of a plugin."""
+    """Points at a skill, an agent or a slash command of a plugin."""
 
     plugin: str
     kind: ItemKind
@@ -84,7 +86,10 @@ class Relation:
 
 @dataclass(frozen=True, slots=True)
 class Command:
-    """A command line tool of another repository that a skill runs, as a config rule says."""
+    """A command line tool of another repository that a skill runs, as a config rule says.
+
+    It has nothing to do with a slash command of a plugin, which is a `SlashCommand`.
+    """
 
     command: str
     repository: str
@@ -153,6 +158,22 @@ class Skill:
 
 
 @dataclass(slots=True)
+class SlashCommand(Skill):
+    """A slash command of a plugin: a prompt run by name, as `/plugin:name`.
+
+    Claude Code treats it as a skill kept in one file, so it has all a skill has; `commands` are
+    the tools of other repositories it runs, as for a skill.
+    """
+
+    argument_hint: str | None = None
+    """What to write after the name."""
+    allowed_tools: tuple[str, ...] = ()
+    """Tools it may use without asking."""
+    model: str | None = None
+    """`None` runs on the model of the session."""
+
+
+@dataclass(slots=True)
 class Agent:
     """An agent read from `agents/<file>.md`."""
 
@@ -199,6 +220,18 @@ class Plugin:
     evals: list[Eval] = field(default_factory=list)
     kind: PluginKind = PluginKind.PLUGIN
     """Left out of the JSON form of a plugin."""
+    slash_commands: list[SlashCommand] = field(default_factory=list)
+    """Left out of the JSON form when there is none."""
+
+    def by_kind(
+        self,
+    ) -> tuple[tuple[ItemKind, list[SlashCommand] | list[Skill] | list[Agent]], ...]:
+        """Its items by kind, in the order the site lists them."""
+        return (
+            (ItemKind.COMMAND, self.slash_commands),
+            (ItemKind.SKILL, self.skills),
+            (ItemKind.AGENT, self.agents),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,6 +284,8 @@ def _plugin_dict(plugin: Plugin) -> dict[str, Any]:
     data = _jsonable(asdict(plugin))
     if plugin.kind is PluginKind.PLUGIN:
         del data["kind"]
+    if not plugin.slash_commands:
+        del data["slash_commands"]
     return data
 
 

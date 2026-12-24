@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TypeVar
 
-from ..model import Model, Plugin, PluginKind, Step
+from ..model import ItemKind, Model, Plugin, PluginKind, Step
 
 ENTRY_TITLES = {PluginKind.PLUGIN: "Plugin", PluginKind.FOLDER: "Skill folder"}
 """What a page calls each kind of entry of the model."""
@@ -81,6 +81,28 @@ def nonzero(counts: Iterable[tuple[int, _Counted]]) -> list[tuple[int, _Counted]
 def counted(counts: Iterable[tuple[int, str]]) -> list[str]:
     """`2 skills`, `1 agent`, from (number, word) pairs; a count of zero is left out."""
     return [plural(number, word) for number, word in nonzero(counts)]
+
+
+def named_kinds(present: Sequence[ItemKind], *kinds: str, joiner: str = "or") -> str:
+    """The kinds of item as a sentence names them: `command, skill or agent`.
+
+    Args:
+        present: The kinds the site has.
+        kinds: The other kinds the sentence names. On a site with slash commands, only those it
+            has are kept, after the commands.
+        joiner: The word before the last one.
+    """
+    found = list(kinds)
+    if ItemKind.COMMAND in present:
+        found = [ItemKind.COMMAND.value, *(kind for kind in kinds if kind in present)]
+    if len(found) == 1:
+        return found[0]
+    return f"{', '.join(found[:-1])} {joiner} {found[-1]}"
+
+
+def plural_kinds(named: str) -> str:
+    """`command, skill or agent` in the plural: `commands, skills or agents`."""
+    return re.sub(r"(command|skill|agent)", r"\1s", named)
 
 
 def plural(number: int, word: str) -> str:

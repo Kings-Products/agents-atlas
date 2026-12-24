@@ -5,7 +5,17 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from ..model import Agent, Command, ItemKind, ItemRef, Model, Plugin, Relation, RelationKind, Skill
+from ..model import (
+    Agent,
+    Command,
+    ItemKind,
+    ItemRef,
+    Model,
+    Plugin,
+    Relation,
+    RelationKind,
+    Skill,
+)
 from . import _markdown
 from ._format import LOCAL_SERVICES, installable
 from ._images import GuideImages
@@ -16,7 +26,7 @@ from ._wiki import Guides
 
 @dataclass(frozen=True, slots=True)
 class Item:
-    """A skill or agent with the plugin that holds it."""
+    """A skill, agent or slash command with the plugin that holds it."""
 
     ref: ItemRef
     plugin: Plugin
@@ -40,7 +50,7 @@ class SiteContext:
     outgoing: dict[tuple[ItemRef, RelationKind], list[Relation]]
     incoming: dict[tuple[ItemRef, RelationKind], list[Relation]]
     scripts: dict[str, list[tuple[ItemRef, Command]]]
-    """Commands of other repositories, by name, with the skills that run each."""
+    """Commands of other repositories, by name, with the items that run each."""
     guides: Guides | None = None
     """None when the site has no guide."""
     images: GuideImages | None = None
@@ -94,12 +104,17 @@ class SiteContext:
             images=GuideImages(guides.tree) if guides else None,
         )
 
+    @cached_property
+    def kinds(self) -> list[ItemKind]:
+        """The kinds of item the site has at least one of."""
+        return [kind for kind in ItemKind if self.of_kind(kind)]
+
     def links(self, here: str) -> PageLinks:
         """Link builder of the page at `here`."""
         return PageLinks(self.pages, here, self.options.base_url)
 
     def of_kind(self, kind: ItemKind) -> list[Item]:
-        """Every skill or every agent, in the order of the plugins."""
+        """Every item of one kind, in the order of the plugins."""
         return [item for item in self.items.values() if item.ref.kind == kind]
 
     def written_in(self, relation: Relation) -> Item:
@@ -158,7 +173,7 @@ class SiteContext:
             own = {
                 item.data.source: ref
                 for ref, item in self.items.items()
-                if ref.plugin == plugin.name
+                if ref.plugin == plugin.name and _has_own_file(item)
             }
             taken = any(shared[path] != ref for path, ref in own.items())
             self.near_cache[plugin.name] = {**shared, **own} if taken else shared
@@ -173,7 +188,8 @@ class SiteContext:
             self.source_cache[key] = {
                 item.data.source: ref
                 for ref, item in self.items.items()
-                if item.plugin.repository == plugin.repository
+                if _has_own_file(item)
+                and item.plugin.repository == plugin.repository
                 and (
                     plugin.repository
                     or (
@@ -201,28 +217,36 @@ class SiteContext:
         return sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
 
     def lookup(self, text: str, plugin: Plugin) -> ItemRef | None:
-        """The skill or agent a code span of `plugin` names, when there is no doubt about it.
+        """The item a code span of `plugin` names, when there is no doubt about it.
 
+        A slash before the name prefers a slash command, and no slash a skill or agent.
         `namespace:name` names an item of that plugin. A bare name is an item of the same plugin,
         or the only one of the site with that name when the name has a hyphen or a colon.
         """
         name = text.removeprefix("/")
+        slashed = name != text
         namespace, separator, rest = name.partition(":")
         if separator:
             owners = [other for other in self.model.plugins if other.namespace == namespace]
-            found = self._named(rest, owners)
+            found = self._meant(rest, owners, slashed)
             if len(found) == 1:
                 return found[0]
-        own = self._named(name, [plugin])
+        own = self._meant(name, [plugin], slashed)
         if own:
             return own[0]
         if "-" not in name and ":" not in name:
             return None
-        found = self._named(name, self.model.plugins)
+        found = self._meant(name, self.model.plugins, slashed)
         return found[0] if len(found) == 1 else None
 
+    def _meant(self, name: str, plugins: Iterable[Plugin], slashed: bool) -> list[ItemRef]:
+        """The items a name may mean: with a slash, only the commands when there is one."""
+        found = self._named(name, plugins)
+        commands = [ref for ref in found if ref.kind is ItemKind.COMMAND]
+        return commands if slashed and commands else found
+
     def _named(self, name: str, plugins: Iterable[Plugin]) -> list[ItemRef]:
-        """The items of those plugins with this name; a skill comes before an agent."""
+        """The items of those plugins with this name; a skill, then an agent, then a command."""
         return [
             ref
             for plugin in plugins
@@ -232,9 +256,14 @@ class SiteContext:
 
 
 def _items(plugin: Plugin) -> Iterable[Item]:
-    for kind, found in ((ItemKind.SKILL, plugin.skills), (ItemKind.AGENT, plugin.agents)):
+    for kind, found in plugin.by_kind():
         for data in found:
             yield Item(ItemRef(plugin.name, kind, data.name), plugin, data)
+
+
+def _has_own_file(item: Item) -> bool:
+    """Whether the item is a file, not a text written in a manifest."""
+    return item.data.source.endswith(".md")
 
 
 def _services(item: Item) -> set[str]:

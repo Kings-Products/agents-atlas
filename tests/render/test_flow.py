@@ -11,6 +11,7 @@ from agents_atlas.render._flow import build_flow_page
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
     AGENTS_ONLY_FILES,
+    COMMAND_FILES,
     FULL_FILES,
     LOOSE_FILES,
     MIXED_FILES,
@@ -987,6 +988,50 @@ class FlowWithoutOneKindTests(SiteCase):
 
     def test_the_legends_of_a_site_without_skills_name_none(self):
         self.assert_legends(AGENTS_ONLY_FILES, "Agent", "Skill")
+
+
+class CommandFlowTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.site = self.build(COMMAND_FILES)
+        self.page = read_page(self.site, "flow.html")
+
+    def test_commands_come_first_in_the_column_of_the_skills_which_says_so(self):
+        column = self.page.find("div", cls="fcol")[1]
+        kinds = [
+            "command" if "command" in node.classes else "skill"
+            for node in self.page.find("li", cls="fnode")
+            if node.classes & {"command", "skill"}
+        ]
+
+        self.assertIn("Commands and skills", column.text)
+        self.assertEqual(kinds, ["command", "skill"])
+        self.assertIn("CommandSkillAgent", self.page.find("ul", cls="legend")[0].text)
+
+    def test_the_counts_and_the_words_name_commands(self):
+        self.assertIn("1 command, 1 skill, 2 agents", self.page.text())
+        self.assertIn("Which command or skill calls which agent", self.page.text())
+
+    def test_a_column_of_commands_alone_is_named_after_them(self):
+        files = {
+            PLUGIN: manifest("cafe"),
+            "commands/go.md": "Run the `grinder` agent.\n",
+            "agents/grinder.md": agent("grinder"),
+        }
+        (self.root / "skills/brew/SKILL.md").unlink()
+        (self.root / "commands/order.md").unlink()
+        (self.root / "agents/idle.md").unlink()
+
+        page = read_page(self.build(files), "plugins/cafe.html")
+
+        titles = [e.text.strip() for e in page.find("p", cls="label")]
+        self.assertIn("Commands", titles)
+
+    def test_the_flow_of_a_command_starts_with_its_own_kind(self):
+        page = read_page(self.site, "commands/order.html")
+
+        start = page.find("div", cls="node")[0]
+        self.assertEqual(start.classes, {"node", "command"})
 
 
 if __name__ == "__main__":

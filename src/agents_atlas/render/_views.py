@@ -8,15 +8,19 @@ from ._context import SiteContext
 from ._format import Day, model_logo, model_name
 from ._links import PageLinks
 
-KIND_TITLES = {ItemKind.SKILL: "Skill", ItemKind.AGENT: "Agent"}
+KIND_TITLES = {ItemKind.SKILL: "Skill", ItemKind.AGENT: "Agent", ItemKind.COMMAND: "Command"}
 
 
 class SectionId(StrEnum):
     """The sections of a page; each has the template `templates/sections/<id>.html`."""
 
     AGENTS = "agents"
+    ALLOWED = "allowed"
     ASK = "ask"
+    CALL = "call"
     CALLED_BY = "called-by"
+    COMMANDS = "commands"
+    """The slash commands of a plugin; `SCRIPTS` are the commands of other repositories."""
     EVALS = "evals"
     FILES = "files"
     FLOW = "flow"
@@ -39,7 +43,7 @@ class SectionId(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Ref:
-    """The name of a plugin, skill folder, skill or agent, linked to its page."""
+    """The name of a plugin, skill folder, skill, agent or command, linked to its page."""
 
     kind: str
     name: str
@@ -104,7 +108,7 @@ class Section:
 
 @dataclass(frozen=True, slots=True)
 class TreeGroup:
-    """The skills or the agents of a plugin in the sidebar."""
+    """The items of one kind of a plugin in the sidebar."""
 
     title: str
     entries: list[tuple[Ref, bool]]
@@ -195,7 +199,7 @@ class Shell:
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:
-    """The linked name of a skill or agent."""
+    """The linked name of a skill, agent or command."""
     return Ref(str(target.kind), target.name, links.item(target))
 
 

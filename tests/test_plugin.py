@@ -137,20 +137,6 @@ class ComponentFileTests(RepoCase):
 
         self.assertEqual(plugin.skills[0].files, ("reference.md", "scripts/go.sh"))
 
-    def test_the_files_of_a_commands_folder_are_counted(self):
-        model = self.read(
-            {
-                PLUGIN: manifest(commands="./commands/"),
-                "commands/a.md": "a",
-                "commands/sub/b.md": "b",
-            }
-        )
-
-        self.assertEqual(
-            self.problems(model),
-            [("commands", "commands are not supported yet: 2 not read")],
-        )
-
     def test_evals_is_not_read_when_another_folder_is_set(self):
         plugin = self.plugin(
             {
@@ -160,6 +146,106 @@ class ComponentFileTests(RepoCase):
         )
 
         self.assertEqual(plugin.evals, [])
+
+
+class CommandReadTests(RepoCase):
+    def commands(self, files, **options):
+        return {c.name: c for c in self.plugin(files, **options).slash_commands}
+
+    def test_a_command_is_named_by_its_path_and_not_by_its_front_matter(self):
+        commands = self.commands(
+            {
+                "commands/review.md": "---\nname: other\n---\nGo.\n",
+                "commands/db/migrate.md": "x",
+                "commands/README.md": "x",
+                "commands/notes.txt": "x",
+            }
+        )
+
+        self.assertEqual(list(commands), ["README", "db:migrate", "review"])
+
+    def test_a_folder_with_a_skill_file_is_one_command(self):
+        files = {"commands/db/seed/SKILL.md": "x", "commands/db/seed/notes.md": "x"}
+        model = self.read({PLUGIN: manifest(), **files})
+
+        found = model.plugins[0].slash_commands
+        self.assertEqual(
+            [(command.name, command.files) for command in found], [("db:seed", ("notes.md",))]
+        )
+        self.assertEqual(model.problems, [])
+
+    def test_the_front_matter_gives_what_the_command_page_shows(self):
+        front = (
+            "---\ndescription: Ships it.\nargument-hint: [branch]\n"
+            "allowed-tools: Bash(git add:*), Read Grep\nmodel: opus\n---\n## 1. Go\n"
+        )
+
+        command = self.commands({"commands/ship.md": front})["ship"]
+
+        self.assertEqual(
+            (command.description, command.argument_hint, command.allowed_tools, command.model),
+            ("Ships it.", "[branch]", ("Bash(git add:*)", "Read", "Grep"), "opus"),
+        )
+        self.assertEqual([step.title for step in command.steps], ["Go"])
+
+    def test_without_a_description_the_first_line_stands_for_it_with_no_problem(self):
+        model = self.read({PLUGIN: manifest(), "commands/a.md": "\n# Do the thing\n\nNow.\n"})
+
+        self.assertEqual(model.plugins[0].slash_commands[0].description, "Do the thing")
+        self.assertEqual(model.problems, [])
+
+    def test_excluded_and_linked_commands_are_not_read(self):
+        self.write({"outside.md": "x"}, root=self.tmp)
+        (self.root / "commands").mkdir()
+        (self.root / "commands/link.md").symlink_to(self.tmp / "outside.md")
+
+        commands = self.commands(
+            {"commands/skip.md": "x", "agents-atlas.yml": "exclude: [commands/skip.md]"}
+        )
+
+        self.assertEqual(commands, {})
+
+    def test_a_command_named_as_a_skill_is_listed_and_reported(self):
+        model = self.read(
+            {PLUGIN: manifest(), "skills/brew/SKILL.md": skill(), "commands/brew.md": "x"}
+        )
+
+        self.assertEqual(len(model.plugins[0].slash_commands), 1)
+        self.assertEqual(
+            self.problems(model),
+            [
+                (
+                    "commands/brew.md",
+                    "a skill is also named brew: /demo:brew runs this command, not the skill",
+                )
+            ],
+        )
+
+    def test_the_commands_of_the_config_rules_are_found_in_a_command_too(self):
+        config = "commands:\n  - prefix: kit\n    repository: acme/scripts\n"
+
+        command = self.commands(
+            {"agents-atlas.yml": config, "commands/go.md": "Run `kit seal`.\n"}
+        )["go"]
+
+        self.assertEqual([found.command for found in command.commands], ["kit seal"])
+
+    def test_an_eval_tagged_with_a_command_belongs_to_it(self):
+        plugin = self.plugin(
+            {
+                "commands/go.md": "x",
+                "evals/first/prompt.md": "---\ntags: [go]\n---\nGo.\n",
+            }
+        )
+
+        self.assertEqual(plugin.slash_commands[0].evals, ("first",))
+
+    def test_the_json_form_has_commands_only_when_there_are_any(self):
+        without = self.read({PLUGIN: manifest()}).to_dict()["plugins"][0]
+        self.write({"commands/go.md": "x"})
+
+        self.assertNotIn("slash_commands", without)
+        self.assertEqual(self.read().to_dict()["plugins"][0]["slash_commands"][0]["name"], "go")
 
 
 class SkillFolderReadTests(RepoCase):

@@ -1,7 +1,14 @@
 import unittest
 
 from helpers import PLUGIN, agent, manifest, skill
-from render.support import RICH_FILES, SiteCase, read_page
+from render.support import (
+    COMMAND_FILES,
+    RICH_FILES,
+    SiteCase,
+    broken_links,
+    html_problems,
+    read_page,
+)
 
 
 class ItemPageTests(SiteCase):
@@ -150,6 +157,41 @@ class TaskEntryTests(SiteCase):
                 self.assertNotIn("[", section.text)
         labels = [e.attrs["aria-label"] for e in page.find("span", cls="box")]
         self.assertEqual(labels, ["To do", "Done"] * 4)
+
+
+class CommandPageTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.site = self.build(COMMAND_FILES)
+        self.page = read_page(self.site, "commands/order.html")
+
+    def test_it_says_how_to_call_it_and_copies_the_call(self):
+        copy = self.page.find("button", data_copy="/cafe:order")
+
+        self.assertEqual(len(copy), 1)
+        self.assertIn("After the name: [drink]", self.page.text())
+
+    def test_it_shows_its_tools_model_instructions_and_what_it_calls(self):
+        allowed = [e.text.strip() for e in self.page.find("ul", cls="allowed")]
+
+        self.assertEqual(" ".join(allowed[0].split()), "Bash(kit seal:*) Read")
+        self.assertEqual(
+            self.page.sections(),
+            ["call", "allowed", "flow", "scripts", "mentions", "instructions"],
+        )
+        self.assertIn("haiku", self.page.text())
+        self.assertIn("Run the grinder agent", self.page.text())
+
+    def test_the_pages_it_relates_to_name_it(self):
+        agent_page = read_page(self.site, "agents/grinder.html")
+        skill_page = read_page(self.site, "skills/brew.html")
+
+        self.assertIn("order", agent_page.find("section", id="called-by")[0].text)
+        self.assertIn("order", skill_page.find("section", id="used-by")[0].text)
+        self.assertEqual(broken_links(self.site), [])
+        self.assertEqual(
+            html_problems((self.site / "commands/order.html").read_text(encoding="utf-8")), []
+        )
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import unittest
 
 from helpers import PLUGIN, manifest, skill
-from render.support import LOOSE_FILES, RICH_FILES, SiteCase, search_data
+from render.support import COMMAND_FILES, LOOSE_FILES, RICH_FILES, SiteCase, search_data
 
 
 class SearchDataTests(SiteCase):
@@ -36,6 +36,16 @@ class SearchDataTests(SiteCase):
             ("folder", "Skill folder", "folders/Design-templates.html"),
         )
         self.assertEqual(entries["card-grid"]["g"], folder["u"])
+
+
+class CommandSearchTests(SiteCase):
+    def test_a_command_is_found_by_its_call(self):
+        entries = search_data(self.build(COMMAND_FILES))
+
+        found = next(entry for entry in entries if entry["k"] == "command")
+        self.assertEqual((found["n"], found["u"]), ("order", "commands/order.html"))
+        self.assertIn("/cafe:order", found["t"])
+        self.assertEqual([e["s"] for e in entries if e["k"] == "script"], ["Used by order"])
 
 
 if __name__ == "__main__":
