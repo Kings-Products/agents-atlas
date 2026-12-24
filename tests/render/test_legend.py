@@ -106,6 +106,15 @@ class CommandFormTests(SiteCase):
 
         self.assertIn("run by name as /plugin:name or /name.", self.form(files))
 
+    def test_a_plugin_without_commands_does_not_show_its_way(self):
+        files = {
+            **SKILLS_ONLY_FILES,
+            "agents-atlas.yml": "slash_commands: [{path: .claude/commands, name: team}]",
+            **FOLDER_COMMAND_FILES,
+        }
+
+        self.assertIn("run by name as /name.", self.form(files))
+
 
 class CommandLegendTests(SiteCase):
     def test_commands_have_their_row_with_an_example(self):
