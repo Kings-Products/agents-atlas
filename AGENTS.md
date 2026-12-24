@@ -208,10 +208,15 @@ builds the site from the wiki with Zensical into `build/docs-site` and checks it
 | Module | Role |
 |---|---|
 | `docs/__main__.py` | Gets the wiki (`DOCS_WIKI`, or a clone of the published one), builds and checks |
-| `docs/wiki.py` | The sidebar and the conversion of wiki links |
-| `docs/llms.py` | The site as text ([llms.txt](https://llmstxt.org)): a Markdown copy of each page as `index.md` beside its HTML, `llms.txt` (the list of the copies) and `llms-full.txt` (all pages in one file) |
-| `docs/checks.py` | Empty pages, anchors, README links, the text copies, the CLI option tables of `CLI.md` and the key tables of `Configuration.md` |
+| `docs/wiki.py` | The sidebar, the conversion of wiki links and the description of each page |
+| `docs/checks.py` | Empty pages, anchors, README links, the pages of the text files, the pointers to them, the CLI option tables of `CLI.md` and the key tables of `Configuration.md` |
+| `docs/theme/main.html` | The line under each title that points an AI to the text of the page |
 | `docs/assets/`, `docs/config.yml`, `docs/logo.svg` | Theme; `icon.svg` is the product icon at 24 px and up, `favicon.svg` the 16 px one |
+
+The site is also published as text ([llms.txt](https://llmstxt.org)) by the `llmstxt` plugin of
+Zensical, which `python -m docs` configures from the sidebar: a Markdown copy of each page as
+`index.md` beside its HTML, `llms.txt`, `llms-full.txt` and the `describedby` and `alternate` links
+of each head.
 
 A new command, option or config key fails the build until its wiki page lists it. So does a page with
 no paragraph under its title: its first sentence describes the page in `llms.txt`. A text change goes

@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from agents_atlas._markdown import summary
+
 from . import DocsError
 
 LOGO_URL = "https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/logo.svg"
@@ -118,21 +120,33 @@ def navigation(pages: list[Page]) -> list[dict]:
     return entries
 
 
-def copy_path(path: str) -> str:
-    """Path, in the built site, of the Markdown copy of the page of the source file `path`."""
-    stem = path.removesuffix(".md")
-    return path if posixpath.basename(stem) == "index" else f"{stem}/index.md"
+def describe(markdown: str, page: Page) -> str:
+    """The first sentence of the paragraph under the title of a page, without its links.
+
+    Raises:
+        DocsError: If the page has no paragraph under its title.
+    """
+    lead = re.sub(r"\A# .*", "", markdown).strip().split("\n\n", 1)[0]
+    if not lead or re.match(r"#|\||```|~~~|>|!|<|[-*+] |\d+\. ", lead):
+        raise DocsError(f"{page.name}.md has no paragraph under its title, to describe it")
+    return summary(re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", lead))
 
 
-def convert(text: str, page: Page, pages: list[Page], base: str = "") -> tuple[str, list[Anchor]]:
+def llms_sections(pages: list[Page], descriptions: list[str]) -> dict[str, list]:
+    """The `sections` of `llms.txt`: those of the sidebar, the pages above them under "Docs"."""
+    sections: dict[str, list] = {}
+    for page, description in zip(pages, descriptions, strict=True):
+        sections.setdefault(page.section or "Docs", []).append({page.path: description})
+    return sections
+
+
+def convert(text: str, page: Page, pages: list[Page]) -> tuple[str, list[Anchor]]:
     """Turns the wiki links of a page into links between the files of the site.
 
     Args:
         text: Markdown of the wiki page.
         page: The page the text belongs to.
         pages: Every page of the site.
-        base: Address of the site. With it, the links are absolute ones to the Markdown copies and
-            nothing that only the theme reads is added.
 
     Returns:
         The converted Markdown and the links to headings it holds.
@@ -145,7 +159,7 @@ def convert(text: str, page: Page, pages: list[Page], base: str = "") -> tuple[s
     folder = posixpath.dirname(page.path) or "."
 
     def address_of(link: str) -> str:
-        if link == LOGO_URL and not base:
+        if link == LOGO_URL:
             return f"{posixpath.relpath('logo.svg', folder)}){{ .atlas-logo }}"
         if re.match(r"[a-z][a-z+.-]*:", link):
             return f"{link})"
@@ -155,8 +169,6 @@ def convert(text: str, page: Page, pages: list[Page], base: str = "") -> tuple[s
             raise DocsError(f"{page.name}.md links to {link!r}, which is not a page of the sidebar")
         if anchor:
             anchors.append(Anchor(page, target, anchor))
-        if base:
-            return f"{base}{copy_path(target.path)}{mark}{anchor})"
         relative = posixpath.relpath(target.path, folder) if name else ""
         return f"{relative}{mark}{anchor})"
 

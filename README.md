@@ -44,6 +44,9 @@ agents-atlas inspect path/to/repo -o model.json
 > The [site](https://kings-products.github.io/agents-atlas/) has the complete documentation: getting started,
 > features, commands and configuration.
 
+To have an AI set the tool up, give it
+[the documentation in one file](https://kings-products.github.io/agents-atlas/llms-full.txt).
+
 ## Author
 
 <table>

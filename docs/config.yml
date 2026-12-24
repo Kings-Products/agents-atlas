@@ -1,4 +1,4 @@
-# Theme of the documentation site. `python -m docs` adds `docs_dir`, `site_dir` and `nav`.
+# Theme of the documentation site. `python -m docs` adds `docs_dir`, `site_dir`, `nav` and `plugins`.
 site_name: Agents Atlas
 site_description: Generates a static reference documentation site from Claude Code plugins, skills, agents and commands.
 site_url: https://kings-products.github.io/agents-atlas/
@@ -6,6 +6,7 @@ repo_url: https://github.com/Kings-Products/agents-atlas
 repo_name: Kings-Products/agents-atlas
 
 theme:
+  custom_dir: theme
   language: en
   font: false
   logo: assets/icon.svg
@@ -34,9 +35,6 @@ theme:
 
 extra_css:
   - assets/docs.css
-
-plugins:
-  - search
 
 markdown_extensions:
   - admonition

@@ -12,8 +12,7 @@ import sys
 from pathlib import Path
 
 from . import DocsError, checks
-from .llms import write_llms
-from .wiki import Anchor, Page, convert, navigation, read_sidebar
+from .wiki import Anchor, Page, convert, describe, llms_sections, navigation, read_sidebar
 
 WIKI_URL = "https://github.com/Kings-Products/agents-atlas.wiki.git"
 
@@ -35,12 +34,16 @@ def _wiki(build: Path) -> Path:
     return target
 
 
+def _setting(config: str, key: str) -> str:
+    return re.search(rf"^{key}: (.+)$", config, re.M)[1]
+
+
 def prepare(wiki: Path, build: Path) -> tuple[list[Page], list[Anchor]]:
     """Writes the site sources and the Zensical configuration into `build`.
 
     Args:
         wiki: Folder of the wiki.
-        build: Folder that receives `pages/` and `mkdocs.yml`.
+        build: Folder that receives `pages/`, `theme/` and `mkdocs.yml`.
 
     Returns:
         The pages of the site and their links to headings.
@@ -52,19 +55,33 @@ def prepare(wiki: Path, build: Path) -> tuple[list[Page], list[Anchor]]:
     sources = build / "pages"
     shutil.rmtree(sources, ignore_errors=True)
     shutil.copytree(_DOCS / "assets", sources / "assets")
+    shutil.copytree(_DOCS / "theme", build / "theme", dirs_exist_ok=True)
     shutil.copy(_DOCS / "logo.svg", sources)
     anchors: list[Anchor] = []
+    descriptions: list[str] = []
     for page in pages:
         text = (wiki / f"{page.name}.md").read_text(encoding="utf-8")
         if not re.search(r"^[^#\s]", text, re.M):
             raise DocsError(f"{page.name}.md has no text")
         converted, found = convert(text, page, pages)
         anchors += found
+        descriptions.append(describe(converted, page))
         target = sources / page.path
         target.parent.mkdir(exist_ok=True)
         target.write_text(converted, encoding="utf-8")
     theme = (_DOCS / "config.yml").read_text(encoding="utf-8")
-    generated = f"docs_dir: pages\nsite_dir: docs-site\nnav: {json.dumps(navigation(pages))}\n"
+    site_url, repo_url = _setting(theme, "site_url"), _setting(theme, "repo_url")
+    llmstxt = {
+        "full_output": "llms-full.txt",
+        "markdown_description": f"[All pages in one file]({site_url}llms-full.txt), "
+        f"[GitHub repository]({repo_url}).",
+        "sections": llms_sections(pages, descriptions),
+    }
+    plugins = ["search", {"llmstxt": llmstxt}]
+    generated = (
+        f"docs_dir: pages\nsite_dir: docs-site\nnav: {json.dumps(navigation(pages))}\n"
+        f"plugins: {json.dumps(plugins)}\n"
+    )
     (build / "mkdocs.yml").write_text(theme + generated, encoding="utf-8")
     return pages, anchors
 
@@ -82,10 +99,6 @@ def _build_site(build: Path, pages: list[Page]) -> None:
     raise DocsError(f"empty or incomplete pages after {_ATTEMPTS} builds: {', '.join(missing)}")
 
 
-def _setting(config: str, key: str) -> str:
-    return re.search(rf"^{key}: (.+)$", config, re.M)[1]
-
-
 def _build() -> None:
     _BUILD.mkdir(exist_ok=True)
     wiki = _wiki(_BUILD)
@@ -101,10 +114,8 @@ def _build() -> None:
     checks.check_anchors(anchors, _BUILD / "pages", site)
     config = (_DOCS / "config.yml").read_text(encoding="utf-8")
     site_url = _setting(config, "site_url")
-    name, description = _setting(config, "site_name"), _setting(config, "site_description")
-    repo_url = _setting(config, "repo_url")
-    write_llms(wiki, site, pages, site_url, repo_url, name, description)
     checks.check_text_copies(site, site_url, pages)
+    checks.check_text_pointers(site, site_url, pages)
     files = [_ROOT / "README.md", _ROOT / "CONTRIBUTING.md"]
     checks.check_site_links(files, site_url, site)
     print(f"Built {len(pages)} pages into {site}")
