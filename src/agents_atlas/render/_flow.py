@@ -69,6 +69,11 @@ _NARROW_PLACES = {
     False: {_SKILLS: (24, 260), _AGENTS: (446, 260)},
     True: {_SCRIPTS: (12, 200), _SKILLS: (265, 200), _AGENTS: (518, 200)},
 }
+# A drawing of agents only has its one column at the left, so that the lines between them, which
+# leave it to the right, have the rest of the width to stay apart.
+_LONE = {_AGENTS: (72, 260)}
+_NARROW_LONE = {_AGENTS: (24, 260)}
+_LONE_BULGE = 600
 # Characters of a name that surely fit in one line of a node, at the narrowest drawing.
 _CHARS = {False: 21, True: 20}
 _TOP = 45
@@ -545,6 +550,12 @@ def _graph(ctx: SiteContext, links: PageLinks, plugin: Plugin, prefix: str, show
     return Graph(plugin.name, height, drawn, wires, rows, unlinked, mentions, shown, None)
 
 
+def _lone(columns: dict[str, list[ItemRef | str]]) -> bool:
+    """Whether agents are all there is to draw."""
+    # Only skills and commands run scripts, so this column empty means no script either.
+    return not columns[_SKILLS]
+
+
 def _columns(
     ctx: SiteContext,
     links: PageLinks,
@@ -581,8 +592,8 @@ def _columns(
     for kind, keys in columns.items():
         if kind not in _PLACES[wide] or not keys:
             continue
-        x, width = _PLACES[wide][kind]
-        narrow_x, narrow_width = _NARROW_PLACES[wide][kind]
+        x, width = (_LONE if _lone(columns) else _PLACES[wide])[kind]
+        narrow_x, narrow_width = (_NARROW_LONE if _lone(columns) else _NARROW_PLACES[wide])[kind]
         places = iter(tops[kind])
         nodes = []
         for key, tall, full in zip(keys, heights[kind], every[kind], strict=True):
@@ -686,7 +697,8 @@ def _wires(
     nodes = [node for column in drawn for node in column.nodes]
     at = {key: number for number, key in enumerate(keys)}
     wide = bool(columns[_SCRIPTS])
-    spans = {column.kind: _PLACES[wide][column.kind] for column in drawn}
+    lone = _lone(columns)
+    spans = {column.kind: (_LONE if lone else _PLACES[wide])[column.kind] for column in drawn}
     kind_of = {node.index: column.kind for column in drawn for node in column.nodes}
     ordered = [
         (number, edge)
@@ -723,7 +735,10 @@ def _wires(
         middle = _HEAD / 2 + _LINE / 2
         y1 = round(nodes[a].y + middle + shift[number, "a"], 1)
         y2 = round(nodes[b].y + middle + shift[number, "b"], 1)
-        if kind_of[a] == kind_of[b]:
+        if lone:
+            out = round(min(_LONE_BULGE, 14 + abs(y1 - y2) * 0.8), 1)
+            c1, c2 = x1 + out, x2 + out
+        elif kind_of[a] == kind_of[b]:
             out = _bulge(kind_of[a], wide, abs(y1 - y2), number)
             c1, c2 = x1 + out, x2 + out
         else:

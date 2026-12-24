@@ -124,6 +124,9 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
 - A site without guides is byte for byte what it was without the feature: what only guides need,
   `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.
+- A list of a plugin page or of the sidebar with many rows starts short, with a button for the rest;
+  the tables also get a filter that looks at every row. `site.js` builds all of it, with `MANY` and
+  `FIRST`, so the HTML holds every row and no control.
 - A count of zero is never shown, and a kind the site does not have gets no legend, filter or Icons
   entry.
 - The only inline script is the theme init of `base.html`.
@@ -147,6 +150,8 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
   never moves an item in or out of it, nor opens it: only a new filter does, and the person.
 - Commands share the column of the skills, before them, since both start the work: the geometry
   has no case of its own for them. The column title says what it holds.
+- A drawing of agents only puts its column at the left and lets the lines between them reach across
+  the free width: at the place of the agents they would pile up at one edge.
 - A row never states that an item calls nothing while something else in it says more: who reaches
   the item, or the mentions it lists. A plugin with no line at all has no drawing, only its list.
 - Every line of a drawing has an entry in the list with the same information, and can be reached by

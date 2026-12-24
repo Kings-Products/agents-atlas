@@ -97,7 +97,7 @@ def run_page(
     size = f"--window-size={width},{height}"
     done = _headless(chrome, copy, size, "--virtual-time-budget=8000", "--dump-dom")
     found = _RESULT.search(done.stdout)
-    if done.returncode != 0 or not found:
+    if not found:
         raise RuntimeError(f"Chrome gave no result (exit {done.returncode}): {done.stderr[-400:]}")
     return json.loads(html.unescape(found.group(1)))
 
@@ -123,7 +123,7 @@ def corner_colour(chrome: str | None, page: Path, first_script: str) -> tuple[in
     shot = page.with_name("shot.png")
     shot.unlink(missing_ok=True)
     done = _headless(chrome, copy, "--virtual-time-budget=2000", f"--screenshot={shot}")
-    if done.returncode != 0 or not shot.is_file():
+    if not shot.is_file():
         raise RuntimeError(f"Chrome gave no screenshot (exit {done.returncode})")
     data, pixels, at = shot.read_bytes(), b"", 8
     while at < len(data):
@@ -137,7 +137,11 @@ def corner_colour(chrome: str | None, page: Path, first_script: str) -> tuple[in
 
 
 def _headless(chrome: str, page: Path, *flags: str) -> subprocess.CompletedProcess[str]:
-    """Run headless Chrome on a page from disk with an empty profile."""
+    """Run headless Chrome on a page from disk with an empty profile.
+
+    Its exit code says nothing about the page: on a loaded machine Chrome can write the whole
+    result and then exit with an error because closing took too long. Callers look for the result.
+    """
     with tempfile.TemporaryDirectory(prefix="agents-atlas-chrome-") as profile:
         command = [
             chrome,

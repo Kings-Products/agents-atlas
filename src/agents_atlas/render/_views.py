@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from markupsafe import Markup
+
 from ..model import ItemKind, ItemRef, Plugin
 from ._context import SiteContext
 from ._format import Day, model_logo, model_name
@@ -111,8 +113,7 @@ class TreeGroup:
     """The items of one kind of a plugin in the sidebar."""
 
     title: str
-    entries: list[tuple[Ref, bool]]
-    """Each with whether it is the current page."""
+    entries: list[Ref]
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,7 +122,6 @@ class TreePlugin:
 
     ref: Ref
     path: str
-    current: bool
     open: bool
     has_items: bool
     groups: list[TreeGroup] = field(default_factory=list)
@@ -181,7 +181,8 @@ class Shell:
     current: str
     """Path of the page."""
     tree_label: str
-    tree: list[TreePlugin]
+    tree: Markup
+    """The list of plugins of the sidebar, already drawn; empty without plugins."""
     footer: str
     repository: Source | None
     guides: str | None = None
