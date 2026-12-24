@@ -129,19 +129,104 @@ class AgentPathTests(RepoCase):
         self.assertEqual(plugin.agents, [])
 
 
-class UnsupportedTests(RepoCase):
-    def test_commands_are_one_problem_with_their_count(self):
-        model = self.read({PLUGIN: manifest(), "commands/a.md": "a", "commands/db/b.md": "b"})
+class CommandKeyTests(RepoCase):
+    def names(self, model):
+        return [command.name for command in model.plugins[0].slash_commands]
 
-        self.assertEqual(
-            self.problems(model), [("commands", "commands are not supported yet: 2 not read")]
+    def test_listed_folders_and_files_replace_the_default_folder(self):
+        model = self.read(
+            {
+                PLUGIN: manifest(commands=["./extra/", "./more/lone.md"]),
+                "commands/default.md": "x",
+                "extra/sub/leaf.md": "x",
+                "more/lone.md": "x",
+                "more/other.md": "x",
+            }
         )
 
-    def test_commands_declared_in_the_manifest_are_counted(self):
-        model = self.read({PLUGIN: manifest(commands={"a": {"content": "x"}})})
+        self.assertEqual(self.names(model), ["lone", "sub:leaf"])
 
-        self.assertIn("1 not read", model.problems[0].reason)
+    def test_an_excluded_file_is_not_read_even_when_listed_or_mapped(self):
+        config = {"agents-atlas.yml": "exclude: [more]"}
+        for commands in ("./more/a.md", {"a": {"source": "./more/a.md"}}):
+            with self.subTest(commands=commands):
+                model = self.read({**config, PLUGIN: manifest(commands=commands), "more/a.md": "x"})
 
+                self.assertEqual(self.names(model), [])
+
+    def test_the_entry_of_the_marketplace_adds_to_the_manifest(self):
+        model = self.read(
+            {
+                MARKETPLACE: marketplace({"name": "demo", "source": "./demo", "commands": "./b/"}),
+                "demo/.claude-plugin/plugin.json": manifest(commands="./a/"),
+                "demo/a/one.md": "x",
+                "demo/b/two.md": "x",
+            }
+        )
+
+        self.assertEqual(self.names(model), ["one", "two"])
+
+    def test_a_map_names_each_command_and_its_settings_win_over_the_file(self):
+        model = self.read(
+            {
+                PLUGIN: manifest(
+                    commands={
+                        "go": {"source": "./text/file.md", "description": "From the map."},
+                        "about": {"content": "Explain it.", "argumentHint": "[topic]"},
+                    }
+                ),
+                "commands/default.md": "x",
+                "text/file.md": "---\ndescription: From the file.\nmodel: opus\n---\nGo.\n",
+            }
+        )
+
+        about, go = model.plugins[0].slash_commands
+        self.assertEqual(
+            (go.name, go.description, go.model, go.source),
+            ("go", "From the map.", "opus", "text/file.md"),
+        )
+        self.assertEqual(
+            (about.name, about.body, about.argument_hint, about.source),
+            ("about", "Explain it.", "[topic]", ".claude-plugin/plugin.json"),
+        )
+
+    def test_the_calls_of_an_inline_command_are_at_the_line_of_its_entry(self):
+        lines = ["{", '"name": "demo",', '"commands": {', '"go": {"content": "Run `grinder`."}}}']
+
+        model = self.read({PLUGIN: "\n".join(lines), "agents/grinder.md": agent()})
+
+        found = model.relations[0]
+        self.assertEqual(
+            (found.kind, found.file, found.line), ("calls", ".claude-plugin/plugin.json", 4)
+        )
+
+    def test_an_entry_that_cannot_be_read_is_reported_and_left_out(self):
+        model = self.read(
+            {
+                PLUGIN: manifest(
+                    commands={
+                        "both": {"source": "./a.md", "content": "x"},
+                        "neither": {},
+                        "out": {"source": "../a.md"},
+                        "gone": {"source": "./gone.md"},
+                    }
+                )
+            }
+        )
+
+        self.assertEqual(self.names(model), [])
+        reasons = " | ".join(reason for _, reason in self.problems(model))
+        for part in ("'both' must have", "'neither' must have", "not inside", "file not found"):
+            with self.subTest(part=part):
+                self.assertIn(part, reasons)
+
+    def test_a_listed_path_that_is_not_there_is_reported(self):
+        model = self.read({PLUGIN: manifest(commands="./nowhere/")})
+
+        self.assertEqual(self.problems(model), [("nowhere", "listed commands path not found")])
+
+
+class UnsupportedTests(RepoCase):
     def test_case_yaml_and_grouped_evals_are_one_problem_each(self):
         model = self.read(
             {

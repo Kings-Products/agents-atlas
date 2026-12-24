@@ -1,7 +1,12 @@
 {% from "partials/graph.html" import graph, legend, views %}
-<div class="flow-tools" data-flow-tools><div class="flow-row js-only">{{ views() }}{% if section.data.mention_count %}<button type="button" class="chip" data-mentions aria-pressed="false">Show mentions</button>{% endif %}</div>
-{{ legend(section.data.columns|selectattr('kind', 'equalto', 'scripts')|list) }}
+{% if not section.data.lineless %}
+<div class="flow-tools" data-flow-tools><div class="flow-row js-only">{{ views() }}{% if section.data.mention_count %}<button type="button" class="chip" data-mentions aria-pressed="{{ 'true' if section.data.mentions_shown else 'false' }}">Show mentions</button>{% endif %}</div>
+{# A group of folders names the kinds it holds, and agents when it draws a plugin's. #}
+{% set drawn = section.data.columns|map(attribute='kind')|list %}
+{% set other = ['agent'] if 'agents' in drawn else [] %}
+{{ legend(shell.kinds if page.kind != 'folder' or (page.kinds == ['skill'] and other) else page.kinds + other, 'scripts' in drawn) }}
 </div>
+{% endif %}
 <div class="fgroup" data-graph="{{ section.data.name }}">
 {{ graph(section.data) }}
 </div>

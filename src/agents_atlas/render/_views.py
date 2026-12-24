@@ -3,20 +3,26 @@
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from ..model import ItemKind, ItemRef
+from markupsafe import Markup
+
+from ..model import ItemKind, ItemRef, Plugin
 from ._context import SiteContext
 from ._format import Day, model_logo, model_name
 from ._links import PageLinks
 
-KIND_TITLES = {ItemKind.SKILL: "Skill", ItemKind.AGENT: "Agent"}
+KIND_TITLES = {ItemKind.SKILL: "Skill", ItemKind.AGENT: "Agent", ItemKind.COMMAND: "Command"}
 
 
 class SectionId(StrEnum):
     """The sections of a page; each has the template `templates/sections/<id>.html`."""
 
     AGENTS = "agents"
+    ALLOWED = "allowed"
     ASK = "ask"
+    CALL = "call"
     CALLED_BY = "called-by"
+    COMMANDS = "commands"
+    """The slash commands of a plugin; `SCRIPTS` are the commands of other repositories."""
     EVALS = "evals"
     FILES = "files"
     FLOW = "flow"
@@ -39,7 +45,7 @@ class SectionId(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Ref:
-    """The name of a plugin, skill or agent, linked to its page."""
+    """The name of a plugin, skill folder, skill, agent or command, linked to its page."""
 
     kind: str
     name: str
@@ -104,11 +110,10 @@ class Section:
 
 @dataclass(frozen=True, slots=True)
 class TreeGroup:
-    """The skills or the agents of a plugin in the sidebar."""
+    """The items of one kind of a plugin in the sidebar."""
 
     title: str
-    entries: list[tuple[Ref, bool]]
-    """Each with whether it is the current page."""
+    entries: list[Ref]
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,7 +122,6 @@ class TreePlugin:
 
     ref: Ref
     path: str
-    current: bool
     open: bool
     has_items: bool
     groups: list[TreeGroup] = field(default_factory=list)
@@ -177,25 +181,32 @@ class Shell:
     current: str
     """Path of the page."""
     tree_label: str
-    tree: list[TreePlugin]
+    tree: Markup
+    """The list of plugins of the sidebar, already drawn; empty without plugins."""
     footer: str
     repository: Source | None
     guides: str | None = None
     """Link to the Guides page; None on a site without guides."""
+    folders: bool = False
+    """Whether the site has skill folders."""
+    tree_name: str = "Plugins"
+    """What the list of the sidebar holds, for who does not see it."""
     guide_tree: list[GuideTree] | None = None
     """Takes the place of the plugins in the sidebar; only on the pages of Guides."""
     icon: str | None = None
     """Image beside the site name; None for the drawing of the product."""
+    kinds: list[ItemKind] = field(default_factory=list)
+    """The kinds of item the site has at least one of."""
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:
-    """The linked name of a skill or agent."""
+    """The linked name of a skill, agent or command."""
     return Ref(str(target.kind), target.name, links.item(target))
 
 
-def plugin_ref(links: PageLinks, name: str) -> Ref:
-    """The linked name of a plugin."""
-    return Ref("plugin", name, links.plugin(name))
+def plugin_ref(links: PageLinks, plugin: Plugin) -> Ref:
+    """The linked name of a plugin or skill folder."""
+    return Ref(str(plugin.kind), plugin.name, links.plugin(plugin.name))
 
 
 def model_view(model: str | None) -> Model:

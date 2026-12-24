@@ -13,11 +13,12 @@
 {% block main %}
 <div class="wide home">
 <header class="hero"><h1>{{ page.title }}</h1><p class="lead">{{ page.lead }}</p>
+{% if page.totals %}
 <ul class="totals">
 {% for total in page.totals %}
 <li>{{ icon(total.kind) }}<strong>{{ total.number }}</strong> {{ total.label }}</li>
 {% endfor %}
-</ul></header>
+</ul>{% endif %}</header>
 {% if page.install %}
 <div class="install"><p class="label">Add the {{ page.marketplace }} marketplace</p>{{ copy(page.install) }}</div>
 {% endif %}
@@ -29,13 +30,18 @@
 {% endif %}
 </nav>
 {% endif %}
-<div class="finder"><label class="field">{{ icon('search') }}<span class="sr">Find a skill or agent</span><input type="search" data-find placeholder="Find a skill or agent" autocomplete="off"></label>
-<button type="button" class="btn filter-toggle" data-filter-toggle aria-expanded="false" aria-controls="filters"><span data-filter-name>Filter</span>{{ icon('chevron') }}</button>
+{% if page.plugins %}
+<div class="finder"><label class="field">{{ icon('search') }}<span class="sr">{{ page.find }}</span><input type="search" data-find placeholder="{{ page.find }}" autocomplete="off"></label>
+<button type="button" class="btn filter-toggle" data-filter-toggle aria-expanded="false" aria-controls="filters"{% if not (page.kinds or page.access) %} hidden{% endif %}><span data-filter-name>Filter</span>{{ icon('chevron') }}</button>
 <div class="filter-pop" id="filters" hidden>
+{% if page.kinds %}
 {{ chips('kind', 'Type', page.kinds) }}
+{% endif %}
 {% if page.access %}
 {{ chips('access', 'Access', page.access) }}
-<p class="filter-note">On a skill, access is what the agents it calls can reach.</p>
+{% if page.kinds %}
+<p class="filter-note">{{ page.access_note }}</p>
+{% endif %}
 {% endif %}
 </div>
 <fieldset class="view"><legend class="sr">Show items as</legend><label><input type="radio" name="view" value="list" autocomplete="off" checked><span>List</span></label><label><input type="radio" name="view" value="cards" autocomplete="off"><span>Cards</span></label></fieldset></div>
@@ -43,9 +49,9 @@
 <div class="accs">
 {% for plugin in page.plugins %}
 <section class="acc" data-acc="{{ plugin.key }}">
-<h2><button type="button" data-acc-btn aria-expanded="false" aria-controls="acc-{{ loop.index }}">{# #}<span class="ref plugin">{{ icon('plugin') }}<span>{{ plugin.ref.name }}</span></span>
+<h2><button type="button" data-acc-btn aria-expanded="false" aria-controls="acc-{{ loop.index }}">{# #}<span class="ref {{ plugin.ref.kind }}">{{ icon(plugin.ref.kind) }}<span>{{ plugin.ref.name }}</span></span>
 <span class="acc-count">{% for count in plugin.counts %}<span>{{ count }}</span>{% endfor %}</span>{{ icon('chevron') }}<span class="acc-say">{{ plugin.summary }}</span>{% if plugin.version %}<span class="acc-version">Version {{ plugin.version }}</span>{% endif %}</button></h2>
-<div class="acc-body" id="acc-{{ loop.index }}" hidden><p class="acc-links"><a href="{{ plugin.ref.href }}">Open the plugin page</a>{{ source(plugin.source) }}</p>
+<div class="acc-body" id="acc-{{ loop.index }}" hidden><p class="acc-links"><a href="{{ plugin.ref.href }}">Open the {{ plugin.ref.kind }} page</a>{{ source(plugin.source) }}</p>
 {% if plugin.note %}
 <p class="muted acc-note">{{ plugin.note }}</p>
 {% endif %}
@@ -61,5 +67,8 @@
 {% endfor %}
 </div>
 <div class="empty" data-empty hidden><h2>Nothing matches</h2><button type="button" class="btn" data-clear>Clear filters</button></div>
+{% else %}
+<p class="note muted">This marketplace lists no plugins.</p>
+{% endif %}
 </div>
 {% endblock %}

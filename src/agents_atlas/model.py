@@ -16,11 +16,21 @@ YamlMapping: TypeAlias = dict[str, Any]
 """A mapping read from YAML and kept as written, with string keys."""
 
 
+class PluginKind(StrEnum):
+    """What an entry of `Model.plugins` is."""
+
+    PLUGIN = "plugin"
+    FOLDER = "folder"
+    """A group of folders of items outside any plugin: it cannot be installed."""
+
+
 class ItemKind(StrEnum):
     """What a named item of a plugin is."""
 
     SKILL = "skill"
     AGENT = "agent"
+    COMMAND = "command"
+    """A slash command of a plugin, not a `Command` of another repository."""
 
 
 class RelationKind(StrEnum):
@@ -32,7 +42,7 @@ class RelationKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ItemRef:
-    """Points at a skill or an agent of a plugin."""
+    """Points at a skill, an agent or a slash command of a plugin."""
 
     plugin: str
     kind: ItemKind
@@ -76,7 +86,10 @@ class Relation:
 
 @dataclass(frozen=True, slots=True)
 class Command:
-    """A command line tool of another repository that a skill runs, as a config rule says."""
+    """A command line tool of another repository that a skill runs, as a config rule says.
+
+    It has nothing to do with a slash command of a plugin, which is a `SlashCommand`.
+    """
 
     command: str
     repository: str
@@ -145,6 +158,22 @@ class Skill:
 
 
 @dataclass(slots=True)
+class SlashCommand(Skill):
+    """A slash command of a plugin: a prompt run by name, as `/plugin:name`.
+
+    Claude Code treats it as a skill kept in one file, so it has all a skill has; `commands` are
+    the tools of other repositories it runs, as for a skill.
+    """
+
+    argument_hint: str | None = None
+    """What to write after the name."""
+    allowed_tools: tuple[str, ...] = ()
+    """Tools it may use without asking."""
+    model: str | None = None
+    """`None` runs on the model of the session."""
+
+
+@dataclass(slots=True)
 class Agent:
     """An agent read from `agents/<file>.md`."""
 
@@ -167,12 +196,12 @@ class Agent:
 
 @dataclass(slots=True)
 class Plugin:
-    """A plugin, read from a folder or only listed by the marketplace."""
+    """A plugin, read from a folder or only listed by the marketplace, or a group of folders."""
 
     name: str
-    """The name of the marketplace entry, which installs it."""
-    namespace: str
-    """The name of its manifest, which prefixes its skills and agents."""
+    """The name of the marketplace entry, which installs it, or the name of the folder."""
+    namespace: str | None
+    """The name of its manifest, which prefixes its skills and agents; `None` for a folder."""
     version: str | None
     description: str | None
     folder: str | None
@@ -189,6 +218,20 @@ class Plugin:
     skills: list[Skill] = field(default_factory=list)
     agents: list[Agent] = field(default_factory=list)
     evals: list[Eval] = field(default_factory=list)
+    kind: PluginKind = PluginKind.PLUGIN
+    """Left out of the JSON form of a plugin."""
+    slash_commands: list[SlashCommand] = field(default_factory=list)
+    """Left out of the JSON form when there is none."""
+
+    def by_kind(
+        self,
+    ) -> tuple[tuple[ItemKind, list[SlashCommand] | list[Skill] | list[Agent]], ...]:
+        """Its items by kind, in the order the site lists them."""
+        return (
+            (ItemKind.COMMAND, self.slash_commands),
+            (ItemKind.SKILL, self.skills),
+            (ItemKind.AGENT, self.agents),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,10 +274,19 @@ class Model:
             "repository": self.repository,
             "ref": self.ref,
             "marketplace": asdict(self.marketplace) if self.marketplace else None,
-            "plugins": [_jsonable(asdict(plugin)) for plugin in self.plugins],
+            "plugins": [_plugin_dict(plugin) for plugin in self.plugins],
             "relations": [relation.to_dict() for relation in self.relations],
             "problems": [asdict(problem) for problem in self.problems],
         }
+
+
+def _plugin_dict(plugin: Plugin) -> dict[str, Any]:
+    data = _jsonable(asdict(plugin))
+    if plugin.kind is PluginKind.PLUGIN:
+        del data["kind"]
+    if not plugin.slash_commands:
+        del data["slash_commands"]
+    return data
 
 
 def _jsonable(value: Any) -> Any:

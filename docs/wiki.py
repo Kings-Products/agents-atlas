@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from agents_atlas._markdown import summary
+
 from . import DocsError
 
 LOGO_URL = "https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/logo.svg"
@@ -116,6 +118,26 @@ def navigation(pages: list[Page]) -> list[dict]:
             entries.append({page.section: sections[page.section]})
         sections[page.section].append({page.title: page.path})
     return entries
+
+
+def describe(markdown: str, page: Page) -> str:
+    """The first sentence of the paragraph under the title of a page, without its links.
+
+    Raises:
+        DocsError: If the page has no paragraph under its title.
+    """
+    lead = re.sub(r"\A# .*", "", markdown).strip().split("\n\n", 1)[0]
+    if not lead or re.match(r"#|\||```|~~~|>|!|<|[-*+] |\d+\. ", lead):
+        raise DocsError(f"{page.name}.md has no paragraph under its title, to describe it")
+    return summary(re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", lead))
+
+
+def llms_sections(pages: list[Page], descriptions: list[str]) -> dict[str, list]:
+    """The `sections` of `llms.txt`: those of the sidebar, the pages above them under "Docs"."""
+    sections: dict[str, list] = {}
+    for page, description in zip(pages, descriptions, strict=True):
+        sections.setdefault(page.section or "Docs", []).append({page.path: description})
+    return sections
 
 
 def convert(text: str, page: Page, pages: list[Page]) -> tuple[str, list[Anchor]]:

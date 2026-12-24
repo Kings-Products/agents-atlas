@@ -1,4 +1,4 @@
-"""Agents Atlas: reference documentation generated from a Claude Code plugin repository.
+"""Agents Atlas: reference documentation generated from Claude Code extensions.
 
 The public API is `read_repository`, which reads a repository folder into a `Model`, and the model
 types it returns.
@@ -18,10 +18,12 @@ from .model import (
     Marketplace,
     Model,
     Plugin,
+    PluginKind,
     Problem,
     Relation,
     RelationKind,
     Skill,
+    SlashCommand,
     Step,
     ToolGroup,
 )
@@ -43,11 +45,13 @@ __all__ = [
     "Marketplace",
     "Model",
     "Plugin",
+    "PluginKind",
     "Problem",
     "Relation",
     "RelationKind",
     "RepositoryError",
     "Skill",
+    "SlashCommand",
     "Step",
     "ToolGroup",
     "__version__",

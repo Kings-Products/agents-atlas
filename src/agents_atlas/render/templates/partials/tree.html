@@ -1,0 +1,13 @@
+{% from "partials/macros.html" import icon, ref %}
+{% for plugin in tree %}
+<li class="tree-plugin"><div class="tree-head">{{ ref(plugin.ref) }}
+{%- if plugin.has_items %}<button type="button" data-tree="{{ plugin.path }}" aria-expanded="{{ 'true' if plugin.open else 'false' }}" aria-label="Items of {{ plugin.ref.name }}">{{ icon('chevron') }}</button>{% endif %}</div>
+<ul{% if not plugin.open %} hidden{% endif %}>
+{% for group in plugin.groups %}
+<li class="tree-label">{{ group.title }} <span class="count">{{ group.entries|length }}</span></li>
+{% for item in group.entries %}
+<li>{{ ref(item) }}</li>
+{% endfor %}
+{% endfor %}
+</ul></li>
+{% endfor %}

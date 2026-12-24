@@ -5,11 +5,11 @@ from pathlib import Path
 
 from . import _gitinfo
 from ._config import CONFIG_NAME, Config, ConfigError, load_config, parse_config
-from ._discovery import Found, Listing, discover
+from ._discovery import Found, Listing, RepositoryError, discover
 from ._files import FileError, Tree
-from ._plugin import Document, read_items
+from ._plugin import Document, FolderId, read_items
 from ._relations import find_relations
-from .model import Marketplace, Model, Plugin
+from .model import Marketplace, Model, Plugin, PluginKind
 
 
 def read_repository(
@@ -18,7 +18,10 @@ def read_repository(
     config: Path | None = None,
     plugin_paths: Mapping[str, Path] | None = None,
 ) -> Model:
-    """Read a marketplace or plugin repository folder into a model. No network is used.
+    """Read the folder of a repository into a model. No network is used.
+
+    Folders of items outside plugins, those the config names or else the usual ones of a
+    repository with no plugin, are listed after the plugins and are enough without any.
 
     Args:
         root: The repository folder.
@@ -31,16 +34,17 @@ def read_repository(
         The model. A file that cannot be used is listed in `problems` and never fails the run.
 
     Raises:
-        ConfigError: The config file is invalid.
-        RepositoryError: The folder is not a marketplace nor a plugin, or `plugin_paths` does not
-            fit it.
+        ConfigError: The config file is invalid, or a folder it names cannot be used.
+        RepositoryError: The folder is not a marketplace nor a plugin and has no folder of items,
+            there is no plugin and no folder with an item to list, or `plugin_paths` does not fit
+            it.
     """
     root = root.resolve()
     tree = Tree(root, [])
     settings = read_config(root, config)
     tree.exclude = settings.exclude
     repository = repository or _gitinfo.repository_name(root)
-    listing, found = discover(tree, repository, plugin_paths or {})
+    listing, found = discover(tree, repository, plugin_paths or {}, settings)
     model = Model(repository=repository, ref=_gitinfo.commit_sha(root), problems=tree.problems)
     model.marketplace = _marketplace(listing, repository)
     histories: dict[Path, dict[str, str]] = {}
@@ -54,20 +58,40 @@ def read_repository(
 
     history(tree)
     documents: list[Document] = []
+    listed: set[FolderId] = set()
     for item in found:
         plugin = _plugin(item, listing)
         if item.tree:
             dates = history(item.tree)
-            items = read_items(item.tree, item, dates, settings.commands)
+            items = read_items(item.tree, item, dates, settings.commands, listed)
+            found_items = items.skills or items.agents or items.slash_commands
+            if item.kind is PluginKind.FOLDER and not found_items:
+                continue
             plugin.skills, plugin.agents, plugin.evals = items.skills, items.agents, items.evals
-            plugin.updated = dates.get(item.folder)
+            plugin.slash_commands = items.slash_commands
+            changed = [dates.get(path) for path in item.sources.paths or (item.folder,)]
+            plugin.updated = max(filter(None, changed), default=None)
             where = item.tree.root
             plugin.ref = model.ref if where == root else _gitinfo.commit_sha(where)
             documents.extend(items.documents)
         model.plugins.append(plugin)
+    grouped = any(item.kind is PluginKind.FOLDER for item in found)
+    if not model.plugins and (grouped or settings.lists_folders):
+        raise _nothing_to_list(settings, tree)
     model.relations = find_relations(documents)
     model.problems.sort(key=lambda item: (item.plugin or "", item.path, item.reason))
     return model
+
+
+def _nothing_to_list(settings: Config, tree: Tree) -> RepositoryError:
+    reasons = "".join(f"\n{problem.path}: {problem.reason}" for problem in tree.problems)
+    if settings.skills and not (settings.agents or settings.slash_commands):
+        where = "no skill to list in the skill folders of the config"
+    elif settings.lists_folders:
+        where = "nothing to list in the folders of the config"
+    else:
+        where = "nothing to list in the folders of skills, agents and commands"
+    return RepositoryError(f"no plugin, and {where}, in {tree.root}{reasons}")
 
 
 def read_config(root: Path, config: Path | None = None) -> Config:
@@ -116,7 +140,10 @@ def _plugin(found: Found, listing: Listing | None) -> Plugin:
         repository=found.repository,
         external=found.external,
         read=found.tree is not None,
-        install=f"claude plugin install {found.name}@{listing.name}" if listing else None,
+        install=f"claude plugin install {found.name}@{listing.name}"
+        if listing and found.kind is PluginKind.PLUGIN
+        else None,
         updated=None,
         ref=None,
+        kind=found.kind,
     )

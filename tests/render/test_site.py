@@ -1,10 +1,19 @@
 import json
+import re
 import unittest
 
 from agents_atlas.model import Marketplace, Model, Plugin
+from agents_atlas.render import build_site
+from agents_atlas.render._options import OptionsError
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
+    AGENTS_ONLY_FILES,
+    COMMANDS_ONLY_FILES,
     FULL_FILES,
+    HOLLOW_FILES,
+    LOOSE_FILES,
+    MIXED_FILES,
+    SKILLS_ONLY_FILES,
     SiteCase,
     broken_links,
     html_problems,
@@ -208,6 +217,107 @@ class PageContentTests(SiteCase):
         self.assertNotIn("The whole shop", skill_page)
         self.assertIn("The whole shop", plugin_page)
         self.assertNotIn("It grinds first", plugin_page)
+
+
+class SkillFolderSiteTests(SiteCase):
+    def test_a_site_with_folders_is_sound(self):
+        for files in (LOOSE_FILES, MIXED_FILES):
+            with self.subTest(files=len(files)):
+                site = self.build(files)
+
+                self.assertEqual(broken_links(site), [])
+                for page in iter_html(site):
+                    self.assertEqual(html_problems(page.read_text(encoding="utf-8")), [], page.name)
+                for entry in search_data(site):
+                    self.assertTrue((site / entry["u"]).is_file(), entry["u"])
+
+    def test_an_empty_list_of_folders_changes_nothing(self):
+        files = {PLUGIN: manifest(), "skills/brew/SKILL.md": skill()}
+
+        before = self.tree(self.build(files))
+        after = self.tree(self.build({"agents-atlas.yml": "skills: []"}))
+
+        self.assertEqual(before, after)
+
+
+class ZeroCountTests(SiteCase):
+    _ZERO = re.compile(
+        r"(?<![\w.])0 ?(plugin|skill|agent|script|file)|(Skills|Agents|Plugins) ?0(?![\w.])"
+    )
+
+    def assert_no_zero(self, files):
+        site = self.build(files)
+        for page in iter_html(site):
+            with self.subTest(page=page.name):
+                text = read_page(page.parent, page.name).text()
+
+                self.assertIsNone(self._ZERO.search(text))
+
+    def test_a_site_without_agents_shows_no_zero(self):
+        self.assert_no_zero(SKILLS_ONLY_FILES)
+
+    def test_a_site_without_skills_shows_no_zero(self):
+        self.assert_no_zero(AGENTS_ONLY_FILES)
+
+    def test_a_site_with_empty_plugins_shows_no_zero(self):
+        self.assert_no_zero(HOLLOW_FILES)
+
+
+class CommandOutputTests(SiteCase):
+    def test_an_output_that_holds_a_command_file_is_refused(self):
+        model = self.read({PLUGIN: manifest("cafe"), "commands/go.md": "x"})
+
+        with self.assertRaisesRegex(OptionsError, "which this build reads"):
+            build_site(model, self.root / "commands", source_roots=[self.root])
+
+
+class CommandsOnlyTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.site = self.build(COMMANDS_ONLY_FILES)
+
+    def page(self, path):
+        return read_page(self.site, path)
+
+    def text(self, path, tag, cls):
+        return " ".join(" ".join(e.text for e in self.page(path).find(tag, cls=cls)).split())
+
+    def test_home_counts_and_names_only_commands(self):
+        page = self.page("index.html")
+
+        self.assertEqual(self.text("index.html", "ul", "totals"), "2 plugins 2 commands")
+        self.assertEqual(page.find("button", data_pick="kind"), [])
+        self.assertIn("What each command of the shop marketplace does", page.text())
+        self.assertIn("Find a command", page.text())
+        self.assertNotIn("skill", self.text("index.html", "div", "home").lower())
+        self.assertNotIn("agent", self.text("index.html", "div", "home").lower())
+
+    def test_a_plugin_with_only_commands_is_not_empty_and_states_no_zero(self):
+        page = self.page("plugins/solo.html")
+
+        facts = "".join(self.text("plugins/solo.html", "dl", "facts").split())
+        self.assertEqual(facts, "Version1.0.0Commands2Marketplaceshop")
+        self.assertNotIn("has no", page.text())
+        self.assertEqual(page.sections(), ["install", "map", "commands"])
+
+    def test_an_empty_plugin_names_the_kinds_of_the_site(self):
+        self.assertIn("This plugin has no commands.", self.page("plugins/hollow.html").text())
+        self.assertIn("No commands", self.text("index.html", "span", "acc-count"))
+
+    def test_the_legends_and_icons_name_only_commands(self):
+        for path in ("flow.html", "plugins/solo.html"):
+            with self.subTest(path=path):
+                legend = self.text(path, "ul", "legend")
+                self.assertIn("Command", legend)
+                self.assertNotIn("Skill", legend)
+                self.assertNotIn("Agent", legend)
+        rows = [e.text for e in self.page("icons.html").find("li", cls="legend-row")]
+        self.assertEqual(len(rows), 2)
+        self.assertIn("A package of commands that is installed at once.", rows[0])
+
+    def test_flow_counts_only_the_commands(self):
+        self.assertIn("2 commands", self.text("flow.html", "header", "fhead"))
+        self.assertNotIn("skill", self.text("flow.html", "header", "fhead"))
 
 
 if __name__ == "__main__":

@@ -3,8 +3,9 @@
 from collections import Counter
 from dataclasses import dataclass
 
-from ..model import ItemKind
+from ..model import ItemKind, PluginKind
 from ._context import SiteContext
+from ._format import folder_groups, folder_noun, installable, plural_kinds, typed_name
 from ._links import PageLinks
 from ._plugin_page import ScriptRef
 from ._text import source_of
@@ -80,28 +81,48 @@ def build_icons_page(ctx: SiteContext, links: PageLinks) -> IconsPage:
 
 
 def _types(ctx: SiteContext, links: PageLinks, script: ScriptRef | None) -> list[TypeRow]:
-    plugins = ctx.model.plugins
+    plugins = installable(ctx.model.plugins)
+    folders = folder_groups(ctx.model.plugins)
     skills, agents = ctx.of_kind(ItemKind.SKILL), ctx.of_kind(ItemKind.AGENT)
-    rows = [
-        TypeRow(
-            "plugin",
-            "Plugin",
-            "A package of skills and agents that is installed at once.",
-            plugin_ref(links, plugins[0].name) if plugins else None,
-        ),
-        TypeRow(
-            "skill",
-            "Skill",
-            "Instructions the session follows when the user asks for something.",
-            ref(ctx, links, skills[0].ref) if skills else None,
-        ),
-        TypeRow(
-            "agent",
-            "Agent",
-            "A separate worker that a skill calls for one job.",
-            ref(ctx, links, agents[0].ref) if agents else None,
-        ),
-    ]
+    commands = ctx.of_kind(ItemKind.COMMAND)
+    rows = []
+    if plugins:
+        held = plural_kinds(ctx.named("skill", "agent", joiner="and"))
+        what = f"A package of {held} that is installed at once."
+        rows.append(TypeRow("plugin", "Plugin", what, plugin_ref(links, plugins[0])))
+    if folders:
+        held = [
+            word
+            for word, found in (
+                ("commands", any(folder.slash_commands for folder in folders)),
+                ("skills", any(folder.skills for folder in folders)),
+                ("agents", any(folder.agents for folder in folders)),
+            )
+            if found
+        ]
+        listed = " and ".join(filter(None, [", ".join(held[:-1]), held[-1]]))
+        where = "a folder" if len(held) == 1 else "folders"
+        what = f"{listed.capitalize()} kept in {where} of the repository, outside any plugin: "
+        title = folder_noun(ctx.model.plugins).capitalize()
+        ref_ = plugin_ref(links, folders[0])
+        rows.append(TypeRow("folder", title, f"{what}nothing to install.", ref_))
+    if commands:
+        forms = dict.fromkeys(
+            typed_name(entry, "name") if entry.kind is PluginKind.FOLDER else "/plugin:name"
+            for entry in ctx.model.plugins
+            if entry.slash_commands
+        )
+        what = f"A prompt kept in one file, run by name as {' or '.join(forms)}."
+        rows.append(TypeRow("command", "Command", what, ref(ctx, links, commands[0].ref)))
+    if skills:
+        what = "Instructions the session follows when the user asks for something."
+        rows.append(TypeRow("skill", "Skill", what, ref(ctx, links, skills[0].ref)))
+    if agents:
+        caller = ctx.named("skill")
+        what = f"A separate worker that a {caller} calls for one job."
+        if not caller:
+            what = "A separate worker that does one job."
+        rows.append(TypeRow("agent", "Agent", what, ref(ctx, links, agents[0].ref)))
     if script:
         what = f"A command of {script.repository} that a skill runs."
         rows.append(TypeRow("script", "Script", what, script=script))

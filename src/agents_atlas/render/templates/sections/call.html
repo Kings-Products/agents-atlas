@@ -1,0 +1,6 @@
+{% from "partials/macros.html" import copy %}
+<div class="call">{{ copy(section.data.copy) }}
+{% if section.data.hint %}
+<p class="muted">After the name: <code>{{ section.data.hint }}</code></p>
+{% endif %}
+</div>

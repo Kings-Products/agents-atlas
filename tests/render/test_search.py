@@ -1,7 +1,14 @@
 import unittest
 
 from helpers import PLUGIN, manifest, skill
-from render.support import RICH_FILES, SiteCase, search_data
+from render.support import (
+    COMMAND_FILES,
+    FOLDER_COMMAND_FILES,
+    LOOSE_FILES,
+    RICH_FILES,
+    SiteCase,
+    search_data,
+)
 
 
 class SearchDataTests(SiteCase):
@@ -26,6 +33,32 @@ class SearchDataTests(SiteCase):
         for forbidden in ("</", "\u2028", "\u2029"):
             self.assertNotIn(forbidden, text)
         self.assertIn("\u2028", search_data(site)[0]["t"])
+
+    def test_a_skill_folder_has_an_entry_that_is_not_a_plugin(self):
+        entries = {e["n"]: e for e in search_data(self.build(LOOSE_FILES))}
+
+        folder = entries["Design templates"]
+        self.assertEqual(
+            (folder["k"], folder["p"], folder["u"]),
+            ("folder", "Skill folder", "folders/Design-templates.html"),
+        )
+        self.assertEqual(entries["card-grid"]["g"], folder["u"])
+
+
+class CommandSearchTests(SiteCase):
+    def test_a_command_is_found_by_its_call(self):
+        entries = search_data(self.build(COMMAND_FILES))
+
+        found = next(entry for entry in entries if entry["k"] == "command")
+        self.assertEqual((found["n"], found["u"]), ("order", "commands/order.html"))
+        self.assertIn("/cafe:order", found["t"])
+        self.assertEqual([e["s"] for e in entries if e["k"] == "script"], ["Used by order"])
+
+    def test_a_command_of_no_plugin_is_found_by_its_name_alone(self):
+        entries = search_data(self.build(FOLDER_COMMAND_FILES))
+
+        found = next(entry for entry in entries if entry["k"] == "command")
+        self.assertEqual(found["t"], "Migrates. /db:migrate")
 
 
 if __name__ == "__main__":

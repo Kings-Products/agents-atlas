@@ -6,9 +6,9 @@ Loaded as a script, not fetched, so that it also works from `file://`.
 import json
 from pathlib import Path
 
-from ..model import Skill
+from ..model import ItemKind, Plugin, PluginKind, Skill
 from ._context import SiteContext
-from ._format import headline
+from ._format import entry_title, headline, typed_name
 from ._links import ASSETS_DIR
 from ._markdown import heading_titles, render_inline
 
@@ -16,26 +16,21 @@ DATA_JS = "data.js"
 
 
 def write_search_data(ctx: SiteContext, output: Path) -> None:
-    """Write the entries of every plugin, skill, agent, script and guide into the assets folder.
+    """Write the entries of every plugin, skill folder, skill, agent, command, script and guide.
+
+    They go into the assets folder.
 
     Each entry has its name (`n`), kind (`k`), address from the root of the site (`u`), summary
-    (`s`) and searched text (`t`); skills and agents also name their plugin (`p`) and its page
-    (`g`).
+    (`s`) and searched text (`t`); skills, agents and commands also name their plugin (`p`) and its
+    page (`g`). A skill folder names what it is in `p`.
     """
     pages = ctx.pages
-    entries = [
-        {
-            "n": plugin.name,
-            "k": "plugin",
-            "u": pages.plugin(plugin.name),
-            "s": _plain(plugin.description or ""),
-            "t": plugin.description or "",
-        }
-        for plugin in ctx.model.plugins
-    ]
+    entries = [_entry(ctx, plugin) for plugin in ctx.model.plugins]
     for ref, item in ctx.items.items():
         data = item.data
         phrases = data.phrases if isinstance(data, Skill) else ()
+        if ref.kind is ItemKind.COMMAND:
+            phrases = (typed_name(item.plugin, ref.name), *phrases)
         entries.append(
             {
                 "n": ref.name,
@@ -76,6 +71,19 @@ def write_search_data(ctx: SiteContext, output: Path) -> None:
     (output / ASSETS_DIR / DATA_JS).write_text(
         f"window.ATLAS={text};\n", encoding="utf-8", newline="\n"
     )
+
+
+def _entry(ctx: SiteContext, plugin: Plugin) -> dict[str, str]:
+    entry = {
+        "n": plugin.name,
+        "k": str(plugin.kind),
+        "u": ctx.pages.plugin(plugin.name),
+        "s": _plain(plugin.description or ""),
+        "t": plugin.description or "",
+    }
+    if plugin.kind is PluginKind.FOLDER:
+        entry["p"] = entry_title(ctx.model.plugins, plugin.kind)
+    return entry
 
 
 def _plain(text: str) -> str:

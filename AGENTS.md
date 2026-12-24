@@ -1,7 +1,8 @@
 # Agents Atlas
 
 Python CLI (`agents-atlas`) that reads a Claude Code plugin repository (a marketplace, or a single
-plugin) and generates a static reference site. Package `agents_atlas` under `src/`; `build` writes
+plugin, plus the folders of skills, agents and slash commands its config names; with no plugin, those
+folders or the usual ones are enough) and generates a static reference site. Package `agents_atlas` under `src/`; `build` writes
 the site and `inspect` prints the JSON model. It never calls a model nor the network: everything
 comes from the files and from git.
 
@@ -13,11 +14,11 @@ comes from the files and from git.
 | `cli.py` | Argument parsing, the `build` and `inspect` commands and their output |
 | `reader.py` | `read_repository`: runs the steps below and returns a `Model` |
 | `model.py` | Dataclasses and `StrEnum`s behind the JSON |
-| `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included) and where their manifest and entry put the items |
-| `_plugin.py` | Reads the skills, agents and evals of one plugin, and the owner of each eval |
-| `_relations.py` | Mentions and calls between skills and agents; the rules are its docstring |
+| `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included), where their manifest and entry put the items, and the groups of folders outside plugins |
+| `_plugin.py` | Reads the slash commands, skills, agents and evals of one plugin, and the owner of each eval; or the items of a group of folders |
+| `_relations.py` | Mentions and calls between slash commands, skills and agents; the rules are its docstring |
 | `_markdown.py` | Code blocks, headings, numbered steps, sections, quoted phrases and the summary sentence |
-| `_tools.py` | Groups the tools of an agent by service |
+| `_tools.py` | Splits the tools a command allows, and groups the tools of an agent by service |
 | `_commands.py` | Finds the commands named by the config rules |
 | `_config.py` | The `agents-atlas.yml` config |
 | `_files.py` | The only reader of repository files: no links, no paths outside, size and encoding checks |
@@ -33,11 +34,11 @@ Inside `render/`:
 | `_site.py` | `build_site`: renders into a temporary folder, then publishes it |
 | `_context.py` | Indexes of the model shared by every page: items, callers, services, code span lookup |
 | `_links.py` | Page paths (collision free), relative links and GitHub addresses |
-| `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, skill and agent pages, guides, Icons, and what surrounds every page |
+| `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, command, skill and agent pages, guides, Icons, and what surrounds every page |
 | `_wiki.py` | Reads the guides folder and its `_Sidebar.md` |
 | `_images.py` | The images of the guides, copied into the site |
 | `_icon.py` | Reads the icon of the config and turns it into a `data:` URI |
-| `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a skill |
+| `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a command or skill |
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |
 | `_markdown.py`, `_text.py` | Safe Markdown, and the links of a repository's text |
 | `_evals.py`, `_sources.py` | The rules of the evals table, and the raw sections of a body |
@@ -76,7 +77,54 @@ guides:
   path: wiki                       # folder of Markdown, relative to the config file
   home: 4                          # guides on Home: true (all), false (none) or the first N
 icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the product icon; same path rules
+skills:                            # folders of skills outside plugins
+  - path: design-templates         # relative to the repository root, also with --config
+    name: Design templates         # optional: default is the folder's name
+    description: ...               # optional
+agents:                            # the same entries, for folders of agents
+slash_commands:                    # and of slash commands (`commands` is taken by the scripts)
 ```
+
+## Folders outside plugins
+
+The entries of `skills`, `agents` and `slash_commands` that have one name make a group, a `Plugin`
+of the model with `kind: folder` (left out of the JSON of a plugin): no namespace, version, install
+command nor manifest. Its `folder` is the one above its folders. The keys are named as the lists of
+the model they fill.
+
+- Skills are the direct subfolders with a `SKILL.md`; agents are the other `.md` files at any depth,
+  `README.md` aside, named by their front matter alone, and one Claude Code would skip is not listed
+  (`_skip_reason`); commands are read as those of a plugin. What a plugin or an earlier group has is
+  not repeated. A skill wins over a command of its name, which is not listed. A group has at most one
+  folder of each kind.
+- With no marketplace, no `plugin.json` and none of the three keys, `.claude/{skills,agents,commands}`
+  make the group `.claude` and the same folders at the root a group named after the repository. A
+  repository with either file never looks for them. A file of that root `commands/` needs front
+  matter. In a repository folder called `.claude`, the nested group is `.claude/.claude`.
+- A group has no namespace: what is typed for one of its commands comes from `typed_name`.
+- A path that is not a real folder of the repository, a path listed twice in a key, a name already
+  used by a plugin or twice in a key, and two descriptions for one group are a `ConfigError`. A group
+  with nothing to list is a problem and is not shown; with no plugin and no group left, or nothing
+  found, the run ends with a `RepositoryError` (exit 2).
+
+## Slash commands
+
+Two things are called commands. A **slash command** is an item of a plugin (`commands/*.md`, or
+the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`,
+`Plugin.slash_commands`, "command" on the site. The **commands of the config** (`commands:`,
+`CommandRule`, `find_commands`, `_commands.py`) link scripts of other repositories and are
+"scripts" on the site. Names, texts and docs must not mix them; the public config key stays.
+
+- Claude Code treats a command file as an older form of a skill, so `SlashCommand` is a `Skill`
+  and goes through the same readers, pages and rules. What differs: the name comes from the file
+  (subfolders add `:` segments; the front matter `name` is only an alias), the path is a file, so
+  no sibling is one of its files, and it has an argument hint, allowed tools and a model.
+- Listed `commands` replace the default folder. An inline `content` of the object form has no file:
+  its lines all point at its entry in the manifest.
+- A group of folders has commands like a plugin, with no qualified name: `/name` only.
+- A command is the target of a call only when a description declares it, as a skill is: in the
+  text, "run `/x`" is mostly advice to the reader. Where a command shares its name with a skill or
+  an agent, only the slash form (or "`x` command") is the command.
 
 ## Site rules
 
@@ -84,9 +132,22 @@ icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the produ
   `render/_markdown.py` (no raw HTML, web and mail links only; the only images are raster files of
   the guides folder, copied into the site). A `guides.path` or `icon` of the repository's own config
   stays inside the repository. The icon is embedded, never a file of the site, because it may be SVG.
+- A site without groups of folders is byte for byte what it was without the feature: their words and
+  icon only show when the model holds one. A group is a "skill folder" while every group of the site
+  holds only skills, and a "folder" otherwise (`folder_noun`).
+- With slash commands, or on a site of folders alone, a sentence names only the kinds the site has
+  (`SiteContext.named`).
+- A site without slash commands shows nothing of them: their words and icon only show when the
+  model holds one, and the JSON leaves `slash_commands` out when empty. `site.css` and `site.js`
+  carry the support for every site.
 - A site without guides is byte for byte what it was without the feature: what only guides need,
   `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.
+- A list of a plugin page or of the sidebar with many rows starts short, with a button for the rest;
+  the tables also get a filter that looks at every row. `site.js` builds all of it, with `MANY` and
+  `FIRST`, so the HTML holds every row and no control.
+- A count of zero is never shown, and a kind the site does not have gets no legend, filter or Icons
+  entry.
 - The only inline script is the theme init of `base.html`.
 - Anything a theme may change is a token of the first section of `static/site.css`; contrast of the
   tokens is tested in both themes.
@@ -101,6 +162,17 @@ icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the produ
   Change the two together: heights, gaps, margins and the point where a line leaves a node.
 - A plugin with a column longer than `MAX_COLUMN` or more lines than `MAX_LINES` is only listed, and
   the page says so. Above `MAX_PLUGIN_CHIPS` plugins the filter is a `<select>`.
+- Where calls are few (`FEW_CALLS`) the Flow page, or the Map of a plugin, starts with its mentions
+  shown; the server renders that state and `flow.js` reads it from the button.
+- An item with no call, mention or script, from it or to it, is named in a fold of its plugin instead
+  of having a row; the fold starts open up to `MAX_OPEN_UNLINKED` names. The toggle of the mentions
+  never moves an item in or out of it, nor opens it: only a new filter does, and the person.
+- Commands share the column of the skills, before them, since both start the work: the geometry
+  has no case of its own for them. The column title says what it holds.
+- A drawing of agents only puts its column at the left and lets the lines between them reach across
+  the free width: at the place of the agents they would pile up at one edge.
+- A row never states that an item calls nothing while something else in it says more: who reaches
+  the item, or the mentions it lists. A plugin with no line at all has no drawing, only its list.
 - Every line of a drawing has an entry in the list with the same information, and can be reached by
   pointer and by keyboard. A click shows all the lines under the pointer, so crossing lines do not
   hide each other. Narrow windows show the list only.
@@ -136,11 +208,18 @@ builds the site from the wiki with Zensical into `build/docs-site` and checks it
 | Module | Role |
 |---|---|
 | `docs/__main__.py` | Gets the wiki (`DOCS_WIKI`, or a clone of the published one), builds and checks |
-| `docs/wiki.py` | The sidebar and the conversion of wiki links |
-| `docs/checks.py` | Empty pages, anchors, README links, the CLI option tables of `CLI.md` and the key tables of `Configuration.md` |
+| `docs/wiki.py` | The sidebar, the conversion of wiki links and the description of each page |
+| `docs/checks.py` | Empty pages, anchors, README links, the pages of the text files, the pointers to them, the CLI option tables of `CLI.md` and the key tables of `Configuration.md` |
+| `docs/theme/main.html` | The line under each title that points an AI to the text of the page |
 | `docs/assets/`, `docs/config.yml`, `docs/logo.svg` | Theme; `icon.svg` is the product icon at 24 px and up, `favicon.svg` the 16 px one |
 
-A new command, option or config key fails the build until its wiki page lists it. A text change goes
+The site is also published as text ([llms.txt](https://llmstxt.org)) by the `llmstxt` plugin of
+Zensical, which `python -m docs` configures from the sidebar: a Markdown copy of each page as
+`index.md` beside its HTML, `llms.txt`, `llms-full.txt` and the `describedby` and `alternate` links
+of each head.
+
+A new command, option or config key fails the build until its wiki page lists it. So does a page with
+no paragraph under its title: its first sentence describes the page in `llms.txt`. A text change goes
 in the wiki branch `pr-<number>` of its pull request.
 
 ## Releases

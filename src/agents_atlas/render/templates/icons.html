@@ -5,11 +5,15 @@
 <div class="wide narrow">
 {{ crumbs(page.crumbs, shell.home) }}
 <header class="head"><h1>Icons</h1><p class="lead">What each icon, colour and border means on every page.</p></header>
+{% if page.types %}
 <section id="types"><h2>Types</h2><ul class="legend-list">
 {% for row in page.types %}
 <li class="legend-row"><span class="legend-icon">{{ icon(row.icon) }}</span><div><strong>{{ row.name }}</strong><p>{{ row.what }}</p></div><div class="legend-ex">{% if row.example %}{{ ref(row.example) }}{% endif %}{% if row.script %}{{ script(row.script) }}{% endif %}</div></li>
 {% endfor %}
 </ul></section>
+{% else %}
+<p class="note muted">This marketplace lists nothing to explain yet.</p>
+{% endif %}
 {% if page.makers or page.inherit %}
 <section id="models"><h2>Models</h2>
 {% if page.makers %}

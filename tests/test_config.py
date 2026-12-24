@@ -1,7 +1,8 @@
+import unittest
 from unittest.mock import patch
 
 from agents_atlas import ConfigError
-from agents_atlas._config import load_config, parse_config
+from agents_atlas._config import ItemFolder, load_config, parse_config
 from helpers import RepoCase
 
 VALID = """\
@@ -113,3 +114,47 @@ class ConfigTests(RepoCase):
             config = parse_config("", "x")
 
         self.assertEqual(config.exclude, ("a\ufffd",))
+
+    def test_skill_folders_are_read_with_their_paths_normalised(self):
+        config = self.load("skills: [{path: ./a/b/, name: N, description: D}, {path: .}]")
+
+        self.assertEqual(
+            [(folder.path, folder.name, folder.description) for folder in config.skills],
+            [("a/b", "N", "D"), ("", None, None)],
+        )
+
+    def test_bad_skill_folders_are_refused(self):
+        for text, message in (
+            ("skills: a", "skills must be a list"),
+            ("skills: [a]", r"skills\[0\] must be a mapping"),
+            ("skills: [{name: N}]", r"skills\[0\].path must be a non-empty text"),
+            ("skills: [{path: a, title: x}]", "unknown keys: title"),
+            ("skills: [{path: a, name: 3}]", r"skills\[0\].name must be a non-empty text"),
+            ("skills: [{path: a, description: ''}]", "description must be a non-empty text"),
+            ("skills: [{path: ../a}]", "not a folder inside the repository"),
+            ("skills: [{path: /a}]", "not a folder inside the repository"),
+            ("skills: [{path: a}, {path: ./a/}]", "listed twice"),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
+                self.load(text)
+
+
+class ItemFolderListTests(unittest.TestCase):
+    def test_agents_and_slash_commands_list_folders_as_skills_does(self):
+        config = parse_config(
+            "agents: [{path: ./a/, name: n, description: d}]\nslash_commands: [{path: .}]", "c"
+        )
+
+        self.assertEqual(config.agents, (ItemFolder("a", "n", "d"),))
+        self.assertEqual(config.slash_commands, (ItemFolder(""),))
+        self.assertTrue(config.lists_folders)
+        self.assertFalse(parse_config("icon: x.svg", "c").lists_folders)
+
+    def test_a_bad_entry_names_its_list(self):
+        for text, message in (
+            ("agents: [{path: a}, {path: a/}]", r"agents\[1\].path: 'a/' is listed twice"),
+            ("slash_commands: [{}]", r"slash_commands\[0\].path"),
+            ("agents: a", "agents must be a list"),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
+                parse_config(text, "c")
