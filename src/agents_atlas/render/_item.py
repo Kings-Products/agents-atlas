@@ -11,7 +11,7 @@ from . import _sources
 from ._context import Item, SiteContext
 from ._evals import eval_rows
 from ._flow import skill_flow
-from ._format import day, headline, relative_to_plugin, service_use, step_label
+from ._format import ENTRY_TITLES, day, headline, relative_to_plugin, service_use, step_label
 from ._links import PageLinks, github_url
 from ._markdown import Heading, split_task
 from ._text import Texts, source_of
@@ -180,7 +180,7 @@ def build_item_page(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Item
         lead=texts.inline(lead),
         description=texts.inline(description, icons=False) if description else None,
         crumbs=[
-            Crumb(target.plugin, ref=plugin_ref(links, target.plugin)),
+            Crumb(target.plugin, ref=plugin_ref(links, item.plugin)),
             Crumb(f"{title}s", f"{plugin_page}#{target.kind}s"),
             Crumb(target.name),
         ],
@@ -201,7 +201,7 @@ def _facts(links: PageLinks, item: Item) -> list[Fact]:
     facts = []
     if isinstance(item.data, Agent):
         facts.append(Fact("Model", model=model_view(item.data.model)))
-    facts.append(Fact("Plugin", ref=plugin_ref(links, item.plugin.name)))
+    facts.append(Fact(ENTRY_TITLES[item.plugin.kind], ref=plugin_ref(links, item.plugin)))
     if item.plugin.version:
         facts.append(Fact("Version", item.plugin.version))
     changed = day(item.data.updated)

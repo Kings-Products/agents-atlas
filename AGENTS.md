@@ -1,7 +1,8 @@
 # Agents Atlas
 
 Python CLI (`agents-atlas`) that reads a Claude Code plugin repository (a marketplace, or a single
-plugin) and generates a static reference site. Package `agents_atlas` under `src/`; `build` writes
+plugin, plus the folders of skills its config names; those folders alone are enough) and generates a
+static reference site. Package `agents_atlas` under `src/`; `build` writes
 the site and `inspect` prints the JSON model. It never calls a model nor the network: everything
 comes from the files and from git.
 
@@ -13,8 +14,8 @@ comes from the files and from git.
 | `cli.py` | Argument parsing, the `build` and `inspect` commands and their output |
 | `reader.py` | `read_repository`: runs the steps below and returns a `Model` |
 | `model.py` | Dataclasses and `StrEnum`s behind the JSON |
-| `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included) and where their manifest and entry put the items |
-| `_plugin.py` | Reads the skills, agents and evals of one plugin, and the owner of each eval |
+| `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included), where their manifest and entry put the items, and the skill folders of the config |
+| `_plugin.py` | Reads the skills, agents and evals of one plugin, and the owner of each eval; or the skills of a skill folder |
 | `_relations.py` | Mentions and calls between skills and agents; the rules are its docstring |
 | `_markdown.py` | Code blocks, headings, numbered steps, sections, quoted phrases and the summary sentence |
 | `_tools.py` | Groups the tools of an agent by service |
@@ -76,7 +77,17 @@ guides:
   path: wiki                       # folder of Markdown, relative to the config file
   home: 4                          # guides on Home: true (all), false (none) or the first N
 icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the product icon; same path rules
+skills:                            # folders of skills outside plugins; each is a group of the site
+  - path: design-templates         # relative to the repository root, also with --config
+    name: Design templates         # optional: default is the folder's name
+    description: ...               # optional
 ```
+
+A group is a `Plugin` of the model with `kind: folder` (left out of the JSON of a plugin): no
+namespace, version, install command nor manifest. Its skills are its direct subfolders with a
+`SKILL.md`, minus those a plugin or an earlier group has. A path that is not a real folder of the
+repository, a path listed twice and a name already used are a `ConfigError`; a group with nothing
+left to list is a problem and is not shown.
 
 ## Site rules
 
@@ -84,6 +95,8 @@ icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the produ
   `render/_markdown.py` (no raw HTML, web and mail links only; the only images are raster files of
   the guides folder, copied into the site). A `guides.path` or `icon` of the repository's own config
   stays inside the repository. The icon is embedded, never a file of the site, because it may be SVG.
+- A site without skill folders is byte for byte what it was without the feature: their words and
+  icon only show when the model holds one.
 - A site without guides is byte for byte what it was without the feature: what only guides need,
   `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.

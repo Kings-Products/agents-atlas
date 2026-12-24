@@ -1,4 +1,4 @@
-"""Reads the skills, agents and evals of one plugin."""
+"""Reads the skills, agents and evals of one plugin, or the skills of a skill folder."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
@@ -12,9 +12,12 @@ from ._files import FileError, Tree
 from ._tools import group_tools
 from ._unicode import clean
 from ._yaml import FrontMatter, split_front_matter
-from .model import Agent, Eval, Grader, ItemKind, ItemRef, Skill
+from .model import Agent, Eval, Grader, ItemKind, ItemRef, PluginKind, Skill
 
 _COMPONENT_FOLDERS = ("agents", "commands", "evals", "hooks", "skills")
+
+FolderId = tuple[int, int]
+"""The device and inode of a folder, the same however its path is written."""
 
 
 @dataclass
@@ -22,8 +25,8 @@ class Document:
     """The text of a skill or agent, kept to find the relations."""
 
     ref: ItemRef
-    namespace: str
-    """The prefix that names the item from outside, such as `plugin:name`."""
+    namespace: str | None
+    """The prefix that names the item from outside, such as `plugin:name`; `None` without one."""
     path: str
     description: str
     description_line: int
@@ -45,16 +48,19 @@ def read_items(
     found: Found,
     dates: dict[str, str],
     rules: Sequence[CommandRule],
+    listed: set[FolderId],
 ) -> Items:
-    """Read a plugin folder; a file that cannot be used is reported and left out.
+    """Read a plugin or skill folder; a file that cannot be used is reported and left out.
 
     Args:
         tree: The repository that holds the plugin.
         found: The plugin.
         dates: Path to date of last change, from the history of the tree.
         rules: The command rules of the config.
+        listed: The folders of the skills read so far, updated with those read now. A skill
+            folder leaves them out, so the plugins are to be read first.
     """
-    return _Reader(tree, found, dates, rules).read()
+    return _Reader(tree, found, dates, rules, listed).read()
 
 
 class _Reader:
@@ -64,8 +70,11 @@ class _Reader:
         found: Found,
         dates: dict[str, str],
         rules: Sequence[CommandRule],
+        listed: set[FolderId],
     ) -> None:
         self.tree = tree
+        self.kind = found.kind
+        self.listed = listed
         self.plugin = found.name
         self.namespace = found.namespace
         self.folder = found.folder
@@ -77,10 +86,13 @@ class _Reader:
         self.agent_names: set[str] = set()
 
     def read(self) -> Items:
-        self._skills()
-        self._agents()
-        self._evals()
-        self._report_commands()
+        if self.kind is PluginKind.FOLDER:
+            self._loose_skills()
+        else:
+            self._skills()
+            self._agents()
+            self._evals()
+            self._report_commands()
         self.items.skills.sort(key=lambda skill: skill.name)
         self.items.agents.sort(key=lambda agent: agent.name)
         self._attach_evals()
@@ -107,6 +119,23 @@ class _Reader:
         for folder in dict.fromkeys(folders):
             self._skill(folder)
 
+    def _loose_skills(self) -> None:
+        """Read the skills of a skill folder that no plugin or earlier folder has."""
+        folders = self._skill_folders(self.folder)
+        new = [folder for folder in folders if self._identity(folder) not in self.listed]
+        where = self.folder or "."
+        if repeated := len(folders) - len(new):
+            reason = f"skills already listed by a plugin or another folder: {repeated} not repeated"
+            self.tree.report(where, reason)
+        for folder in new:
+            self._skill(folder)
+        if not self.items.skills:
+            self.tree.report(where, "no skill to list, so the folder is left out")
+
+    def _identity(self, folder: str) -> FolderId | None:
+        found = self.tree.info(folder)
+        return (found.st_dev, found.st_ino) if found else None
+
     def _skill_folders(self, parent: str) -> list[str]:
         """List the folders below `parent` that hold a `SKILL.md`."""
         children = (
@@ -122,7 +151,7 @@ class _Reader:
             return
         # A skill that is the whole plugin has no folder of its own to be named after.
         at_root = base == self.folder
-        fallback = self.namespace if at_root else base.rsplit("/", 1)[-1]
+        fallback = self.namespace if at_root and self.namespace else base.rsplit("/", 1)[-1]
         read = self._item(path, "", fallback, self.skill_names)
         if not read:
             return
@@ -145,6 +174,8 @@ class _Reader:
                 commands=find_commands(text, self.rules),
             )
         )
+        if identity := self._identity(base):
+            self.listed.add(identity)
 
     def _root_files(self) -> list[str]:
         """List the files of a skill that is the whole plugin: all but the other components."""
@@ -225,7 +256,10 @@ class _Reader:
         data = front.data or {}
         if front.data is None:
             self.tree.report(path, "no front matter")
-        name = _text(data.get("name")).removeprefix(f"{self.namespace}:") or fallback
+        name = _text(data.get("name"))
+        if self.namespace:
+            name = name.removeprefix(f"{self.namespace}:")
+        name = name or fallback
         name = clean(scope + name)
         description = _text(data.get("description"))
         if not description and front.data is not None:

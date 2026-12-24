@@ -27,7 +27,7 @@
 {% endfor %}
 </nav>
 {% else %}
-<nav aria-label="Plugins"><p class="label">{{ shell.tree_label }}</p>
+<nav aria-label="{{ shell.tree_name }}"><p class="label">{{ shell.tree_label }}</p>
 <ul class="tree">
 {% for plugin in shell.tree %}
 <li class="tree-plugin"><div class="tree-head">{{ ref(plugin.ref, current=plugin.current) }}

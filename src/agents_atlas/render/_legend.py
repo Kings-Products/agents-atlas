@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from ..model import ItemKind
 from ._context import SiteContext
+from ._format import installable, skill_folders
 from ._links import PageLinks
 from ._plugin_page import ScriptRef
 from ._text import source_of
@@ -80,14 +81,15 @@ def build_icons_page(ctx: SiteContext, links: PageLinks) -> IconsPage:
 
 
 def _types(ctx: SiteContext, links: PageLinks, script: ScriptRef | None) -> list[TypeRow]:
-    plugins = ctx.model.plugins
+    plugins = installable(ctx.model.plugins)
+    folders = skill_folders(ctx.model.plugins)
     skills, agents = ctx.of_kind(ItemKind.SKILL), ctx.of_kind(ItemKind.AGENT)
     rows = [
         TypeRow(
             "plugin",
             "Plugin",
             "A package of skills and agents that is installed at once.",
-            plugin_ref(links, plugins[0].name) if plugins else None,
+            plugin_ref(links, plugins[0]) if plugins else None,
         ),
         TypeRow(
             "skill",
@@ -102,6 +104,18 @@ def _types(ctx: SiteContext, links: PageLinks, script: ScriptRef | None) -> list
             ref(ctx, links, agents[0].ref) if agents else None,
         ),
     ]
+    if folders:
+        folder = TypeRow(
+            "folder",
+            "Skill folder",
+            "Skills kept in a folder of the repository, outside any plugin: nothing to install.",
+            plugin_ref(links, folders[0]),
+        )
+        # A repository with no plugin has nothing to say about plugins.
+        if plugins:
+            rows.insert(1, folder)
+        else:
+            rows[0] = folder
     if script:
         what = f"A command of {script.repository} that a skill runs."
         rows.append(TypeRow("script", "Script", what, script=script))

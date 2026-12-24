@@ -19,3 +19,18 @@ class ModelTests(RepoCase):
         self.assertEqual(relation["kind"], "calls")
         self.assertIsNone(data["marketplace"])
         self.assertIs(type(data["plugins"][0]["skills"][0]["phrases"]), list)
+
+    def test_only_a_skill_folder_says_its_kind(self):
+        self.write(
+            {
+                ".claude-plugin/plugin.json": '{"name": "demo"}',
+                "agents-atlas.yml": "skills: [{path: loose}]",
+                "loose/brew/SKILL.md": skill(),
+            }
+        )
+
+        plugin, folder = self.read().to_dict()["plugins"]
+
+        self.assertNotIn("kind", plugin)
+        self.assertIs(type(folder["kind"]), str)
+        self.assertEqual((folder["kind"], folder["namespace"]), ("folder", None))

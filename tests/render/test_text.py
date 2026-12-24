@@ -3,7 +3,7 @@ import unittest
 from agents_atlas.model import Command, ItemKind, ItemRef
 from agents_atlas.render._text import Texts, source_of
 from helpers import MARKETPLACE, manifest, marketplace, skill
-from render.support import FULL_FILES, RICH_FILES, SiteCase
+from render.support import FULL_FILES, LOOSE_FILES, RICH_FILES, SiteCase
 
 FILES = {
     MARKETPLACE: marketplace({"name": "a", "source": "./a"}, {"name": "b", "source": "./b"}),
@@ -87,6 +87,17 @@ class SourceOfTests(SiteCase):
 
         self.assertIsNone(source_of(cafe))
         self.assertEqual(source_of(far).repository, "acme/far")
+
+
+class SkillFolderNameTests(SiteCase):
+    def test_code_that_reads_as_a_folder_name_is_not_linked(self):
+        ctx = self.context(LOOSE_FILES)
+        item = ctx.items[ItemRef("Design templates", ItemKind.SKILL, "hero-banner")]
+        texts = Texts(ctx, ctx.links("skills/hero-banner.html"), item.plugin, item)
+
+        html = str(texts.inline("Not `kit`."))
+
+        self.assertNotIn("<a", html)
 
 
 if __name__ == "__main__":

@@ -43,9 +43,9 @@
 <div class="accs">
 {% for plugin in page.plugins %}
 <section class="acc" data-acc="{{ plugin.key }}">
-<h2><button type="button" data-acc-btn aria-expanded="false" aria-controls="acc-{{ loop.index }}">{# #}<span class="ref plugin">{{ icon('plugin') }}<span>{{ plugin.ref.name }}</span></span>
+<h2><button type="button" data-acc-btn aria-expanded="false" aria-controls="acc-{{ loop.index }}">{# #}<span class="ref {{ plugin.ref.kind }}">{{ icon(plugin.ref.kind) }}<span>{{ plugin.ref.name }}</span></span>
 <span class="acc-count">{% for count in plugin.counts %}<span>{{ count }}</span>{% endfor %}</span>{{ icon('chevron') }}<span class="acc-say">{{ plugin.summary }}</span>{% if plugin.version %}<span class="acc-version">Version {{ plugin.version }}</span>{% endif %}</button></h2>
-<div class="acc-body" id="acc-{{ loop.index }}" hidden><p class="acc-links"><a href="{{ plugin.ref.href }}">Open the plugin page</a>{{ source(plugin.source) }}</p>
+<div class="acc-body" id="acc-{{ loop.index }}" hidden><p class="acc-links"><a href="{{ plugin.ref.href }}">Open the {{ plugin.ref.kind }} page</a>{{ source(plugin.source) }}</p>
 {% if plugin.note %}
 <p class="muted acc-note">{{ plugin.note }}</p>
 {% endif %}

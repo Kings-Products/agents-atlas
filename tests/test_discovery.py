@@ -1,6 +1,6 @@
 import json
 
-from agents_atlas import RepositoryError
+from agents_atlas import ConfigError, PluginKind, RepositoryError
 from helpers import MARKETPLACE, PLUGIN, RepoCase, agent, manifest, marketplace, skill
 
 REMOTE = {
@@ -196,3 +196,83 @@ class EntryTests(RepoCase):
                 "plugin demo: agents path 'x.md' must start with ./",
             ],
         )
+
+
+class SkillFolderTests(RepoCase):
+    def folders(self, config: str, files: dict[str, str] | None = None):
+        self.write({"agents-atlas.yml": config, "a/skills/brew/SKILL.md": skill(), **(files or {})})
+        return self.read().plugins
+
+    def test_a_repository_with_only_skill_folders_needs_no_plugin(self):
+        model = self.read(
+            {"agents-atlas.yml": "skills: [{path: a}]", "a/brew/SKILL.md": skill()},
+            repository="acme/x",
+        )
+
+        entry = model.plugins[0]
+        self.assertEqual(
+            (entry.kind, entry.name, entry.folder, entry.repository),
+            (PluginKind.FOLDER, "a", "a", "acme/x"),
+        )
+        self.assertEqual(
+            (entry.install, entry.version, entry.namespace, entry.external, model.marketplace),
+            (None, None, None, False, None),
+        )
+
+    def test_a_folder_follows_the_plugins_and_cannot_be_installed(self):
+        model = self.read(
+            {
+                MARKETPLACE: marketplace({"name": "demo", "source": "./demo"}),
+                f"demo/{PLUGIN}": manifest(),
+                "agents-atlas.yml": "skills: [{path: a, name: Loose, description: Mine.}]",
+                "a/brew/SKILL.md": skill(),
+            }
+        )
+
+        demo, loose = model.plugins
+        self.assertIsNotNone(demo.install)
+        self.assertEqual((loose.name, loose.description, loose.install), ("Loose", "Mine.", None))
+
+    def test_the_root_as_a_folder_takes_the_name_of_the_repository(self):
+        entry = self.folders("skills: [{path: .}]", {"tea/SKILL.md": skill("tea")})[0]
+
+        self.assertEqual((entry.name, entry.folder), ("repo", ""))
+
+    def test_a_folder_that_cannot_be_used_is_a_config_error(self):
+        (self.tmp / "out").mkdir()
+        (self.root / "link").symlink_to(self.tmp / "out")
+        self.write({"file": "x"})
+        for path, message in (
+            ("gone", "not a folder"),
+            ("file", "not a folder"),
+            ("link", "symbolic link"),
+            ("link/deeper", "symbolic link"),
+        ):
+            with self.subTest(path=path), self.assertRaisesRegex(ConfigError, message):
+                self.folders(f"skills: [{{path: {path}}}]")
+
+    def test_an_excluded_folder_is_left_out_without_a_problem(self):
+        self.write({"agents-atlas.yml": "skills: [{path: a/skills}]\nexclude: [a]"})
+
+        model = self.read({"a/skills/brew/SKILL.md": skill()})
+
+        self.assertEqual((model.plugins, model.problems), ([], []))
+
+    def test_two_folders_cannot_share_a_name(self):
+        with self.assertRaisesRegex(ConfigError, "'skills' is already used"):
+            self.folders(
+                "skills: [{path: a/skills}, {path: b/skills}]", {"b/skills/tea/SKILL.md": skill()}
+            )
+
+    def test_a_folder_cannot_take_the_name_of_a_plugin(self):
+        with self.assertRaisesRegex(ConfigError, "'demo' is already used"):
+            self.folders("skills: [{path: a/skills, name: demo}]", {PLUGIN: manifest()})
+
+    def test_a_config_chosen_by_the_user_names_folders_of_the_repository(self):
+        (self.tmp / "config").mkdir()
+        self.write({"atlas.yml": "skills: [{path: a}]"}, self.tmp / "config")
+        self.write({"a/brew/SKILL.md": skill()})
+
+        model = self.read(config=self.tmp / "config" / "atlas.yml")
+
+        self.assertEqual(model.plugins[0].folder, "a")

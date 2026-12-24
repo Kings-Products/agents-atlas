@@ -8,7 +8,7 @@
 {% block main %}
 <div class="wide">
 {{ crumbs(page.crumbs, shell.home) }}
-<header class="head plugin"><p class="kind">{{ icon('plugin') }}Plugin</p><h1>{{ page.name }}</h1>{% if page.lead %}<p class="lead">{{ page.lead }}</p>{% endif %}
+<header class="head {{ page.kind }}"><p class="kind">{{ icon(page.kind) }}{{ page.kind_title }}</p><h1>{{ page.name }}</h1>{% if page.lead %}<p class="lead">{{ page.lead }}</p>{% endif %}
 {% if page.href or page.source %}
 <p class="actions">{% if page.href %}<a class="btn" href="{{ page.href }}">Open on GitHub</a>{% endif %}{{ source(page.source) }}</p>
 {% endif %}

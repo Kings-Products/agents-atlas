@@ -6,7 +6,7 @@ from urllib.parse import quote, unquote
 
 from markupsafe import Markup
 
-from ..model import Command, Plugin, Skill
+from ..model import Command, Plugin, PluginKind, Skill
 from . import _markdown
 from ._context import Item, SiteContext
 from ._links import PageLinks, github_url
@@ -95,7 +95,12 @@ class Texts:
             href = self.links.item(target)
             html = _inline_ref(str(target.kind), target.name, href) if icons else None
             return Link(href, html=html)
-        if any(text == other.name for other in self.ctx.model.plugins if other != self.plugin):
+        # A folder's name is often a plain word, such as `skills`, so code never names one.
+        if any(
+            text == other.name and other.kind is PluginKind.PLUGIN
+            for other in self.ctx.model.plugins
+            if other != self.plugin
+        ):
             href = self.links.plugin(text)
             return Link(href, html=_inline_ref("plugin", text, href) if icons else None)
         command = self._command(text)

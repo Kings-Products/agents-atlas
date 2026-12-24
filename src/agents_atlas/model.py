@@ -16,6 +16,14 @@ YamlMapping: TypeAlias = dict[str, Any]
 """A mapping read from YAML and kept as written, with string keys."""
 
 
+class PluginKind(StrEnum):
+    """What an entry of `Model.plugins` is."""
+
+    PLUGIN = "plugin"
+    FOLDER = "folder"
+    """A folder of skills outside any plugin, named by the config: it cannot be installed."""
+
+
 class ItemKind(StrEnum):
     """What a named item of a plugin is."""
 
@@ -167,12 +175,12 @@ class Agent:
 
 @dataclass(slots=True)
 class Plugin:
-    """A plugin, read from a folder or only listed by the marketplace."""
+    """A plugin, read from a folder or only listed by the marketplace, or a folder of skills."""
 
     name: str
-    """The name of the marketplace entry, which installs it."""
-    namespace: str
-    """The name of its manifest, which prefixes its skills and agents."""
+    """The name of the marketplace entry, which installs it, or the name of the folder."""
+    namespace: str | None
+    """The name of its manifest, which prefixes its skills and agents; `None` for a folder."""
     version: str | None
     description: str | None
     folder: str | None
@@ -189,6 +197,8 @@ class Plugin:
     skills: list[Skill] = field(default_factory=list)
     agents: list[Agent] = field(default_factory=list)
     evals: list[Eval] = field(default_factory=list)
+    kind: PluginKind = PluginKind.PLUGIN
+    """Left out of the JSON form of a plugin."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,10 +241,17 @@ class Model:
             "repository": self.repository,
             "ref": self.ref,
             "marketplace": asdict(self.marketplace) if self.marketplace else None,
-            "plugins": [_jsonable(asdict(plugin)) for plugin in self.plugins],
+            "plugins": [_plugin_dict(plugin) for plugin in self.plugins],
             "relations": [relation.to_dict() for relation in self.relations],
             "problems": [asdict(problem) for problem in self.problems],
         }
+
+
+def _plugin_dict(plugin: Plugin) -> dict[str, Any]:
+    data = _jsonable(asdict(plugin))
+    if plugin.kind is PluginKind.PLUGIN:
+        del data["kind"]
+    return data
 
 
 def _jsonable(value: Any) -> Any:

@@ -1,7 +1,7 @@
 import unittest
 
 from helpers import PLUGIN, manifest, skill
-from render.support import RICH_FILES, SiteCase, search_data
+from render.support import LOOSE_FILES, RICH_FILES, SiteCase, search_data
 
 
 class SearchDataTests(SiteCase):
@@ -26,6 +26,16 @@ class SearchDataTests(SiteCase):
         for forbidden in ("</", "\u2028", "\u2029"):
             self.assertNotIn(forbidden, text)
         self.assertIn("\u2028", search_data(site)[0]["t"])
+
+    def test_a_skill_folder_has_an_entry_that_is_not_a_plugin(self):
+        entries = {e["n"]: e for e in search_data(self.build(LOOSE_FILES))}
+
+        folder = entries["Design templates"]
+        self.assertEqual(
+            (folder["k"], folder["p"], folder["u"]),
+            ("folder", "Skill folder", "folders/Design-templates.html"),
+        )
+        self.assertEqual(entries["card-grid"]["g"], folder["u"])
 
 
 if __name__ == "__main__":

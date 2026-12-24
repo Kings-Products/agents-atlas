@@ -4,10 +4,10 @@ from dataclasses import dataclass
 
 from markupsafe import Markup
 
-from ..model import Agent, ItemKind, ItemRef, Plugin, Skill
+from ..model import Agent, ItemKind, ItemRef, Plugin, PluginKind, Skill
 from . import _markdown
 from ._context import Item, SiteContext
-from ._format import Day, day, headline, plural, subject
+from ._format import Day, day, headline, installable, plural, skill_folders, subject
 from ._guides import HomeGuides, home_guides
 from ._links import PageLinks
 from ._text import source_of
@@ -38,7 +38,7 @@ class Group:
 
 @dataclass(frozen=True, slots=True)
 class Accordion:
-    """One plugin of Home."""
+    """One plugin or skill folder of Home."""
 
     ref: Ref
     key: str
@@ -52,7 +52,7 @@ class Accordion:
 
 @dataclass(frozen=True, slots=True)
 class Total:
-    """How many plugins, skills, agents or scripts there are."""
+    """How many plugins, skill folders, skills, agents or scripts there are."""
 
     kind: str
     number: int
@@ -89,8 +89,12 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
     model = ctx.model
     market = model.marketplace
     skills, agents = ctx.of_kind(ItemKind.SKILL), ctx.of_kind(ItemKind.AGENT)
-    totals = [
-        Total("plugin", len(model.plugins), _word(len(model.plugins), "plugin")),
+    plugins, folders = installable(model.plugins), skill_folders(model.plugins)
+    totals = [Total("plugin", len(plugins), _word(len(plugins), "plugin"))]
+    if folders:
+        label = "skill folder" if len(folders) == 1 else "skill folders"
+        totals = [*(totals if plugins else []), Total("folder", len(folders), label)]
+    totals += [
         Total("skill", len(skills), _word(len(skills), "skill")),
         Total("agent", len(agents), _word(len(agents), "agent")),
     ]
@@ -138,14 +142,16 @@ def _accordion(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Accordion:
         if found:
             rows = [_row(ctx, links, ItemRef(plugin.name, kind, data.name)) for data in found]
             groups.append(Group(f"{kind.capitalize()}s", rows))
-    counts = [plural(len(plugin.skills), "skill"), plural(len(plugin.agents), "agent")]
+    counts = [plural(len(plugin.skills), "skill")]
+    if plugin.kind is PluginKind.PLUGIN:
+        counts.append(plural(len(plugin.agents), "agent"))
     note = None
     if not plugin.read:
         note = "Its files were not read, so its skills and agents are not listed."
     elif not groups:
         note = "This plugin has no skills or agents."
     return Accordion(
-        ref=plugin_ref(links, plugin.name),
+        ref=plugin_ref(links, plugin),
         key=ctx.pages.plugin(plugin.name),
         summary=short_description(plugin.description),
         counts=counts if plugin.read else [],

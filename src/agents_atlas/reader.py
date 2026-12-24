@@ -7,9 +7,9 @@ from . import _gitinfo
 from ._config import CONFIG_NAME, Config, ConfigError, load_config, parse_config
 from ._discovery import Found, Listing, discover
 from ._files import FileError, Tree
-from ._plugin import Document, read_items
+from ._plugin import Document, FolderId, read_items
 from ._relations import find_relations
-from .model import Marketplace, Model, Plugin
+from .model import Marketplace, Model, Plugin, PluginKind
 
 
 def read_repository(
@@ -19,6 +19,8 @@ def read_repository(
     plugin_paths: Mapping[str, Path] | None = None,
 ) -> Model:
     """Read a marketplace or plugin repository folder into a model. No network is used.
+
+    The skill folders the config names are listed after the plugins, and are enough without any.
 
     Args:
         root: The repository folder.
@@ -31,16 +33,16 @@ def read_repository(
         The model. A file that cannot be used is listed in `problems` and never fails the run.
 
     Raises:
-        ConfigError: The config file is invalid.
-        RepositoryError: The folder is not a marketplace nor a plugin, or `plugin_paths` does not
-            fit it.
+        ConfigError: The config file is invalid, or a skill folder it names cannot be used.
+        RepositoryError: The folder is not a marketplace nor a plugin and the config names no
+            skill folder, or `plugin_paths` does not fit it.
     """
     root = root.resolve()
     tree = Tree(root, [])
     settings = read_config(root, config)
     tree.exclude = settings.exclude
     repository = repository or _gitinfo.repository_name(root)
-    listing, found = discover(tree, repository, plugin_paths or {})
+    listing, found = discover(tree, repository, plugin_paths or {}, settings.skills)
     model = Model(repository=repository, ref=_gitinfo.commit_sha(root), problems=tree.problems)
     model.marketplace = _marketplace(listing, repository)
     histories: dict[Path, dict[str, str]] = {}
@@ -54,11 +56,14 @@ def read_repository(
 
     history(tree)
     documents: list[Document] = []
+    listed: set[FolderId] = set()
     for item in found:
         plugin = _plugin(item, listing)
         if item.tree:
             dates = history(item.tree)
-            items = read_items(item.tree, item, dates, settings.commands)
+            items = read_items(item.tree, item, dates, settings.commands, listed)
+            if item.kind is PluginKind.FOLDER and not items.skills:
+                continue
             plugin.skills, plugin.agents, plugin.evals = items.skills, items.agents, items.evals
             plugin.updated = dates.get(item.folder)
             where = item.tree.root
@@ -116,7 +121,10 @@ def _plugin(found: Found, listing: Listing | None) -> Plugin:
         repository=found.repository,
         external=found.external,
         read=found.tree is not None,
-        install=f"claude plugin install {found.name}@{listing.name}" if listing else None,
+        install=f"claude plugin install {found.name}@{listing.name}"
+        if listing and found.kind is PluginKind.PLUGIN
+        else None,
         updated=None,
         ref=None,
+        kind=found.kind,
     )
