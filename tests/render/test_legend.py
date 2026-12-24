@@ -9,6 +9,7 @@ from render.support import (
     RICH_FILES,
     SKILLS_ONLY_FILES,
     SiteCase,
+    read_page,
 )
 
 
@@ -75,6 +76,14 @@ class IconsOfOneKindTests(SiteCase):
 
     def test_a_site_with_no_plugin_at_all_explains_no_type(self):
         self.assertEqual(self.types({MARKETPLACE: marketplace(name="bare")}), [])
+
+    def test_the_page_with_no_type_says_so_instead_of_an_empty_list(self):
+        site = self.build({MARKETPLACE: marketplace(name="bare")})
+
+        page = read_page(site, "icons.html")
+
+        self.assertEqual(page.sections(), [])
+        self.assertIn("This marketplace lists nothing to explain yet.", page.text())
 
 
 if __name__ == "__main__":

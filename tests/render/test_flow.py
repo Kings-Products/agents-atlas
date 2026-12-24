@@ -966,6 +966,14 @@ class FlowWithoutOneKindTests(SiteCase):
                     self.assertNotIn(gone, legend.text)
         self.assertEqual(len(read_page(site, "flow.html").find("ul", cls="legend")), 1)
 
+    def test_a_flow_with_nothing_to_draw_has_no_legend(self):
+        site = self.build({MARKETPLACE: marketplace(name="bare")})
+
+        page = read_page(site, "flow.html")
+
+        self.assertIn("There is no skill or agent to draw.", page.text())
+        self.assertEqual(page.find("ul", cls="legend"), [])
+
     def test_a_header_without_agents_counts_the_skills_only(self):
         self.assertIn("solo2 skills", self.header(SKILLS_ONLY_FILES).text)
         self.assertNotIn("agent", self.header(SKILLS_ONLY_FILES).text)

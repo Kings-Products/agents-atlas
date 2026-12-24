@@ -30,6 +30,7 @@
 {% endif %}
 </nav>
 {% endif %}
+{% if page.plugins %}
 <div class="finder"><label class="field">{{ icon('search') }}<span class="sr">Find a skill or agent</span><input type="search" data-find placeholder="Find a skill or agent" autocomplete="off"></label>
 <button type="button" class="btn filter-toggle" data-filter-toggle aria-expanded="false" aria-controls="filters"{% if not (page.kinds or page.access) %} hidden{% endif %}><span data-filter-name>Filter</span>{{ icon('chevron') }}</button>
 <div class="filter-pop" id="filters" hidden>
@@ -66,5 +67,8 @@
 {% endfor %}
 </div>
 <div class="empty" data-empty hidden><h2>Nothing matches</h2><button type="button" class="btn" data-clear>Clear filters</button></div>
+{% else %}
+<p class="note muted">This marketplace lists no plugins.</p>
+{% endif %}
 </div>
 {% endblock %}

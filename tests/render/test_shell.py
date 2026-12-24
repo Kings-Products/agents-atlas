@@ -82,7 +82,7 @@ class SkillFolderShellTests(SiteCase):
         self.assertNotIn("i-folder", (site / "index.html").read_text(encoding="utf-8"))
 
 
-class EmptyFooterTests(SiteCase):
+class EmptyMarketplaceShellTests(SiteCase):
     def test_the_footer_of_an_empty_marketplace_counts_nothing(self):
         site = self.build({MARKETPLACE: marketplace(name="bare")})
 
@@ -91,6 +91,14 @@ class EmptyFooterTests(SiteCase):
         self.assertTrue(footer.text.startswith("bare"))
         self.assertNotIn("bare,", footer.text)
         self.assertNotIn("plugin", footer.text)
+
+    def test_the_sidebar_of_an_empty_marketplace_has_no_tree_nor_its_label(self):
+        site = self.build({MARKETPLACE: marketplace(name="bare")})
+
+        page = read_page(site, "index.html")
+
+        self.assertEqual(page.find("ul", cls="tree"), [])
+        self.assertEqual(page.find("nav", aria_label="Plugins"), [])
 
 
 if __name__ == "__main__":

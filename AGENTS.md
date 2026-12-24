@@ -101,6 +101,8 @@ left to list is a problem and is not shown; with no plugin and no group left, th
 - A site without guides is byte for byte what it was without the feature: what only guides need,
   `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.
+- A count of zero is never shown, and a kind the site does not have gets no legend, filter or Icons
+  entry.
 - The only inline script is the theme init of `base.html`.
 - Anything a theme may change is a token of the first section of `static/site.css`; contrast of the
   tokens is tested in both themes.

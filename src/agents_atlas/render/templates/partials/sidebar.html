@@ -26,7 +26,7 @@
 </ul>
 {% endfor %}
 </nav>
-{% else %}
+{% elif shell.tree %}
 <nav aria-label="{{ shell.tree_name }}"><p class="label">{{ shell.tree_label }}</p>
 <ul class="tree">
 {% for plugin in shell.tree %}
