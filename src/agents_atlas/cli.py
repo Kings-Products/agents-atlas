@@ -53,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the parser with its `inspect` and `build` subcommands."""
     parser = argparse.ArgumentParser(
         prog="agents-atlas",
-        description="Generate a reference site from Claude Code plugins, skills, agents and commands.",
+        description="Generate a reference site of Claude Code plugins, skills, agents, commands.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subcommands = parser.add_subparsers(dest="command", required=True)
