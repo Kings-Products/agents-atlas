@@ -3,6 +3,8 @@ import re
 import unittest
 
 from agents_atlas.model import Marketplace, Model, Plugin
+from agents_atlas.render import build_site
+from agents_atlas.render._options import OptionsError
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
     AGENTS_ONLY_FILES,
@@ -259,6 +261,14 @@ class ZeroCountTests(SiteCase):
 
     def test_a_site_with_empty_plugins_shows_no_zero(self):
         self.assert_no_zero(HOLLOW_FILES)
+
+
+class CommandOutputTests(SiteCase):
+    def test_an_output_that_holds_a_command_file_is_refused(self):
+        model = self.read({PLUGIN: manifest("cafe"), "commands/go.md": "x"})
+
+        with self.assertRaisesRegex(OptionsError, "which this build reads"):
+            build_site(model, self.root / "commands", source_roots=[self.root])
 
 
 class CommandsOnlyTests(SiteCase):

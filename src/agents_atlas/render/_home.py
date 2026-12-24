@@ -172,8 +172,7 @@ def _accordion(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Accordion:
     )
     note = None
     if not plugin.read:
-        held = named_kinds(ctx.kinds, "skill", "agent", joiner="and")
-        note = f"Its files were not read, so its {plural_kinds(held)} are not listed."
+        note = "Its files were not read, so its items are not listed."
     elif not groups:
         missing = plural_kinds(named_kinds(ctx.kinds, "skill", "agent"))
         note = f"This plugin has no {missing}."

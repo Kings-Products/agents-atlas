@@ -1,3 +1,4 @@
+import json
 from typing import ClassVar
 
 from agents_atlas import ItemKind
@@ -213,12 +214,7 @@ class CommandReadTests(RepoCase):
         self.assertEqual(len(model.plugins[0].slash_commands), 1)
         self.assertEqual(
             self.problems(model),
-            [
-                (
-                    "commands/brew.md",
-                    "a skill is also named brew: /demo:brew runs this command, not the skill",
-                )
-            ],
+            [("commands/brew.md", "a skill is also named brew")],
         )
 
     def test_the_commands_of_the_config_rules_are_found_in_a_command_too(self):
@@ -246,6 +242,84 @@ class CommandReadTests(RepoCase):
 
         self.assertNotIn("slash_commands", without)
         self.assertEqual(self.read().to_dict()["plugins"][0]["slash_commands"][0]["name"], "go")
+
+    def test_two_files_with_one_command_name_give_one_command_and_a_problem(self):
+        model = self.read(
+            {PLUGIN: manifest(commands=["./a/", "./b/"]), "a/go.md": "x", "b/go.md": "x"}
+        )
+
+        self.assertEqual([c.source for c in model.plugins[0].slash_commands], ["a/go.md"])
+        self.assertEqual(self.problems(model), [("b/go.md", "command name go is already used")])
+
+    def test_a_source_of_the_map_that_is_not_markdown_is_a_problem(self):
+        model = self.read(
+            {PLUGIN: manifest(commands={"go": {"source": "./go.txt"}}), "go.txt": "x"}
+        )
+
+        self.assertEqual(model.plugins[0].slash_commands, [])
+        self.assertEqual(self.problems(model), [("go.txt", "a command source must be a .md file")])
+
+    def test_an_inline_command_of_a_plugin_in_a_folder_points_at_its_manifest(self):
+        model = self.read(
+            {
+                MARKETPLACE: marketplace({"name": "demo", "source": "./demo"}),
+                "demo/.claude-plugin/plugin.json": manifest(commands={"go": {"content": "x"}}),
+            }
+        )
+
+        command = model.plugins[0].slash_commands[0]
+        self.assertEqual(command.source, "demo/.claude-plugin/plugin.json")
+
+    def test_an_inline_command_has_no_steps_and_no_scripts(self):
+        config = "commands:\n  - prefix: kit\n    repository: acme/scripts\n"
+        content = "## 1. Seal\n\nRun `kit seal`.\n"
+
+        command = self.commands(
+            {"agents-atlas.yml": config, PLUGIN: manifest(commands={"go": {"content": content}})}
+        )["go"]
+
+        self.assertEqual((command.steps, command.commands), ((), ()))
+
+    def test_a_lone_surrogate_in_inline_text_never_reaches_the_model(self):
+        content = "---\ndescription: a \ud800 b\nmodel: m\ud800\n---\nbody \ud800\n"
+
+        model = self.read({PLUGIN: manifest(commands={"go\ud800": {"content": content}})})
+
+        json.dumps(model.to_dict(), ensure_ascii=False).encode("utf-8")
+        command = model.plugins[0].slash_commands[0]
+        self.assertEqual((command.name, command.description), ("go\ufffd", "a \ufffd b"))
+
+    def test_allowed_tools_that_are_a_mapping_are_a_problem_and_not_listed(self):
+        model = self.read(
+            {PLUGIN: manifest(), "commands/go.md": "---\nallowed-tools: {Bash: git}\n---\nx\n"}
+        )
+
+        self.assertEqual(model.plugins[0].slash_commands[0].allowed_tools, ())
+        self.assertEqual(
+            self.problems(model), [("commands/go.md", "allowed-tools is not a text or a list")]
+        )
+
+    def inline_lines(self, names):
+        """The line of the relation each plugin's inline command has to its own agent."""
+        entries = [
+            {"name": name, "source": f"./{name}", "commands": {cmd: {"content": "`grinder`"}}}
+            for name, cmd in names
+        ]
+        files = {MARKETPLACE: json.dumps(json.loads(marketplace(*entries)), indent=2)}
+        for name, _ in names:
+            files[f"{name}/.claude-plugin/plugin.json"] = manifest(name)
+            files[f"{name}/agents/grinder.md"] = agent()
+        found = self.read(files).relations
+        return [relation.line for relation in found]
+
+    def test_an_inline_command_points_at_the_line_of_its_entry_when_only_one_has_the_name(self):
+        lines = self.inline_lines([("a", "one"), ("b", "two")])
+
+        self.assertEqual(len(set(lines)), 2)
+        self.assertNotIn(0, lines)
+
+    def test_two_entries_of_one_name_in_a_marketplace_get_no_line(self):
+        self.assertEqual(self.inline_lines([("a", "status"), ("b", "status")]), [0, 0])
 
 
 class SkillFolderReadTests(RepoCase):

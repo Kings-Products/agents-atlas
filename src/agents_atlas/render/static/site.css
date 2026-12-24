@@ -63,6 +63,9 @@ button { cursor: pointer; }
 .ref > span, .ref > code { min-width: 0; overflow-wrap: anywhere; }
 a.ref:hover > span, a.ref:hover > code { text-decoration: underline; text-underline-offset: .2em; }
 .ref.command, .i-command { color: var(--command); }
+.call { display: grid; gap: var(--s2); justify-items: start; }
+.allowed { display: flex; flex-wrap: wrap; gap: var(--s2); list-style: none; }
+.allowed code { overflow-wrap: anywhere; }
 .ref.skill, .i-skill { color: var(--skill); }
 .ref.agent, .i-agent { color: var(--agent); }
 .ref.plugin, .i-plugin { color: var(--plugin); }

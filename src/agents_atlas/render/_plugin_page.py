@@ -100,8 +100,7 @@ def build_plugin_page(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Plu
         description += "."
     note = None
     if not plugin.read:
-        held = named_kinds(ctx.kinds, "skill", "agent", joiner="and")
-        note = f"Its files were not read, so its {plural_kinds(held)} are not listed."
+        note = "Its files were not read, so its items are not listed."
     elif not any(found for _, found in plugin.by_kind()):
         note = f"This plugin has no {plural_kinds(named_kinds(ctx.kinds, 'skill', 'agent'))}."
     return PluginPage(

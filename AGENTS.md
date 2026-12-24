@@ -118,9 +118,9 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
 - A site without skill folders is byte for byte what it was without the feature: their words and
   icon only show when the model holds one.
 - With slash commands, a sentence names only the kinds the site has (`named_kinds`).
-- A site without slash commands has the pages and the model it had without the feature: their
-  words and icon only show when the model holds one, and the JSON leaves `slash_commands` out when
-  empty. `site.css` and `site.js` carry the support for every site.
+- A site without slash commands shows nothing of them: their words and icon only show when the
+  model holds one, and the JSON leaves `slash_commands` out when empty. `site.css` and `site.js`
+  carry the support for every site.
 - A site without guides is byte for byte what it was without the feature: what only guides need,
   `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.

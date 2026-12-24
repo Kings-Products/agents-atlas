@@ -18,6 +18,7 @@ from ..model import Agent, Command, ItemKind, ItemRef, Plugin, Relation, Skill
 from . import _markdown
 from ._context import Item, SiteContext
 from ._format import (
+    at_line,
     counted,
     headline,
     installable,
@@ -292,7 +293,10 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
         )
         for number, plugin in enumerate(plugins)
     ]
-    lead = f"Which {named_kinds(ctx.kinds, 'skill')} calls which agent"
+    callers = [kind for kind in (ItemKind.COMMAND, ItemKind.SKILL) if kind in ctx.kinds]
+    lead = "What calls what"
+    if callers and ItemKind.AGENT in ctx.kinds:
+        lead = f"Which {' or '.join(callers)} calls which agent"
     if ctx.scripts:
         lead += ", and which scripts come from another repository"
     note = None
@@ -449,7 +453,7 @@ def _place(ctx: SiteContext, links: PageLinks, relation: Relation) -> Place:
     item = ctx.written_in(relation)
     return Place(
         Texts(ctx, links, item.plugin, item).excerpt(relation.excerpt),
-        f"{relative_to_plugin(item.plugin, relation.file)}:{relation.line}",
+        at_line(relative_to_plugin(item.plugin, relation.file), relation.line),
         github_url(item.plugin, relation.file, relation.line),
         step_label(relation.step),
     )

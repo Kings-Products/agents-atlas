@@ -539,6 +539,34 @@ class CommandRelationTests(RepoCase):
 
         self.assertEqual(found, {("agent", "grinder"): "calls"})
 
+    def callers(self, description):
+        relations = self.read(
+            {
+                PLUGIN: manifest(),
+                "commands/go.md": "Uses `grinder`.\n",
+                "skills/go/SKILL.md": skill("go", body="Uses `grinder`.\n"),
+                "agents/grinder.md": agent(description=description),
+            }
+        ).relations
+        return {r.source.kind.value: r.kind.value for r in relations if r.target.name == "grinder"}
+
+    def test_a_description_that_names_the_command_calls_it_and_not_the_skill(self):
+        for form in ("the /go command", "/go", "/demo:go command", "the `go` command"):
+            with self.subTest(form=form):
+                found = self.callers(f"Called by {form}.")
+
+                self.assertEqual(found, {"command": "calls", "skill": "mentions"})
+
+    def test_a_description_that_names_the_skill_of_a_shared_name_calls_the_skill(self):
+        for form in ("Called by the go skill.", "Grinds, for the go skill."):
+            with self.subTest(form=form):
+                self.assertEqual(self.callers(form), {"command": "mentions", "skill": "calls"})
+
+    def test_an_agent_for_the_command_of_a_shared_name_is_not_called_by_the_skill(self):
+        found = self.callers("Grinds, for the go command.")
+
+        self.assertEqual(found, {"command": "calls", "skill": "mentions"})
+
     def test_with_a_skill_of_its_name_the_slash_says_the_command(self):
         files = {"commands/pour.md": "x", "skills/pour/SKILL.md": skill("pour")}
         cases = {

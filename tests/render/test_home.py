@@ -147,6 +147,13 @@ class HomeWithoutOneKindTests(SiteCase):
         self.assertEqual(len(page.find("div", cls="finder")), 1)
 
 
+class UnreadPluginHomeTests(SiteCase):
+    def test_a_plugin_that_was_not_read_names_no_kind(self):
+        page = read_page(self.build(HOLLOW_FILES), "index.html")
+
+        self.assertIn("so its items are not listed.", page.text())
+
+
 class CommandHomeTests(SiteCase):
     def setUp(self):
         super().setUp()

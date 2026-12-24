@@ -1,6 +1,6 @@
 import unittest
 
-from helpers import PLUGIN, agent, manifest, skill
+from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
     COMMAND_FILES,
     RICH_FILES,
@@ -192,6 +192,47 @@ class CommandPageTests(SiteCase):
         self.assertEqual(
             html_problems((self.site / "commands/order.html").read_text(encoding="utf-8")), []
         )
+
+
+class InlineCommandPageTests(SiteCase):
+    def test_a_command_without_a_model_has_no_model_fact(self):
+        page = read_page(self.build(COMMAND_FILES), "commands/order.html")
+        files = {PLUGIN: manifest("cafe"), "commands/go.md": "x"}
+        self.root = self.tmp / "other"
+        self.root.mkdir()
+        plain = read_page(self.build(files), "commands/go.html")
+
+        self.assertIn("Model", page.find("dl", cls="facts")[0].text)
+        self.assertNotIn("Model", plain.find("dl", cls="facts")[0].text)
+
+    def test_what_an_entry_says_of_an_external_plugin_is_not_linked_nor_numbered(self):
+        source = {"source": "github", "repo": "a/far"}
+        copy = self.tmp / "far"
+        self.write(
+            {
+                ".claude-plugin/plugin.json": manifest("far"),
+                # Its own marketplace, with an entry of the same name, is not the one that was read.
+                ".claude-plugin/marketplace.json": '{\n"go": {}}',
+                "agents/grinder.md": agent(),
+            },
+            copy,
+        )
+        entry = {"name": "far", "source": source, "commands": {"go": {"content": "`grinder`"}}}
+        model = self.read(
+            {MARKETPLACE: marketplace(entry)},
+            repository="acme/tools",
+            plugin_paths={"far": copy},
+        )
+
+        site = self.build_model(model)
+
+        self.assertEqual([relation.line for relation in model.relations], [0])
+        for path in ("commands/go.html", "agents/grinder.html", "flow.html"):
+            with self.subTest(path=path):
+                page = read_page(site, path)
+                self.assertEqual([h for h in page.hrefs() if "marketplace.json" in h], [])
+                self.assertNotIn("marketplace.json:", page.text())
+        self.assertIn("marketplace.json", read_page(site, "agents/grinder.html").text())
 
 
 if __name__ == "__main__":

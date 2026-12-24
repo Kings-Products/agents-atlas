@@ -10,7 +10,7 @@ lists `skills` loads only those; `agents` lists files and replaces `agents/`; `c
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -57,6 +57,8 @@ class MappedCommand:
     """What the map says in place of the front matter, under the front matter's keys."""
     declared_in: str
     """The manifest or marketplace file, from the root of its repository or of the plugin."""
+    elsewhere: bool = False
+    """Whether that file is in another repository than the command's plugin."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -333,6 +335,12 @@ def _layout(
         if isinstance(data.get("commands"), dict)
         for command in _mapped_commands(tree, name, data["commands"], where)
     ]
+    if external:
+        # The marketplace file is of this repository, not of the plugin's: it cannot be read there.
+        mapped = [
+            replace(command, elsewhere=command.declared_in == MARKETPLACE_FILE)
+            for command in mapped
+        ]
     command_paths = [
         _paths(tree, name, "commands", value) for value in commands if not isinstance(value, dict)
     ]

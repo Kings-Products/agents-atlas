@@ -100,6 +100,11 @@ def named_kinds(present: Sequence[ItemKind], *kinds: str, joiner: str = "or") ->
     return f"{', '.join(found[:-1])} {joiner} {found[-1]}"
 
 
+def at_line(path: str, line: int) -> str:
+    """`path:line`, or the path alone for a line that cannot be told, which is 0."""
+    return f"{path}:{line}" if line else path
+
+
 def plural_kinds(named: str) -> str:
     """`command, skill or agent` in the plural: `commands, skills or agents`."""
     return re.sub(r"(command|skill|agent)", r"\1s", named)

@@ -16,7 +16,7 @@ from ._config import CommandRule
 from ._discovery import Found, MappedCommand
 from ._files import FileError, Tree
 from ._tools import group_tools, split_tools
-from ._unicode import clean, clean_tree
+from ._unicode import clean
 from ._yaml import FrontMatter, split_front_matter
 from .model import (
     Agent,
@@ -313,18 +313,21 @@ class _Reader:
             return
         self.slash_names.add(name)
         data = {**(front.data or {}), **(mapped.settings if mapped else {})}
-        data = clean_tree(data)
         declared = _text(data.get("description"))
         body = _markdown.lines(front.body, front.body_line)
         if inline:
             # The text is one value of the manifest, so every line of it is at that value's line.
-            line = self._line_of(path, mapped.name)
+            line = 0 if mapped.elsewhere else self._line_of(path, mapped.name)
             body = [replace(row, number=line) for row in body]
             self._document(ItemKind.COMMAND, name, path, declared, "", body, line)
         else:
             self._document(ItemKind.COMMAND, name, path, declared, text, body)
         description = declared or _first_line(body)
         model = data.get("model")
+        allowed = data.get("allowed-tools")
+        if isinstance(allowed, dict):
+            self.tree.report(path, "allowed-tools is not a text or a list")
+            allowed = None
         self.items.slash_commands.append(
             SlashCommand(
                 name=name,
@@ -335,23 +338,27 @@ class _Reader:
                 limits=_limits(body),
                 files=tuple(clean(file) for file in files),
                 source=clean(path),
-                updated=self.dates.get(path),
+                updated=None if inline and mapped.elsewhere else self.dates.get(path),
                 body=front.body,
                 commands=() if inline else find_commands(text, self.rules),
                 argument_hint=self._argument_hint(path, data.get("argument-hint")),
-                allowed_tools=split_tools(data.get("allowed-tools")),
+                allowed_tools=split_tools(allowed),
                 model=str(model) if model else None,
             )
         )
 
     def _line_of(self, path: str, name: str) -> int:
-        """The line of the manifest where the entry of a command starts, 1 when not found."""
+        """The line of the manifest where the entry of a command starts, 0 when it cannot be told.
+
+        Several entries of one file may have the same name, as those of two plugins of a
+        marketplace.
+        """
         try:
             text = self.tree.text(path)
         except FileError:
-            return 1
-        found = re.search(rf'"{re.escape(name)}"\s*:\s*\{{', text)
-        return text.count("\n", 0, found.start()) + 1 if found else 1
+            return 0
+        found = list(re.finditer(rf'"{re.escape(name)}"\s*:\s*\{{', text))
+        return text.count("\n", 0, found[0].start()) + 1 if len(found) == 1 else 0
 
     def _argument_hint(self, path: str, value: Any) -> str | None:
         """The hint as text: YAML reads the usual `[name]` as a list."""
@@ -366,11 +373,7 @@ class _Reader:
         skills = {skill.name for skill in self.items.skills}
         for command in self.items.slash_commands:
             if command.name in skills:
-                reason = (
-                    f"a skill is also named {command.name}: "
-                    f"/{self.namespace}:{command.name} runs this command, not the skill"
-                )
-                self.tree.report(command.source, reason)
+                self.tree.report(command.source, f"a skill is also named {command.name}")
 
     def _item(
         self, path: str, scope: str, fallback: str, taken: set[str]
@@ -418,8 +421,13 @@ class _Reader:
         body: list[_markdown.Line],
         line: int | None = None,
     ) -> None:
-        line = line or next(
-            (n for n, row in enumerate(text.split("\n"), 1) if row.startswith("description:")), 1
+        line = (
+            line
+            if line is not None
+            else next(
+                (n for n, row in enumerate(text.split("\n"), 1) if row.startswith("description:")),
+                1,
+            )
         )
         ref = ItemRef(self.plugin, kind, name)
         document = Document(ref, self.namespace, clean(path), description, line, body)

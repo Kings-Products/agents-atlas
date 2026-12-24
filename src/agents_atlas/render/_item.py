@@ -11,7 +11,15 @@ from . import _sources
 from ._context import Item, SiteContext
 from ._evals import eval_rows
 from ._flow import skill_flow
-from ._format import ENTRY_TITLES, day, headline, relative_to_plugin, service_use, step_label
+from ._format import (
+    ENTRY_TITLES,
+    at_line,
+    day,
+    headline,
+    relative_to_plugin,
+    service_use,
+    step_label,
+)
 from ._links import PageLinks, github_url
 from ._markdown import Heading, split_task
 from ._text import Texts, source_of
@@ -376,7 +384,7 @@ def _evidence(
         verb=verb,
         step=step_label(relation.step) if verb else None,
         excerpt=texts.excerpt(relation.excerpt),
-        where=f"{relative_to_plugin(source.plugin, relation.file)}:{relation.line}",
+        where=at_line(relative_to_plugin(source.plugin, relation.file), relation.line),
         href=github_url(source.plugin, relation.file, relation.line),
     )
 

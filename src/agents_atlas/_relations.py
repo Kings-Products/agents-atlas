@@ -257,6 +257,8 @@ class _Source:
             return re.compile(
                 rf"(?<![\w:/.-])/{qualified}{name}|(?<![\w:-]){qualified}{name}(?=`?\s+command\b)"
             )
+        if self.slash_is_taken:
+            return re.compile(rf"(?<![\w:/-]){qualified}{name}(?!`?\s+command\b)")
         return re.compile(rf"(?<![\w:-]){qualified}{name}")
 
 
@@ -270,9 +272,6 @@ def find_relations(documents: list[Document]) -> list[Relation]:
     for document in documents:
         ref = document.ref
         others = kinds[ref.plugin, ref.name] - {ref.kind}
-        # A skill and an agent of one name are told apart by no form: only a command makes twins.
-        if ref.kind is not ItemKind.COMMAND:
-            others &= {ItemKind.COMMAND}
         sources.append(_Source(document, frozenset(others), slash_names))
     relations = []
     for source in sources:

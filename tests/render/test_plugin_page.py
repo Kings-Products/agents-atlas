@@ -4,6 +4,7 @@ from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
     COMMAND_FILES,
     FULL_FILES,
+    HOLLOW_FILES,
     LOOSE_FILES,
     MIXED_FILES,
     RICH_FILES,
@@ -118,6 +119,16 @@ class SkillFolderPageTests(SiteCase):
 
 
 class MapLegendTests(SiteCase):
+    def test_a_plugin_with_commands_has_them_in_the_legend_of_its_map(self):
+        page = read_page(self.build(COMMAND_FILES), "plugins/cafe.html")
+
+        self.assertIn("Command", page.find("ul", cls="legend")[0].text)
+
+    def test_a_plugin_that_was_not_read_names_no_kind(self):
+        page = read_page(self.build(HOLLOW_FILES), "plugins/far.html")
+
+        self.assertIn("so its items are not listed.", page.text())
+
     def test_a_plugin_with_scripts_has_them_in_the_legend_of_its_map(self):
         page = read_page(self.build(RICH_FILES), "plugins/pack.html")
 

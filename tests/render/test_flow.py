@@ -12,9 +12,11 @@ from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
     AGENTS_ONLY_FILES,
     COMMAND_FILES,
+    COMMANDS_ONLY_FILES,
     FULL_FILES,
     LOOSE_FILES,
     MIXED_FILES,
+    RICH_FILES,
     SKILLS_ONLY_FILES,
     SiteCase,
     broken_links,
@@ -974,7 +976,7 @@ class FlowWithoutOneKindTests(SiteCase):
 
         self.assertIn("There is no skill or agent to draw.", page.text())
         self.assertEqual(page.find("ul", cls="legend"), [])
-        self.assertEqual(page.find("input", data_flow_q=""), [])
+        self.assertEqual([e for e in page.find("input") if "data-flow-q" in e.attrs], [])
         self.assertNotIn("Click a name", page.text())
 
     def test_a_header_without_agents_counts_the_skills_only(self):
@@ -1034,6 +1036,28 @@ class CommandFlowTests(SiteCase):
 
         start = page.find("div", cls="node")[0]
         self.assertEqual(start.classes, {"node", "command"})
+
+
+class FlowLeadTests(SiteCase):
+    def lead(self, files):
+        return read_page(self.build(files), "flow.html").find("p", cls="lead")[0].text
+
+    def test_a_site_of_only_commands_does_not_name_agents(self):
+        self.assertTrue(self.lead(COMMANDS_ONLY_FILES).startswith("What calls what."))
+
+    def test_a_site_of_only_skills_does_not_name_agents(self):
+        self.assertTrue(self.lead(SKILLS_ONLY_FILES).startswith("What calls what."))
+
+    def test_a_site_with_agents_says_who_calls_them(self):
+        self.assertTrue(
+            self.lead(MIXED_FILES).startswith("Which skill calls which agent."),
+        )
+
+    def test_the_filter_box_calls_the_commands_of_other_repositories_scripts(self):
+        page = read_page(self.build(RICH_FILES), "flow.html")
+
+        box = next(e for e in page.find("input") if "data-flow-q" in e.attrs)
+        self.assertEqual(box.attrs["placeholder"], "Filter by name, script or file")
 
 
 if __name__ == "__main__":
