@@ -236,6 +236,7 @@ details[open] > summary .i-chevron, [aria-expanded=true] > .i-chevron { transfor
 .legend-icon .i, .legend-icon .logo { width: 32px; height: 32px; display: block; }
 .legend-row p { color: var(--soft); font-size: var(--t-ui); }
 .legend-ex { display: grid; gap: var(--s1); justify-items: start; font-size: var(--t-ui); }
+.legend-ex .muted { flex: none; }
 .legend-ex > span { display: inline-flex; align-items: center; gap: .4em; }
 #models > .refs, .outside-samples { margin-top: var(--s2); }
 .outside-samples { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s4); }
@@ -503,7 +504,7 @@ html:not(.js) :is(.finder, .result, .copy .btn, .copy-code, [data-theme-btn], .b
 h1, .facts dd { overflow-wrap: anywhere; min-width: 0; }
 .acc > h2 .ref, .item h4 a, .outside > * { min-width: 0; }
 .outside-repo { white-space: normal; overflow-wrap: anywhere; }
-.chips .chip { max-width: 100%; white-space: normal; }
+.chips .chip { white-space: normal; }
 /* an implicit grid column and a flex item are as wide as their widest content, such as the longest
    option of a select */
 .flow-tools { grid-template-columns: minmax(0, 1fr); }

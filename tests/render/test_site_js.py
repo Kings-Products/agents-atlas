@@ -89,6 +89,10 @@ class GuideBrowserTests(unittest.TestCase):
 
 PHONE_WIDTHS = (320, 375, 390)
 LONG = "Supercalifragilisticexpialidocious" * 3
+WORD_TABLE = (
+    "| Setting | What it does |\n|---|---|\n"
+    f"| disableAutomaticUpdatesEverywhere | {'Some text. ' * 20}|\n"
+)
 # Each page in a frame of the width of a phone, because a headless window has a larger minimum.
 # A box that scrolls sideways, such as a wide table, may hold what passes the edge.
 PHONE_SCRIPT = """
@@ -96,6 +100,7 @@ const scrolls = (node) => node && node !== node.ownerDocument.body
   && (/auto|scroll/.test(getComputedStyle(node).overflowX) || scrolls(node.parentElement));
 out.selects = 0;
 out.wide = [];
+out.split = [];
 for (const width of WIDTHS) for (const page of PAGES) {
   const frame = document.createElement('iframe');
   frame.style.cssText = `border:0;height:800px;width:${width}px`;
@@ -114,6 +119,11 @@ for (const width of WIDTHS) for (const page of PAGES) {
     .filter((node) => node.getBoundingClientRect().right > root.clientWidth + 0.5);
   if (past.length || root.scrollWidth > root.clientWidth) {
     out.wide.push([width, page, root.scrollWidth, past.slice(0, 3).map((node) => node.outerHTML.slice(0, 80))]);
+  }
+  for (const node of doc.querySelectorAll('.md td:first-child, #models .legend-ex .muted')) {
+    const text = doc.createRange();
+    text.selectNodeContents(node);
+    if (text.getClientRects().length > 1) out.split.push([width, page, node.textContent]);
   }
   out.selects += doc.querySelectorAll('[data-flow-select]').length;
   frame.remove();
@@ -135,6 +145,9 @@ def long_names(plugins: int) -> dict[str, str]:
     files[f"{first}/agents/grinder.md"] = agent(
         LONG, f"{LONG}.", f"You grind.\n\n## Input\n\n- `{LONG}`: {LONG}\n", f"model: {LONG}\n"
     )
+    files[f"{first}/agents/packer.md"] = agent(
+        "packer", extra="model: claude-sonnet-4-5-20250929\n"
+    )
     return files
 
 
@@ -145,7 +158,9 @@ class PhoneBrowserTests(unittest.TestCase):
         case.setUp()
         self.addCleanup(case.doCleanups)
         case.write(long_names(plugins))
-        case.write({"Setup.md": f"# {LONG}\n\nStart.\n", "Use.md": "Use.\n"}, case.tmp / "w")
+        case.write(
+            {"Setup.md": f"# {LONG}\n\nStart.\n\n{WORD_TABLE}", "Use.md": "Use.\n"}, case.tmp / "w"
+        )
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         site = Path(tmp.name)
@@ -165,6 +180,7 @@ class PhoneBrowserTests(unittest.TestCase):
 
         self.assertEqual(out["selects"], len(PHONE_WIDTHS))
         self.assertEqual(out["wide"], [])
+        self.assertEqual(out["split"], [])
 
     def test_the_plugin_chips_of_long_names_leave_every_page_within_a_phone(self):
         out = self.measure(2)
