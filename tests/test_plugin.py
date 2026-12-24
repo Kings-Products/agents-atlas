@@ -382,10 +382,7 @@ class SkillFolderReadTests(RepoCase):
             self.problems(model),
             [
                 ("skills", "no skill to list, so the folder is left out"),
-                (
-                    "skills",
-                    "skills already listed by a plugin or another folder: 1 not repeated",
-                ),
+                ("skills", "skills already listed: 1 not repeated"),
             ],
         )
 
@@ -452,4 +449,129 @@ class SkillFolderReadTests(RepoCase):
         self.assertEqual([entry.name for entry in model.plugins], ["demo"])
         self.assertEqual(
             self.problems(model), [("loose", "no skill to list, so the folder is left out")]
+        )
+
+
+class GroupReadTests(RepoCase):
+    def test_an_agent_is_called_what_its_front_matter_says_in_any_subfolder(self):
+        model = self.read(
+            {
+                ".claude/agents/review/deep/x.md": agent("taster"),
+                ".claude/agents/README.md": agent("readme"),
+                ".claude/agents/notes.md": "# Notes\n",
+                ".claude/agents/half.md": "---\ndescription: d\n---\nx\n",
+            }
+        )
+
+        self.assertEqual([item.name for item in model.plugins[0].agents], ["taster"])
+        reason = "no name in its front matter, so it is not listed as an agent"
+        self.assertEqual(
+            self.problems(model),
+            [(".claude/agents/half.md", reason), (".claude/agents/notes.md", reason)],
+        )
+
+    def test_an_agent_claude_code_would_skip_is_left_out_and_reported(self):
+        files = {
+            "dash.md": agent("-dash"),
+            "colon.md": agent("a:b"),
+            "long.md": agent("a" * 257),
+            "fits.md": agent("b" * 256),
+            "mute.md": "---\nname: mute\n---\nx\n",
+            "late.md": "\n" + agent("late"),
+        }
+        model = self.read({f".claude/agents/{name}": text for name, text in files.items()})
+
+        self.assertEqual([item.name for item in model.plugins[0].agents], ["b" * 256])
+        ending = ", so it is not listed as an agent"
+        self.assertEqual(
+            [(path, reason.removesuffix(ending)) for path, reason in self.problems(model)],
+            [
+                (".claude/agents/colon.md", "its name has a :"),
+                (".claude/agents/dash.md", "its name starts with -"),
+                (".claude/agents/late.md", "no name in its front matter"),
+                (".claude/agents/long.md", "its name is longer than 256 characters"),
+                (".claude/agents/mute.md", "no description in its front matter"),
+            ],
+        )
+
+    def test_a_plugin_keeps_an_agent_with_no_description(self):
+        plugin = self.plugin({"agents/mute.md": "---\nname: mute\n---\nx\n"})
+
+        self.assertEqual([item.name for item in plugin.agents], ["mute"])
+
+    def test_a_skill_file_is_not_an_agent_of_the_same_folder(self):
+        config = "skills: [{path: kit, name: Shop}]\nagents: [{path: kit, name: Shop}]"
+        model = self.read({"agents-atlas.yml": config, "kit/brew/SKILL.md": skill("brew")})
+
+        group = model.plugins[0]
+        self.assertEqual([item.name for item in group.skills], ["brew"])
+        self.assertEqual(group.agents, [])
+        self.assertEqual(self.problems(model), [])
+
+    def test_a_root_commands_folder_found_alone_needs_front_matter(self):
+        model = self.read(
+            {
+                "commands/close.md": "---\ndescription: Closes.\n---\nClose.\n",
+                "commands/notes.md": "# Notes of a program\n",
+                ".claude/commands/open.md": "Open.\n",
+            }
+        )
+
+        found = [[item.name for item in group.slash_commands] for group in model.plugins]
+        self.assertEqual(found, [["open"], ["close"]])
+        self.assertEqual(
+            self.problems(model),
+            [("commands/notes.md", "no front matter, so it is not listed as a command")],
+        )
+
+    def test_a_configured_commands_folder_takes_a_file_without_front_matter(self):
+        model = self.read(
+            {"agents-atlas.yml": "slash_commands: [{path: commands}]", "commands/go.md": "Go.\n"}
+        )
+
+        self.assertEqual([item.name for item in model.plugins[0].slash_commands], ["go"])
+        self.assertEqual(self.problems(model), [])
+
+    def test_a_skill_wins_over_a_command_of_its_name(self):
+        model = self.read(
+            {
+                ".claude/skills/brew/SKILL.md": skill("brew"),
+                ".claude/commands/brew.md": "Old.\n",
+                ".claude/commands/db/migrate.md": "Migrate.\n",
+            }
+        )
+
+        group = model.plugins[0]
+        self.assertEqual([item.name for item in group.slash_commands], ["db:migrate"])
+        self.assertEqual(
+            self.problems(model),
+            [
+                (
+                    ".claude/commands/brew.md",
+                    "not listed: a skill is also named brew, and Claude Code runs the skill",
+                )
+            ],
+        )
+
+    def test_a_group_leaves_out_the_agents_and_commands_of_the_plugins(self):
+        config = (
+            "agents: [{path: agents, name: loose}]\nslash_commands: [{path: commands, name: loose}]"
+        )
+        model = self.read(
+            {
+                PLUGIN: manifest(),
+                "agents-atlas.yml": config,
+                "agents/grinder.md": agent(),
+                "commands/serve.md": "Serve.\n",
+            }
+        )
+
+        self.assertEqual([entry.name for entry in model.plugins], ["demo"])
+        self.assertEqual(
+            self.problems(model),
+            [
+                (".", "no agent or command to list, so the folder is left out"),
+                ("agents", "agents already listed: 1 not repeated"),
+                ("commands", "commands already listed: 1 not repeated"),
+            ],
         )

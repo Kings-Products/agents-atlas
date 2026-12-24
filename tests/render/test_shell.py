@@ -102,6 +102,11 @@ class SkillFolderShellTests(SiteCase):
         self.assertEqual(page.find("nav", aria_label="Skill folders")[0].tag, "nav")
         self.assertIn('<symbol id="i-folder"', (site / "index.html").read_text(encoding="utf-8"))
 
+    def test_the_tree_of_plugins_and_folders_names_both(self):
+        page = read_page(self.build(MIXED_FILES), "index.html")
+
+        self.assertEqual(len(page.find("nav", aria_label="Plugins and skill folders")), 1)
+
     def test_the_pages_of_a_folder_skill_name_the_folder(self):
         page = read_page(self.build(MIXED_FILES), "skills/tone.html")
 

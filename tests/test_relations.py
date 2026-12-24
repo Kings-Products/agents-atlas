@@ -630,3 +630,28 @@ class CommandRelationTests(RepoCase):
         found = {r.source.name: r.kind for r in self.read().relations}
 
         self.assertEqual(found, {"own": RelationKind.CALLS, "far": RelationKind.MENTIONS})
+
+
+class GroupAgentRelationTests(RepoCase):
+    def test_agents_of_a_group_are_called_by_bare_name(self):
+        model = self.read(
+            {
+                ".claude/skills/brew/SKILL.md": skill(
+                    "brew", body="Spawn the `grinder` agent.\n\n`subagent_type: taster`\n"
+                ),
+                ".claude/agents/grinder.md": agent("grinder"),
+                ".claude/agents/taster.md": agent(
+                    "taster", "Tastes, for the brew skill.", "Hand off to the grinder agent.\n"
+                ),
+                "agents/cashier.md": agent("cashier", body="Call the grinder agent.\n"),
+            }
+        )
+
+        self.assertEqual(
+            [(r.source.name, r.target.name, str(r.kind)) for r in model.relations],
+            [
+                ("brew", "grinder", "calls"),
+                ("brew", "taster", "calls"),
+                ("taster", "grinder", "calls"),
+            ],
+        )

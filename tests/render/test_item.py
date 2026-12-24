@@ -3,6 +3,7 @@ import unittest
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
     COMMAND_FILES,
+    FOLDER_COMMAND_FILES,
     RICH_FILES,
     SiteCase,
     broken_links,
@@ -192,6 +193,19 @@ class CommandPageTests(SiteCase):
         self.assertEqual(
             html_problems((self.site / "commands/order.html").read_text(encoding="utf-8")), []
         )
+
+
+class FolderCommandPageTests(SiteCase):
+    def test_a_command_of_no_plugin_is_typed_and_copied_by_its_name_alone(self):
+        page = read_page(self.build(FOLDER_COMMAND_FILES), "commands/db-migrate.html")
+
+        call = page.find("div", cls="call")[0]
+        self.assertIn("/db:migrate", call.text)
+        self.assertEqual(
+            [b.attrs["data-copy"] for b in page.find("button", data_copy="/db:migrate")],
+            ["/db:migrate"],
+        )
+        self.assertNotIn("None:", page.text())
 
 
 class InlineCommandPageTests(SiteCase):

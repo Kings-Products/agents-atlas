@@ -5,6 +5,7 @@ from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace
 from render.support import (
     AGENTS_ONLY_FILES,
     COMMAND_FILES,
+    FOLDER_COMMAND_FILES,
     LOOSE_FILES,
     MIXED_FILES,
     RICH_FILES,
@@ -85,6 +86,34 @@ class IconsOfOneKindTests(SiteCase):
 
         self.assertEqual(page.sections(), [])
         self.assertIn("This marketplace lists nothing to explain yet.", page.text())
+
+
+class CommandFormTests(SiteCase):
+    def form(self, files):
+        page = read_page(self.build(files), "icons.html")
+        rows = [" ".join(e.text.split()) for e in page.find("li", cls="legend-row")]
+        return next(row for row in rows if "run by name" in row)
+
+    def test_the_commands_of_a_folder_are_run_by_their_name_alone(self):
+        self.assertIn("run by name as /name.", self.form(FOLDER_COMMAND_FILES))
+
+    def test_a_site_with_both_shows_both_ways(self):
+        files = {
+            **COMMAND_FILES,
+            "agents-atlas.yml": "slash_commands: [{path: .claude/commands, name: team}]",
+            **FOLDER_COMMAND_FILES,
+        }
+
+        self.assertIn("run by name as /plugin:name or /name.", self.form(files))
+
+    def test_a_plugin_without_commands_does_not_show_its_way(self):
+        files = {
+            **SKILLS_ONLY_FILES,
+            "agents-atlas.yml": "slash_commands: [{path: .claude/commands, name: team}]",
+            **FOLDER_COMMAND_FILES,
+        }
+
+        self.assertIn("run by name as /name.", self.form(files))
 
 
 class CommandLegendTests(SiteCase):

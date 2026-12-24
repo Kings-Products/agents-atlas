@@ -4,7 +4,7 @@ import argparse
 import re
 from pathlib import Path
 
-from agents_atlas._config import FILE_KEYS, GUIDES_KEYS, RULE_KEYS, SKILL_FOLDER_KEYS
+from agents_atlas._config import FILE_KEYS, FOLDER_KEYS, GUIDES_KEYS, RULE_KEYS
 from agents_atlas.cli import build_parser
 
 from . import DocsError
@@ -148,7 +148,7 @@ def check_config_keys(markdown: str) -> None:
         ("Keys", FILE_KEYS),
         ("Command rules", RULE_KEYS),
         ("Guides", GUIDES_KEYS),
-        ("Skill folders", SKILL_FOLDER_KEYS),
+        ("Folders outside plugins", FOLDER_KEYS),
     )
     for heading, keys in tables:
         section = _section(markdown, heading, "Configuration")

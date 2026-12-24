@@ -14,14 +14,16 @@ _REPOSITORY = re.compile(r"[A-Za-z0-9][\w-]*/(?!\.{1,2}$)[\w.-]+", re.ASCII)
 _PREFIX = re.compile(r"[\w.-]+(?: [\w.-]+)*")
 COMMAND_NAME = r"[a-z][\w-]*"
 """The word after a prefix that names a command."""
-FILE_KEYS = ("commands", "exclude", "guides", "icon", "skills")
+FOLDER_LISTS = ("skills", "agents", "slash_commands")
+"""The keys that list folders outside plugins, each named as the items it holds."""
+FILE_KEYS = ("commands", "exclude", "guides", "icon", *FOLDER_LISTS)
 """The keys of the config file."""
 RULE_KEYS = ("prefix", "repository", "folders", "ignore")
 """The keys of one rule of `commands`."""
 GUIDES_KEYS = ("path", "home")
 """The keys of `guides`."""
-SKILL_FOLDER_KEYS = ("path", "name", "description")
-"""The keys of one entry of `skills`."""
+FOLDER_KEYS = ("path", "name", "description")
+"""The keys of one entry of `skills`, `agents` or `slash_commands`."""
 HOME_GUIDES = 4
 """How many guides Home shows when `guides.home` is not given."""
 
@@ -53,8 +55,8 @@ class GuideSettings:
 
 
 @dataclass(frozen=True, slots=True)
-class SkillFolder:
-    """A folder of skills that are outside any plugin."""
+class ItemFolder:
+    """A folder of skills, agents or slash commands that are outside any plugin."""
 
     path: str
     """Folder of the repository, relative to its root; empty for the root."""
@@ -72,7 +74,14 @@ class Config:
     guides: GuideSettings | None = None
     icon: str | None = None
     """Image that replaces the icon of the product, relative to the folder of the config file."""
-    skills: tuple[SkillFolder, ...] = ()
+    skills: tuple[ItemFolder, ...] = ()
+    agents: tuple[ItemFolder, ...] = ()
+    slash_commands: tuple[ItemFolder, ...] = ()
+
+    @property
+    def lists_folders(self) -> bool:
+        """Whether the config says where items outside plugins are."""
+        return any(getattr(self, key) for key in FOLDER_LISTS)
 
 
 def is_repository_name(text: str) -> bool:
@@ -145,28 +154,28 @@ def _config(data: Any) -> Config:
     exclude = tuple(_text(item, "exclude") for item in _list(data.get("exclude"), "exclude"))
     icon = data.get("icon")
     icon = None if icon is None else _text(icon, "icon")
-    skills = _skill_folders(data.get("skills"))
-    return Config(rules, exclude, _guides(data.get("guides")), icon, skills)
+    folders = (_item_folders(data.get(key), key) for key in FOLDER_LISTS)
+    return Config(rules, exclude, _guides(data.get("guides")), icon, *folders)
 
 
-def _skill_folders(value: Any) -> tuple[SkillFolder, ...]:
-    folders: dict[str, SkillFolder] = {}
-    for index, entry in enumerate(_list(value, "skills")):
-        folder = _skill_folder(entry, f"skills[{index}]")
+def _item_folders(value: Any, key: str) -> tuple[ItemFolder, ...]:
+    folders: dict[str, ItemFolder] = {}
+    for index, entry in enumerate(_list(value, key)):
+        folder = _item_folder(entry, f"{key}[{index}]")
         if folder.path in folders:
-            raise ConfigError(f"skills[{index}].path: {entry['path']!r} is listed twice")
+            raise ConfigError(f"{key}[{index}].path: {entry['path']!r} is listed twice")
         folders[folder.path] = folder
     return tuple(folders.values())
 
 
-def _skill_folder(entry: Any, where: str) -> SkillFolder:
-    _check_keys(entry, SKILL_FOLDER_KEYS, where)
+def _item_folder(entry: Any, where: str) -> ItemFolder:
+    _check_keys(entry, FOLDER_KEYS, where)
     path = _folder(entry.get("path"), f"{where}.path")
     name, description = (
         None if entry.get(key) is None else _text(entry[key], f"{where}.{key}")
         for key in ("name", "description")
     )
-    return SkillFolder("" if path == "." else path, name, description)
+    return ItemFolder("" if path == "." else path, name, description)
 
 
 def _guides(entry: Any) -> GuideSettings | None:

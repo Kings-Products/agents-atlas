@@ -20,12 +20,12 @@ from ._context import Item, SiteContext
 from ._format import (
     at_line,
     counted,
+    folder_groups,
+    folder_noun,
     headline,
     installable,
-    named_kinds,
     plural,
     relative_to_plugin,
-    skill_folders,
     step_label,
 )
 from ._links import PageLinks, github_url
@@ -306,9 +306,9 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
         lead += ", and which scripts come from another repository"
     note = None
     if not blocks:
-        note = f"There is no {named_kinds(ctx.kinds, 'skill', 'agent')} to draw."
+        note = f"There is no {ctx.named('skill', 'agent')} to draw."
     elif not any(wire.kind != "mentions" for block in blocks for wire in _lines(block.graph)):
-        kinds = named_kinds(ctx.kinds, "skill", "agent")
+        kinds = ctx.named("skill", "agent")
         note = f"No {kinds} calls another one or a script."
     name, every, icon = _filter_words(plugins)
     return FlowPage(
@@ -342,11 +342,12 @@ def _counts(plugin: Plugin) -> str:
 
 def _filter_words(entries: list[Plugin]) -> tuple[str, str, str]:
     """The name of the plugin filter, its choice of everything and its icon."""
-    if not skill_folders(entries):
+    if not folder_groups(entries):
         return "Plugin", "All plugins", "plugin"
+    noun = folder_noun(entries)
     if not installable(entries):
-        return "Skill folder", "All skill folders", "folder"
-    return "Plugin or skill folder", "All plugins and skill folders", "plugin"
+        return noun.capitalize(), f"All {noun}s", "folder"
+    return f"Plugin or {noun}", f"All plugins and {noun}s", "plugin"
 
 
 def plugin_map(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Graph:

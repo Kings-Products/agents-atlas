@@ -2,7 +2,7 @@ import json
 import unittest
 
 from agents_atlas.render._home import short_description
-from helpers import MARKETPLACE, marketplace
+from helpers import MARKETPLACE, agent, marketplace, skill
 from render.support import (
     AGENTS_ONLY_FILES,
     COMMAND_FILES,
@@ -14,6 +14,7 @@ from render.support import (
     SKILLS_ONLY_FILES,
     SiteCase,
     read_page,
+    search_data,
 )
 
 
@@ -183,6 +184,76 @@ class CommandHomeTests(SiteCase):
     def read_again(self, files):
         (self.root / "commands/order.md").unlink()
         return self.read(files)
+
+
+class GroupHomeTests(SiteCase):
+    def site(self):
+        return self.build(
+            {"agents/cashier.md": agent("cashier"), "agents/runner.md": agent("runner")}
+        )
+
+    def test_a_site_of_agents_names_no_other_kind(self):
+        site = self.site()
+
+        home = read_page(site, "index.html")
+        main = home.find("div", cls="wide")[0].text
+        self.assertIn("What each agent of this repository", main)
+        self.assertNotIn("skill", main.lower())
+        self.assertIn("Nothing calls it", main)
+        self.assertIn('placeholder="Find an agent"', (site / "index.html").read_text("utf-8"))
+        self.assertIn("1 folder", home.find("footer")[0].text)
+
+    def test_the_other_pages_of_a_site_of_agents_name_no_other_kind(self):
+        site = self.site()
+
+        for path in ("flow.html", "icons.html", "folders/repo.html", "agents/cashier.html"):
+            with self.subTest(path=path):
+                text = read_page(site, path).find("main")[0].text.lower()
+                self.assertNotIn("skill", text)
+                self.assertNotIn("command", text)
+        folder = read_page(site, "folders/repo.html").find("main")[0].text
+        self.assertIn("Nothing calls it", folder)
+        icons = read_page(site, "icons.html").find("main")[0].text
+        self.assertIn("A separate worker that does one job.", icons)
+        self.assertIn("Agents kept in a folder of the repository", " ".join(icons.split()))
+
+    def test_groups_with_more_than_skills_are_called_folders_everywhere(self):
+        site = self.build(
+            {
+                ".claude/skills/brew/SKILL.md": skill("brew"),
+                ".claude/agents/grinder.md": agent("grinder"),
+                ".claude/commands/serve.md": "Serve.\n",
+                "skills/order/SKILL.md": skill("order"),
+            }
+        )
+
+        for path in ("index.html", "flow.html", "icons.html", "folders/claude.html"):
+            with self.subTest(path=path):
+                html = (site / path).read_text("utf-8")
+                self.assertNotIn("kill folder", html)
+        flow = read_page(site, "flow.html")
+        self.assertEqual(len(flow.find("div", aria_label="Folder")), 1)
+        self.assertIn("2 folders", read_page(site, "index.html").find("footer")[0].text)
+        icons = " ".join(read_page(site, "icons.html").find("main")[0].text.split())
+        self.assertIn("Commands, skills and agents kept in folders of the repository", icons)
+        said = [entry.get("p") for entry in search_data(site) if entry["k"] == "folder"]
+        self.assertEqual(said, ["Folder", "Folder"])
+
+    def test_the_map_of_a_group_names_the_kinds_it_holds(self):
+        site = self.build(
+            {
+                ".claude/agents/grinder.md": agent("grinder", "Grinds.", "x\n"),
+                ".claude/agents/taster.md": agent("taster", "T.", "Call the grinder agent.\n"),
+                "skills/order/SKILL.md": skill("order", body="Uses `menu`.\n"),
+                "skills/menu/SKILL.md": skill("menu"),
+            }
+        )
+
+        legend = read_page(site, "folders/claude.html").find("ul", cls="legend")[0].text
+        self.assertIn("Agent", legend)
+        self.assertNotIn("Skill", legend)
+        legend = read_page(site, "folders/repo.html").find("ul", cls="legend")[0].text
+        self.assertNotIn("Agent", legend)
 
 
 if __name__ == "__main__":

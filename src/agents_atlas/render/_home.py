@@ -11,13 +11,13 @@ from ._format import (
     Day,
     counted,
     day,
+    folder_groups,
+    folder_noun,
     headline,
     installable,
-    named_kinds,
     nonzero,
     plural,
     plural_kinds,
-    skill_folders,
     subject,
     uncalled,
 )
@@ -105,11 +105,11 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
     model = ctx.model
     market = model.marketplace
     skills, agents = ctx.of_kind(ItemKind.SKILL), ctx.of_kind(ItemKind.AGENT)
-    plugins, folders = installable(model.plugins), skill_folders(model.plugins)
+    plugins, folders = installable(model.plugins), folder_groups(model.plugins)
     commands = ctx.of_kind(ItemKind.COMMAND)
     found = [
         (len(plugins), ("plugin", "plugin")),
-        (len(folders), ("folder", "skill folder")),
+        (len(folders), ("folder", folder_noun(model.plugins))),
         (len(commands), ("command", "command")),
         (len(skills), ("skill", "skill")),
         (len(agents), ("agent", "agent")),
@@ -131,11 +131,10 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
     access = [Chip(service, service, number) for service, number in ctx.services]
     return HomePage(
         title=ctx.site_name,
-        lead=f"What each {named_kinds(ctx.kinds, 'skill', 'agent', joiner='and')} of {where} "
+        lead=f"What each {ctx.named('skill', 'agent', joiner='and')} of {where} "
         "does, what to say to use it, and what depends on it.",
-        find=f"Find a {named_kinds(ctx.kinds, 'skill', 'agent')}",
-        access_note=f"On a {named_kinds(ctx.kinds, 'skill')}, access is what the agents it "
-        "calls can reach.",
+        find=f"Find {_with_article(ctx.named('skill', 'agent'))}",
+        access_note=f"On a {ctx.named('skill')}, access is what the agents it calls can reach.",
         totals=totals,
         marketplace=market.name if market else None,
         install=install,
@@ -175,7 +174,7 @@ def _accordion(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Accordion:
     if not plugin.read:
         note = "Its files were not read, so its items are not listed."
     elif not groups:
-        missing = plural_kinds(named_kinds(ctx.kinds, "skill", "agent"))
+        missing = plural_kinds(ctx.named("skill", "agent"))
         note = f"This plugin has no {missing}."
         counts = [f"No {missing}"]
     return Accordion(
@@ -215,6 +214,10 @@ def _skill_counts(ctx: SiteContext, item: Item) -> list[str]:
     agents = {r.target for r in ctx.calls(item.ref) if r.target.kind == ItemKind.AGENT}
     found = ((len(agents), "agent"), (len(data.files), "file"), (len(data.commands), "script"))
     return counted(found) or ["Instructions only"]
+
+
+def _with_article(word: str) -> str:
+    return f"an {word}" if word.startswith("a") else f"a {word}"
 
 
 def _called_by(ctx: SiteContext, target: ItemRef) -> str:

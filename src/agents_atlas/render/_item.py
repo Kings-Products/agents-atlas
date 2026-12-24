@@ -2,23 +2,25 @@
 
 import posixpath
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from markupsafe import Markup
 
-from ..model import Agent, ItemRef, Relation, SlashCommand
+from ..model import Agent, ItemRef, Plugin, Relation, SlashCommand
 from . import _sources
 from ._context import Item, SiteContext
 from ._evals import eval_rows
 from ._flow import skill_flow
 from ._format import (
-    ENTRY_TITLES,
     at_line,
     day,
+    entry_title,
     headline,
     relative_to_plugin,
     service_use,
     step_label,
+    typed_name,
 )
 from ._links import PageLinks, github_url
 from ._markdown import Heading, split_task
@@ -208,7 +210,7 @@ def build_item_page(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Item
         ],
         href=github_url(item.plugin, item.data.source),
         source=source_of(item.plugin),
-        facts=_facts(links, item),
+        facts=_facts(ctx.model.plugins, links, item),
         sections=sections,
         toc=instructions.toc,
     )
@@ -219,12 +221,13 @@ def _sentence(text: str) -> str:
     return " ".join(text.split()).rstrip(".!?")
 
 
-def _facts(links: PageLinks, item: Item) -> list[Fact]:
+def _facts(entries: Sequence[Plugin], links: PageLinks, item: Item) -> list[Fact]:
     facts = []
     # An agent always has one, the session's when it declares none; a command only says its own.
     if isinstance(item.data, Agent) or (isinstance(item.data, SlashCommand) and item.data.model):
         facts.append(Fact("Model", model=model_view(item.data.model)))
-    facts.append(Fact(ENTRY_TITLES[item.plugin.kind], ref=plugin_ref(links, item.plugin)))
+    title = entry_title(entries, item.plugin.kind)
+    facts.append(Fact(title, ref=plugin_ref(links, item.plugin)))
     if item.plugin.version:
         facts.append(Fact("Version", item.plugin.version))
     changed = day(item.data.updated)
@@ -272,7 +275,7 @@ def _command_sections(
 ) -> list[Section | None]:
     """How to run it and what it may use, around what a skill shows."""
     data = item.data
-    text = f"/{item.plugin.namespace}:{data.name}"
+    text = typed_name(item.plugin, data.name)
     call = Call(Copy(text, f"Copy: {text}"), data.argument_hint)
     return [
         Section(SectionId.CALL, "How to call it", call),

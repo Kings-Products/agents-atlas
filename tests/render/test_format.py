@@ -1,6 +1,6 @@
 import unittest
 
-from agents_atlas.render._format import contents, counted, day, headline, subject
+from agents_atlas.render._format import contents, counted, day, folder_noun, headline, subject
 from helpers import MARKETPLACE, marketplace, skill
 from render.support import LOOSE_FILES, MIXED_FILES, SiteCase
 
@@ -35,6 +35,14 @@ class SkillFolderTextTests(SiteCase):
 
         self.assertEqual(contents(mixed), "1 plugin, 2 skill folders")
         self.assertEqual(contents(loose[:1]), "1 skill folder")
+
+    def test_a_folder_with_commands_and_no_agents_is_not_a_skill_folder(self):
+        files = {
+            "agents-atlas.yml": "slash_commands: [{path: a}]",
+            "a/go.md": "Go.\n",
+        }
+
+        self.assertEqual(folder_noun(self.read(files).plugins), "folder")
 
     def test_folders_beside_a_marketplace_are_of_the_repository(self):
         files = {**LOOSE_FILES, MARKETPLACE: marketplace(name="shop")}

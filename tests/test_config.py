@@ -1,7 +1,8 @@
+import unittest
 from unittest.mock import patch
 
 from agents_atlas import ConfigError
-from agents_atlas._config import load_config, parse_config
+from agents_atlas._config import ItemFolder, load_config, parse_config
 from helpers import RepoCase
 
 VALID = """\
@@ -136,3 +137,24 @@ class ConfigTests(RepoCase):
         ):
             with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
                 self.load(text)
+
+
+class ItemFolderListTests(unittest.TestCase):
+    def test_agents_and_slash_commands_list_folders_as_skills_does(self):
+        config = parse_config(
+            "agents: [{path: ./a/, name: n, description: d}]\nslash_commands: [{path: .}]", "c"
+        )
+
+        self.assertEqual(config.agents, (ItemFolder("a", "n", "d"),))
+        self.assertEqual(config.slash_commands, (ItemFolder(""),))
+        self.assertTrue(config.lists_folders)
+        self.assertFalse(parse_config("icon: x.svg", "c").lists_folders)
+
+    def test_a_bad_entry_names_its_list(self):
+        for text, message in (
+            ("agents: [{path: a}, {path: a/}]", r"agents\[1\].path: 'a/' is listed twice"),
+            ("slash_commands: [{}]", r"slash_commands\[0\].path"),
+            ("agents: a", "agents must be a list"),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
+                parse_config(text, "c")

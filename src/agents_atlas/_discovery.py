@@ -1,6 +1,8 @@
 """Finds the marketplace and the plugin folders of a repository, and where their items are.
 
-The skill folders of the config, outside any plugin, are found too and listed after the plugins.
+Folders of items outside any plugin are found too and listed after the plugins: those of the
+config, where entries with one name are one group, or, for a repository with no marketplace, no
+plugin file and no folder in its config, the usual `.claude/` and root folders.
 
 The `skills` and `agents` keys of a marketplace entry and of `plugin.json` follow Claude Code:
 `skills` adds folders to `skills/`, except that an entry whose source is the marketplace root and
@@ -9,13 +11,21 @@ lists `skills` loads only those; `agents` lists files and replaces `agents/`; `c
 """
 
 import json
+import posixpath
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from . import _gitinfo
-from ._config import ConfigError, SkillFolder, is_repository_name
+from ._config import (
+    CONFIG_NAME,
+    FOLDER_LISTS,
+    Config,
+    ConfigError,
+    ItemFolder,
+    is_repository_name,
+)
 from ._files import FileError, Tree
 from ._unicode import clean, clean_tree
 from .model import PluginKind
@@ -30,6 +40,10 @@ _COMMAND_SETTINGS = {
 }
 """Keys of an entry of a `commands` map, with the front matter key each one takes the place of."""
 _COMPONENT_KEYS = ("commands", "agents", "skills", "hooks", "outputStyles", "themes")
+
+
+_USUAL_FOLDERS = {"skills": "skills", "agents": "agents", "slash_commands": "commands"}
+"""The folder Claude Code keeps each list in, at the root or below `.claude`."""
 
 
 class RepositoryError(Exception):
@@ -82,11 +96,31 @@ class Layout:
 
 
 @dataclass(frozen=True, slots=True)
+class Sources:
+    """The folders of a group of items outside plugins, as paths from the repository root.
+
+    A group has at most one folder of each list, `None` for a list it has no folder of.
+    """
+
+    skills: str | None = None
+    agents: str | None = None
+    slash_commands: str | None = None
+    commands_need_front_matter: bool = False
+    """Whether a file of the commands folder without front matter is taken as something else."""
+
+    @property
+    def paths(self) -> tuple[str, ...]:
+        """Every folder of the group."""
+        folders = (self.skills, self.agents, self.slash_commands)
+        return tuple(path for path in folders if path is not None)
+
+
+@dataclass(frozen=True, slots=True)
 class Found:
-    """A plugin or skill folder of the repository, before its items are read."""
+    """A plugin or group of folders of the repository, before its items are read."""
 
     name: str
-    """The name of the marketplace entry, which installs it, or of the skill folder."""
+    """The name of the marketplace entry, which installs it, or of the group."""
     namespace: str | None
     """The name of its manifest, which prefixes its skills and agents; `None` for a folder."""
     version: str | None
@@ -94,38 +128,43 @@ class Found:
     tree: Tree | None
     """Where its files are read from; `None` when there is nothing to read."""
     folder: str
-    """Its folder inside the tree, empty for the root."""
+    """Its folder inside the tree, empty for the root; for a group, the one above its folders."""
     repository: str | None
     external: bool
     layout: Layout = field(default_factory=Layout)
     kind: PluginKind = PluginKind.PLUGIN
+    sources: Sources = field(default_factory=Sources)
 
 
 def discover(
     tree: Tree,
     repository: str | None,
     plugin_paths: Mapping[str, Path],
-    skill_folders: Sequence[SkillFolder] = (),
+    config: Config | None = None,
 ) -> tuple[Listing | None, list[Found]]:
     """Find the plugins of the repository at the root of `tree`, in the marketplace's order.
 
-    The skill folders follow them, in the order of the config.
+    The groups of folders follow them, in the order of the config.
 
     Args:
         tree: The repository.
         repository: Its `owner/name`.
         plugin_paths: Local copies of the repositories of the plugins that live elsewhere, by
             plugin name.
-        skill_folders: Folders of skills outside plugins; with one, no plugin is needed.
+        config: The settings, for the folders outside plugins; with one, no plugin is needed.
 
     Raises:
-        ConfigError: A skill folder is not a folder of the repository, or its name is taken.
-        RepositoryError: There is no marketplace nor plugin file, or `plugin_paths` names a
-            plugin that is not external or a folder that does not exist.
+        ConfigError: A folder of the config is not a folder of the repository, its name is taken
+            or its group gets two descriptions.
+        RepositoryError: There is no marketplace nor plugin file nor folder of items, or
+            `plugin_paths` names a plugin that is not external or a folder that does not exist.
     """
+    config = config or Config()
     listed = tree.exists(MARKETPLACE_FILE)
-    if not (listed or tree.exists(PLUGIN_FILE) or skill_folders):
-        raise RepositoryError(f"no {MARKETPLACE_FILE} nor {PLUGIN_FILE} in {tree.root}")
+    folders = {key: getattr(config, key) for key in FOLDER_LISTS}
+    usual = not (listed or tree.exists(PLUGIN_FILE) or config.lists_folders)
+    if usual:
+        folders = _usual_folders(tree)
     market = _read_json(tree, MARKETPLACE_FILE) if listed else None
     if market is None:
         listing, plugins = None, _lone_plugin(tree, repository)
@@ -134,48 +173,125 @@ def discover(
     unused = sorted(set(plugin_paths) - {found.name for found in plugins if found.external})
     if unused:
         raise RepositoryError(f"--plugin-path: no external plugin named {', '.join(unused)}")
-    return listing, plugins + _skill_folders(tree, skill_folders, repository, plugins)
+    # A `commands/` folder nobody asked for may hold anything, such as the notes of a program.
+    strict = _USUAL_FOLDERS["slash_commands"] if usual else None
+    return listing, plugins + _groups(tree, folders, repository, plugins, strict)
 
 
-def _skill_folders(
-    tree: Tree, folders: Sequence[SkillFolder], repository: str | None, plugins: list[Found]
-) -> list[Found]:
-    # Pages, items and relations are keyed by name, so a name can only be used once.
-    taken = {plugin.name for plugin in plugins}
-    found = []
-    for folder in folders:
-        if folder.path and tree.excluded(folder.path):
-            continue
-        _check_folder(tree.root, folder.path)
-        name = folder.name or clean(PurePosixPath(folder.path).name or tree.root.name)
-        if name in taken:
-            raise ConfigError(
-                f"skills: {folder.path or '.'!r}: the name {name!r} is already used by a plugin "
-                "or another folder; set another name"
-            )
-        taken.add(name)
-        found.append(
-            Found(
-                name,
-                None,
-                None,
-                folder.description,
-                tree,
-                folder.path,
-                repository,
-                external=False,
-                kind=PluginKind.FOLDER,
-            )
+def _usual_folders(tree: Tree) -> dict[str, list[ItemFolder]]:
+    """The folders of items a repository with no plugin nor configured folder keeps.
+
+    Raises:
+        RepositoryError: There is none.
+    """
+    found: dict[str, list[ItemFolder]] = {key: [] for key in FOLDER_LISTS}
+    for base in (".claude", ""):
+        for key, folder in _USUAL_FOLDERS.items():
+            path = posixpath.join(base, folder)
+            if not tree.excluded(path) and tree.folder(path):
+                found[key].append(ItemFolder(path, base or clean(tree.root.name)))
+    _tell_apart(found, clean(tree.root.name))
+    if not any(found.values()):
+        usual = ", ".join(
+            posixpath.join(base, folder)
+            for base in (".claude", "")
+            for folder in _USUAL_FOLDERS.values()
+        )
+        reasons = "".join(f"\n{problem.path}: {problem.reason}" for problem in tree.problems)
+        raise RepositoryError(
+            f"no {MARKETPLACE_FILE} nor {PLUGIN_FILE} in {tree.root}, no folder in "
+            f"{CONFIG_NAME}, and none of {usual}{reasons}"
         )
     return found
 
 
-def _check_folder(root: Path, path: str) -> None:
-    """Refuse a skill folder of the config that is not a real folder of the repository."""
+def _tell_apart(found: dict[str, list[ItemFolder]], root: str) -> None:
+    """Name the `.claude` group of a repository folder that is itself called `.claude`.
+
+    Its root folders make a group of that name too, and there is no config to rename either.
+    """
+    if root != ".claude":
+        return
+    if all(folder.path.startswith(".claude/") for listed in found.values() for folder in listed):
+        return
+    for listed in found.values():
+        listed[:] = [
+            replace(folder, name=".claude/.claude")
+            if folder.path.startswith(".claude/")
+            else folder
+            for folder in listed
+        ]
+
+
+@dataclass(slots=True)
+class _Group:
+    paths: dict[str, str] = field(default_factory=dict)
+    description: str | None = None
+
+
+def _groups(
+    tree: Tree,
+    folders: Mapping[str, Sequence[ItemFolder]],
+    repository: str | None,
+    plugins: list[Found],
+    strict: str | None,
+) -> list[Found]:
+    """Make one group of the folders that have one name.
+
+    `strict` is the commands folder whose files need front matter, if any.
+    """
+    # Pages, items and relations are keyed by name, so a name can only be used once.
+    taken = {plugin.name for plugin in plugins}
+    groups: dict[str, _Group] = {}
+    for key, listed in folders.items():
+        named: set[str] = set()
+        for folder in listed:
+            if folder.path and tree.excluded(folder.path):
+                continue
+            _check_folder(tree.root, key, folder.path)
+            name = folder.name or clean(PurePosixPath(folder.path).name or tree.root.name)
+            if name in taken or name in named:
+                raise ConfigError(
+                    f"{key}: {folder.path or '.'!r}: the name {name!r} is already used by a plugin "
+                    "or another folder; set another name"
+                )
+            named.add(name)
+            group = groups.setdefault(name, _Group())
+            group.paths[key] = folder.path
+            if folder.description:
+                if group.description not in (None, folder.description):
+                    raise ConfigError(f"{key}: {name!r} has two descriptions; keep one")
+                group.description = folder.description
+    return [_group(tree, name, group, repository, strict) for name, group in groups.items()]
+
+
+def _group(
+    tree: Tree, name: str, group: _Group, repository: str | None, strict: str | None
+) -> Found:
+    commands = group.paths.get("slash_commands")
+    sources = Sources(
+        **group.paths, commands_need_front_matter=strict is not None and commands == strict
+    )
+    return Found(
+        name,
+        None,
+        None,
+        group.description,
+        tree,
+        posixpath.commonpath(sources.paths),
+        repository,
+        external=False,
+        kind=PluginKind.FOLDER,
+        sources=sources,
+    )
+
+
+def _check_folder(root: Path, key: str, path: str) -> None:
+    """Refuse a folder of the config that is not a real folder of the repository."""
     probe = Tree(root, [])
     if not probe.folder(path):
         reason = probe.problems[0].reason if probe.problems else "not a folder"
-        raise ConfigError(f"skills: {path!r}: {reason}")
+        raise ConfigError(f"{key}: {path!r}: {reason}")
 
 
 def _lone_plugin(tree: Tree, repository: str | None) -> list[Found]:

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..model import ItemKind, Plugin, PluginKind, Skill
 from ._context import SiteContext
-from ._format import ENTRY_TITLES, headline
+from ._format import entry_title, headline, typed_name
 from ._links import ASSETS_DIR
 from ._markdown import heading_titles, render_inline
 
@@ -30,7 +30,7 @@ def write_search_data(ctx: SiteContext, output: Path) -> None:
         data = item.data
         phrases = data.phrases if isinstance(data, Skill) else ()
         if ref.kind is ItemKind.COMMAND:
-            phrases = (f"/{item.plugin.namespace}:{ref.name}", *phrases)
+            phrases = (typed_name(item.plugin, ref.name), *phrases)
         entries.append(
             {
                 "n": ref.name,
@@ -82,7 +82,7 @@ def _entry(ctx: SiteContext, plugin: Plugin) -> dict[str, str]:
         "t": plugin.description or "",
     }
     if plugin.kind is PluginKind.FOLDER:
-        entry["p"] = ENTRY_TITLES[plugin.kind]
+        entry["p"] = entry_title(ctx.model.plugins, plugin.kind)
     return entry
 
 
