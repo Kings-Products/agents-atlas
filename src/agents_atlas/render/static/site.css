@@ -604,7 +604,7 @@ html:not(.js) .js-only { display: none; }
 .wire-who .muted { font-weight: 400; }
 .flist { display: none; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 var(--s5); padding: var(--s3) var(--s5) var(--s5); list-style: none; }
 .flow-as-list .fscroll { display: none; }
-.flow-as-list .flist, html:not(.js) .flist, .too-big ~ .flist { display: grid; }
+.flow-as-list .flist, html:not(.js) .flist, .flist.only { display: grid; }
 .lrow { border-top: 1px solid var(--line); padding: var(--s4) 0; font-size: var(--t-ui); min-width: 0; }
 .lrow > .ref { font-weight: var(--w-strong); font-size: var(--t-body); }
 .lrow > .label, .lm { margin-top: var(--s2); }
@@ -616,7 +616,13 @@ html:not(.js) .js-only { display: none; }
 .said-body { padding: var(--s1) 0; }
 .said .wire-who { display: none; }
 .lm { display: none; }
+.lone { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); padding: var(--s3) 0; font-size: var(--t-ui); }
+.lone summary { color: var(--soft); min-height: 24px; }
+.lone ul { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); padding: var(--s2) 0 0 1.4em; list-style: none; }
+.lone li { min-width: 0; max-width: 100%; }
 .flow-mentions .lm, html:not(.js) .lm { display: block; }
+/* the mentions listed below already say what the item does */
+.flow-mentions .calls-none, html:not(.js) .calls-none { display: none; }
 html:not(.js) g.wire { cursor: default; }
 .lrow .node-files { border: 0; }
 .lrow .node-files summary { padding: 2px 0; }

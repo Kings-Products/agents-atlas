@@ -3,6 +3,8 @@
 
 {% block scripts %}<script src="{{ shell.flow_script }}"></script>{% endblock %}
 
+{% block body_attributes %}{% for section in page.sections if section.id == 'map' and section.data.mentions_shown %} class="flow-mentions"{% endfor %}{% endblock %}
+
 {% block main %}
 <div class="wide">
 {{ crumbs(page.crumbs, shell.home) }}
