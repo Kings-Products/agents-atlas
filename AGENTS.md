@@ -124,6 +124,9 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
 - A site without guides is byte for byte what it was without the feature: what only guides need,
   `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.
+- A list of a plugin page or of the sidebar with many rows starts short, with a button for the rest;
+  the tables also get a filter that looks at every row. `site.js` builds all of it, with `MANY` and
+  `FIRST`, so the HTML holds every row and no control.
 - A count of zero is never shown, and a kind the site does not have gets no legend, filter or Icons
   entry.
 - The only inline script is the theme init of `base.html`.
