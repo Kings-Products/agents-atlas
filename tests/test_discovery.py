@@ -1,6 +1,10 @@
 import json
+from unittest.mock import patch
 
-from agents_atlas import ConfigError, PluginKind, RepositoryError
+from agents_atlas import ConfigError, PluginKind, RepositoryError, _discovery
+from agents_atlas._config import SkillFolder
+from agents_atlas._discovery import discover
+from agents_atlas._files import Tree
 from helpers import MARKETPLACE, PLUGIN, RepoCase, agent, manifest, marketplace, skill
 
 REMOTE = {
@@ -254,9 +258,33 @@ class SkillFolderTests(RepoCase):
     def test_an_excluded_folder_is_left_out_without_a_problem(self):
         self.write({"agents-atlas.yml": "skills: [{path: a/skills}]\nexclude: [a]"})
 
-        model = self.read({"a/skills/brew/SKILL.md": skill()})
+        model = self.read({PLUGIN: manifest(), "a/skills/brew/SKILL.md": skill()})
 
-        self.assertEqual((model.plugins, model.problems), ([], []))
+        self.assertEqual([entry.name for entry in model.plugins], ["demo"])
+        self.assertEqual(model.problems, [])
+
+    def test_no_plugin_and_every_folder_excluded_is_an_error(self):
+        self.write({"agents-atlas.yml": "skills: [{path: a/skills}]\nexclude: [a]"})
+
+        with self.assertRaisesRegex(RepositoryError, "no plugin, and no skill to list"):
+            self.read({"a/skills/brew/SKILL.md": skill()})
+
+    def test_no_plugin_and_nothing_to_list_is_an_error_that_says_why(self):
+        self.write({"agents-atlas.yml": "skills: [{path: a}]"})
+        (self.root / "a/brew").mkdir(parents=True)
+        (self.root / "a/brew/SKILL.md").write_bytes(b"\xff")
+
+        with self.assertRaisesRegex(RepositoryError, "a/brew/SKILL.md: not UTF-8 text"):
+            self.read()
+
+    def test_the_name_taken_from_a_folder_is_cleaned(self):
+        # No file system here takes such a name, so the folder is only named, never made.
+        tree = Tree(self.tmp / "bad\udcff", [])
+
+        with patch.object(_discovery, "_check_folder"):
+            _, found = discover(tree, None, {}, [SkillFolder("")])
+
+        self.assertEqual(found[0].name, "bad\ufffd")
 
     def test_two_folders_cannot_share_a_name(self):
         with self.assertRaisesRegex(ConfigError, "'skills' is already used"):

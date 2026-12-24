@@ -1,9 +1,10 @@
 import unittest
 
-from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace
+from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
     FULL_FILES,
     LOOSE_FILES,
+    MIXED_FILES,
     RICH_FILES,
     SiteCase,
     read_page,
@@ -83,6 +84,27 @@ class SkillFolderPageTests(SiteCase):
         self.assertEqual("".join(facts.text.split()), "Skills2")
         self.assertEqual(self.page.sections(), ["map", "skills"])
         self.assertNotIn("claude plugin", self.page.text())
+
+    def test_the_legend_of_its_map_names_an_agent_only_when_one_is_drawn(self):
+        legend = self.page.find("ul", cls="legend")[0].text
+        self.root = self.tmp / "other"
+        self.root.mkdir()
+        site = self.build(
+            {
+                **MIXED_FILES,
+                "skills/brew/SKILL.md": skill("brew", body="Call the `grinder` agent.\n"),
+                "templates/card-grid/SKILL.md": skill(
+                    "card-grid", body="subagent_type: cafe:grinder\n"
+                ),
+            }
+        )
+        calling = read_page(site, "folders/Design-templates.html")
+        plugin = read_page(site, "plugins/cafe.html")
+
+        self.assertIn("Skill", legend)
+        self.assertNotIn("Agent", legend)
+        self.assertIn("Agent", calling.find("ul", cls="legend")[0].text)
+        self.assertIn("Agent", plugin.find("ul", cls="legend")[0].text)
 
     def test_it_points_at_the_folder_on_github_and_at_no_manifest(self):
         hrefs = self.page.hrefs()

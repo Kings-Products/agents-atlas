@@ -24,6 +24,18 @@ class CliTests(RepoCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["repository"], "a/b")
 
+    def test_skill_folders_with_nothing_to_list_and_no_plugin_are_a_usage_error(self):
+        self.write({"agents-atlas.yml": "skills: [{path: a}]", "a/notes.md": "x"})
+        site = self.tmp / "site"
+
+        for args in (("inspect",), ("build", "-o", str(site))):
+            with self.subTest(command=args[0]):
+                code, out, err = self.run_cli(*args, str(self.root))
+
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("no plugin, and no skill to list", err)
+        self.assertFalse(site.exists())
+
     def test_output_and_plugin_path_options_are_used(self):
         remote = {"name": "far", "source": {"source": "github", "repo": "a/far"}}
         self.write({".claude-plugin/marketplace.json": marketplace(remote)})

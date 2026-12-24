@@ -1,6 +1,7 @@
 import dataclasses
 import itertools
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -897,6 +898,56 @@ class SkillFolderFlowTests(SiteCase):
 
     def test_the_filter_over_plugins_alone_keeps_its_name(self):
         self.assertEqual(self.flow(FULL_FILES).filter_name, "Plugin")
+
+    def test_the_words_and_icons_follow_the_number_and_kind_of_groups(self):
+        def folders(number):
+            paths = "".join(f"  - {{path: g{n}}}\n" for n in range(number))
+            skills = {f"g{n}/s{n}/SKILL.md": skill(f"s{n}") for n in range(number)}
+            return {"agents-atlas.yml": f"skills:\n{paths}", **skills}
+
+        def build(files):
+            self.root = Path(tempfile.mkdtemp(dir=self.tmp))
+            return self.build(files)
+
+        plugin = {
+            MARKETPLACE: marketplace({"name": "solo", "source": "./solo"}, name="shop"),
+            "solo/.claude-plugin/plugin.json": manifest("solo"),
+            "solo/skills/brew/SKILL.md": skill(),
+        }
+        many = _flow.MAX_PLUGIN_CHIPS + 1
+        cases = [
+            ({}, "Skill folder", "All skill folders", "folder", "Skill folders"),
+            (
+                plugin,
+                "Plugin or skill folder",
+                "All plugins and skill folders",
+                "plugin",
+                "Contents",
+            ),
+        ]
+        for extra, name, every, icon, label in cases:
+            with self.subTest(name=name):
+                site = build({**folders(many), **extra})
+                flow = (site / "flow.html").read_text(encoding="utf-8")
+                select = re.search(r'<label class="field select">.*?</label>', flow, re.S)[0]
+                home = read_page(site, "index.html")
+
+                self.assertIn(f'<use href="#i-{icon}"/>', select)
+                self.assertIn(f'<span class="sr">{name}</span>', select)
+                self.assertIn(f'<option value="">{every}</option>', select)
+                self.assertEqual(home.find("p", cls="label")[0].text, label)
+                totals = " ".join(home.find("ul", cls="totals")[0].text.split())
+                self.assertIn(f"{many} skill folders", totals)
+
+        site = build(folders(1))
+        few = read_page(site, "flow.html")
+        totals = read_page(site, "index.html").find("ul", cls="totals")[0].text.split()
+        self.assertEqual(totals[:3], ["1", "skill", "folder"])
+        self.assertEqual(few.find("button", data_flow_plugin="g0"), [])
+
+        flow = (build(folders(2)) / "flow.html").read_text(encoding="utf-8")
+        chip = re.search(r'<button[^>]*data-flow-plugin="g0"[^>]*>.*?</button>', flow, re.S)[0]
+        self.assertIn('<use href="#i-folder"/>', chip)
 
 
 if __name__ == "__main__":

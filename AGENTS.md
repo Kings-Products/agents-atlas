@@ -87,7 +87,8 @@ A group is a `Plugin` of the model with `kind: folder` (left out of the JSON of 
 namespace, version, install command nor manifest. Its skills are its direct subfolders with a
 `SKILL.md`, minus those a plugin or an earlier group has. A path that is not a real folder of the
 repository, a path listed twice and a name already used are a `ConfigError`; a group with nothing
-left to list is a problem and is not shown.
+left to list is a problem and is not shown; with no plugin and no group left, the run ends with a
+`RepositoryError` (exit 2).
 
 ## Site rules
 

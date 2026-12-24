@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import _gitinfo
 from ._config import CONFIG_NAME, Config, ConfigError, load_config, parse_config
-from ._discovery import Found, Listing, discover
+from ._discovery import Found, Listing, RepositoryError, discover
 from ._files import FileError, Tree
 from ._plugin import Document, FolderId, read_items
 from ._relations import find_relations
@@ -35,7 +35,8 @@ def read_repository(
     Raises:
         ConfigError: The config file is invalid, or a skill folder it names cannot be used.
         RepositoryError: The folder is not a marketplace nor a plugin and the config names no
-            skill folder, or `plugin_paths` does not fit it.
+            skill folder, there is no plugin and no skill folder has a skill to list, or
+            `plugin_paths` does not fit it.
     """
     root = root.resolve()
     tree = Tree(root, [])
@@ -70,6 +71,12 @@ def read_repository(
             plugin.ref = model.ref if where == root else _gitinfo.commit_sha(where)
             documents.extend(items.documents)
         model.plugins.append(plugin)
+    if settings.skills and not model.plugins:
+        reasons = "".join(f"\n{problem.path}: {problem.reason}" for problem in tree.problems)
+        raise RepositoryError(
+            "no plugin, and no skill to list in the skill folders of the config, "
+            f"in {root}{reasons}"
+        )
     model.relations = find_relations(documents)
     model.problems.sort(key=lambda item: (item.plugin or "", item.path, item.reason))
     return model

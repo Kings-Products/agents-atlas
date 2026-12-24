@@ -151,7 +151,7 @@ class _Reader:
             return
         # A skill that is the whole plugin has no folder of its own to be named after.
         at_root = base == self.folder
-        fallback = self.namespace if at_root and self.namespace else base.rsplit("/", 1)[-1]
+        fallback = (self.namespace if at_root else None) or base.rsplit("/", 1)[-1]
         read = self._item(path, "", fallback, self.skill_names)
         if not read:
             return

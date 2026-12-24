@@ -69,6 +69,11 @@ class SkillAndAgentTests(RepoCase):
         self.assertEqual((plugin.skills[0].name, plugin.agents[0].name), ("brew", "cup"))
         self.assertEqual(self.problems(model), [])
 
+    def test_a_skill_that_is_the_whole_plugin_takes_the_name_of_the_plugin(self):
+        plugin = self.plugin({"SKILL.md": "---\ndescription: x\n---\n"})
+
+        self.assertEqual([item.name for item in plugin.skills], ["demo"])
+
     def test_a_second_item_with_the_same_name_is_left_out(self):
         model = self.read(
             {PLUGIN: manifest(), "agents/a.md": agent("same"), "agents/b.md": agent("same")}
@@ -240,6 +245,26 @@ class SkillFolderReadTests(RepoCase):
         self.assertEqual([item.name for item in demo.skills], ["brew"])
         self.assertEqual([item.name for item in loose.skills], ["tea"])
 
+    def test_a_local_copy_with_the_same_path_takes_nothing_from_a_folder(self):
+        source = {"source": "github", "repo": "a/far"}
+        copy = self.tmp / "far"
+        self.write({"skills/one/SKILL.md": skill("one")}, copy)
+
+        model = self.read(
+            {
+                MARKETPLACE: marketplace({"name": "far", "source": source}),
+                "agents-atlas.yml": "skills: [{path: skills, name: loose}]",
+                "skills/one/SKILL.md": skill("one"),
+            },
+            plugin_paths={"far": copy},
+        )
+
+        self.assertEqual(
+            [(e.name, [s.name for s in e.skills]) for e in model.plugins],
+            [("far", ["one"]), ("loose", ["one"])],
+        )
+        self.assertEqual(model.problems, [])
+
     def test_a_folder_reached_by_two_entries_is_listed_once(self):
         model = self.read(
             {
@@ -259,12 +284,12 @@ class SkillFolderReadTests(RepoCase):
         )
 
     def test_an_empty_folder_is_a_problem_and_not_an_entry(self):
-        self.write(self.CONFIG)
+        self.write({PLUGIN: manifest(), **self.CONFIG})
         (self.root / "loose").mkdir()
 
         model = self.read()
 
-        self.assertEqual(model.plugins, [])
+        self.assertEqual([entry.name for entry in model.plugins], ["demo"])
         self.assertEqual(
             self.problems(model), [("loose", "no skill to list, so the folder is left out")]
         )

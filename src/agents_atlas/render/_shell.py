@@ -51,10 +51,10 @@ def build_shell(
     folders = bool(skill_folders(model.plugins))
     label, tree_name = "Plugin", "Plugins"
     if folders:
-        lone = bool(installable(model.plugins))
-        label = "Contents" if lone else "Skill folders"
-        tree_name = "Plugins and skill folders" if lone else "Skill folders"
-    if model.marketplace:
+        has_plugins = bool(installable(model.plugins))
+        label = "Contents" if has_plugins else "Skill folders"
+        tree_name = "Plugins and skill folders" if has_plugins else "Skill folders"
+    elif model.marketplace:
         label = model.marketplace.name
     return Shell(
         title=f"{title} · {ctx.site_name}" if title else f"{ctx.site_name} · {PRODUCT_NAME}",
