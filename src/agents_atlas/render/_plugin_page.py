@@ -9,7 +9,7 @@ from . import _markdown
 from ._context import SiteContext
 from ._evals import eval_rows
 from ._flow import plugin_map
-from ._format import ENTRY_TITLES, LOCAL_SERVICES, Day, day, headline, service_use
+from ._format import ENTRY_TITLES, LOCAL_SERVICES, Day, day, headline, nonzero, service_use
 from ._links import PageLinks, github_url
 from ._text import Texts, source_of
 from ._views import Copy, Crumb, Fact, Model, Ref, Section, SectionId, Source, model_view, ref
@@ -106,12 +106,12 @@ def build_plugin_page(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Plu
 
 
 def _facts(ctx: SiteContext, plugin: Plugin) -> list[Fact]:
+    found = [(len(plugin.skills), "Skills"), (len(plugin.agents), "Agents")]
+    items = [Fact(label, str(number)) for number, label in nonzero(found)]
     if plugin.kind is PluginKind.FOLDER:
-        return [Fact("Skills", str(len(plugin.skills)))]
+        return items
     facts = [Fact("Version", plugin.version)] if plugin.version else []
-    if plugin.read:
-        facts.append(Fact("Skills", str(len(plugin.skills))))
-        facts.append(Fact("Agents", str(len(plugin.agents))))
+    facts += items
     if ctx.model.marketplace:
         facts.append(Fact("Marketplace", ctx.model.marketplace.name))
     return facts

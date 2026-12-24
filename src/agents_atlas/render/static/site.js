@@ -191,8 +191,9 @@
     for (let d = target.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
     target.scrollIntoView();
   };
-  const home = $('.home');
-  if (!home) {
+  /* only a Home with something listed has the finder */
+  const find = $('[data-find]');
+  if (!find) {
     document.addEventListener('click', (event) => {
       const link = event.target.closest('a[href^="#"]');
       if (link) setTimeout(() => unfold(link.hash));
@@ -223,11 +224,14 @@
   /* Home: one plugin open at a time; a search or filter opens every plugin with a result.
      The choice stays in the address, so Back keeps it. */
   const text = Object.fromEntries(atlas.find.filter((f) => f.g).map((f) => [f.u, fold(`${f.n} ${f.s} ${f.t}`)]));
-  const find = $('[data-find]');
   const plugins = $$('[data-acc]');
   const rows = $$('[data-row]').map((row) => ({ row, access: JSON.parse(row.dataset.access) }));
   const state = { q: '', kind: '', access: '', open: '', ...Object.fromEntries(new URLSearchParams(location.hash.slice(1))) };
   let shut = [];
+  /* an address kept from another version of the site may pick what no chip offers any more */
+  ['kind', 'access'].forEach((key) => {
+    if (!$$(`[data-pick=${key}]`).some((chip) => chip.dataset.value === state[key])) state[key] = '';
+  });
   find.value = state.q;
   const filtering = () => Boolean(state.q || state.kind || state.access);
   const draw = () => {

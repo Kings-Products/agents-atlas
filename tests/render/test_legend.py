@@ -1,8 +1,16 @@
 import unittest
 
 from agents_atlas.render._legend import build_icons_page
-from helpers import PLUGIN, agent, manifest
-from render.support import LOOSE_FILES, MIXED_FILES, RICH_FILES, SiteCase
+from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace
+from render.support import (
+    AGENTS_ONLY_FILES,
+    LOOSE_FILES,
+    MIXED_FILES,
+    RICH_FILES,
+    SKILLS_ONLY_FILES,
+    SiteCase,
+    read_page,
+)
 
 
 class IconsPageTests(SiteCase):
@@ -33,7 +41,7 @@ class IconsPageTests(SiteCase):
 
 class IconsWithoutScriptsTests(SiteCase):
     def test_there_is_no_script_type(self):
-        ctx = self.context({PLUGIN: manifest("solo")})
+        ctx = self.context({**SKILLS_ONLY_FILES, **AGENTS_ONLY_FILES})
 
         page = build_icons_page(ctx, ctx.links("icons.html"))
 
@@ -52,7 +60,30 @@ class IconsWithoutScriptsTests(SiteCase):
 
         page = build_icons_page(ctx, ctx.links("icons.html"))
 
-        self.assertEqual([row.icon for row in page.types], ["folder", "skill", "agent"])
+        self.assertEqual([row.icon for row in page.types], ["folder", "skill"])
+
+
+class IconsOfOneKindTests(SiteCase):
+    def types(self, files):
+        ctx = self.context(files)
+        return [row.icon for row in build_icons_page(ctx, ctx.links("icons.html")).types]
+
+    def test_a_site_without_agents_does_not_explain_them(self):
+        self.assertEqual(self.types(SKILLS_ONLY_FILES), ["plugin", "skill"])
+
+    def test_a_site_without_skills_does_not_explain_them(self):
+        self.assertEqual(self.types(AGENTS_ONLY_FILES), ["plugin", "agent"])
+
+    def test_a_site_with_no_plugin_at_all_explains_no_type(self):
+        self.assertEqual(self.types({MARKETPLACE: marketplace(name="bare")}), [])
+
+    def test_the_page_with_no_type_says_so_instead_of_an_empty_list(self):
+        site = self.build({MARKETPLACE: marketplace(name="bare")})
+
+        page = read_page(site, "icons.html")
+
+        self.assertEqual(page.sections(), [])
+        self.assertIn("This marketplace lists nothing to explain yet.", page.text())
 
 
 if __name__ == "__main__":

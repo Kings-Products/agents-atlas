@@ -4,10 +4,20 @@ from dataclasses import dataclass
 
 from markupsafe import Markup
 
-from ..model import Agent, ItemKind, ItemRef, Plugin, PluginKind, Skill
+from ..model import Agent, ItemKind, ItemRef, Plugin, Skill
 from . import _markdown
 from ._context import Item, SiteContext
-from ._format import Day, day, headline, installable, plural, skill_folders, subject
+from ._format import (
+    Day,
+    counted,
+    day,
+    headline,
+    installable,
+    nonzero,
+    plural,
+    skill_folders,
+    subject,
+)
 from ._guides import HomeGuides, home_guides
 from ._links import PageLinks
 from ._text import source_of
@@ -90,25 +100,24 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
     market = model.marketplace
     skills, agents = ctx.of_kind(ItemKind.SKILL), ctx.of_kind(ItemKind.AGENT)
     plugins, folders = installable(model.plugins), skill_folders(model.plugins)
-    totals = [Total("plugin", len(plugins), _word(len(plugins), "plugin"))]
-    if folders:
-        label = "skill folder" if len(folders) == 1 else "skill folders"
-        totals = [*(totals if plugins else []), Total("folder", len(folders), label)]
-    totals += [
-        Total("skill", len(skills), _word(len(skills), "skill")),
-        Total("agent", len(agents), _word(len(agents), "agent")),
+    found = [
+        (len(plugins), ("plugin", "plugin")),
+        (len(folders), ("folder", "skill folder")),
+        (len(skills), ("skill", "skill")),
+        (len(agents), ("agent", "agent")),
+        (len(ctx.scripts), ("script", "script")),
     ]
-    if ctx.scripts:
-        totals.append(Total("script", len(ctx.scripts), _word(len(ctx.scripts), "script")))
+    totals = [Total(kind, number, _word(number, word)) for number, (kind, word) in nonzero(found)]
     install = None
     if market and market.install:
         install = Copy(market.install, "Copy marketplace command")
     where = subject(model)
     kinds = [
-        Chip("", "All", len(ctx.items)),
-        Chip("skill", "Skills", len(skills), "skill"),
-        Chip("agent", "Agents", len(agents), "agent"),
+        Chip(kind, f"{kind.capitalize()}s", number, kind)
+        for number, kind in nonzero([(len(skills), "skill"), (len(agents), "agent")])
     ]
+    # A choice between every item and the only kind there is changes nothing.
+    kinds = [Chip("", "All", len(ctx.items)), *kinds] if len(kinds) > 1 else []
     access = [Chip(service, service, number) for service, number in ctx.services]
     return HomePage(
         title=ctx.site_name,
@@ -142,19 +151,18 @@ def _accordion(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Accordion:
         if found:
             rows = [_row(ctx, links, ItemRef(plugin.name, kind, data.name)) for data in found]
             groups.append(Group(f"{kind.capitalize()}s", rows))
-    counts = [plural(len(plugin.skills), "skill")]
-    if plugin.kind is PluginKind.PLUGIN:
-        counts.append(plural(len(plugin.agents), "agent"))
+    counts = counted([(len(plugin.skills), "skill"), (len(plugin.agents), "agent")])
     note = None
     if not plugin.read:
         note = "Its files were not read, so its skills and agents are not listed."
     elif not groups:
         note = "This plugin has no skills or agents."
+        counts = ["No skills or agents"]
     return Accordion(
         ref=plugin_ref(links, plugin),
         key=ctx.pages.plugin(plugin.name),
         summary=short_description(plugin.description),
-        counts=counts if plugin.read else [],
+        counts=counts,
         version=plugin.version,
         source=source_of(plugin),
         note=note,
@@ -186,7 +194,7 @@ def _skill_counts(ctx: SiteContext, item: Item) -> list[str]:
     data: Skill = item.data
     agents = {r.target for r in ctx.calls(item.ref) if r.target.kind == ItemKind.AGENT}
     found = ((len(agents), "agent"), (len(data.files), "file"), (len(data.commands), "script"))
-    return [plural(number, word) for number, word in found if number] or ["Instructions only"]
+    return counted(found) or ["Instructions only"]
 
 
 def _called_by(ctx: SiteContext, target: ItemRef) -> str:

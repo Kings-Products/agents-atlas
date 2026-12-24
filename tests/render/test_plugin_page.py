@@ -6,6 +6,7 @@ from render.support import (
     LOOSE_FILES,
     MIXED_FILES,
     RICH_FILES,
+    SKILLS_ONLY_FILES,
     SiteCase,
     read_page,
 )
@@ -111,6 +112,22 @@ class SkillFolderPageTests(SiteCase):
 
         self.assertIn("https://github.com/acme/tools/tree/HEAD/templates", hrefs)
         self.assertEqual([href for href in hrefs if ".claude-plugin" in href], [])
+
+
+class PluginFactsTests(SiteCase):
+    def facts(self, files, path):
+        found = read_page(self.build(files), path).find("dl", cls="facts")
+        return [" ".join(e.text.split()) for e in found]
+
+    def test_a_kind_the_plugin_lacks_is_not_a_fact(self):
+        facts = self.facts(SKILLS_ONLY_FILES, "plugins/solo.html")
+
+        self.assertEqual(facts, ["Version1.0.0 Skills2"])
+
+    def test_a_plugin_with_nothing_to_state_has_no_fact_list(self):
+        files = {PLUGIN: '{"name": "hollow"}'}
+
+        self.assertEqual(self.facts(files, "plugins/hollow.html"), [])
 
 
 if __name__ == "__main__":

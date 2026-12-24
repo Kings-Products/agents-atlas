@@ -10,7 +10,7 @@ from agents_atlas.render._flow import MAX_PLUGIN_CHIPS
 from agents_atlas.render._wiki import read_guides
 from helpers import MARKETPLACE, PLUGIN, RepoCase, agent, manifest, marketplace, skill
 from render.chrome import find_chrome, needs_chrome, run_page
-from render.support import FULL_FILES
+from render.support import FULL_FILES, SKILLS_ONLY_FILES, SiteCase
 
 CHROME = find_chrome()
 
@@ -224,6 +224,28 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual((out["start"], out["afterLink"]), (False, True))
         self.assertEqual(out["themes"], ["dark", "light"])
         self.assertGreater(out["tree"], 0)
+
+
+STALE_SCRIPT = """
+out.rows = document.querySelectorAll('[data-row]:not([hidden])').length;
+out.nothing = !document.querySelector('[data-empty]').hidden;
+out.address = location.hash;
+"""
+
+
+@needs_chrome
+class StaleAddressBrowserTests(SiteCase):
+    def test_a_filter_with_no_chip_is_ignored(self):
+        site = self.build(SKILLS_ONLY_FILES)
+
+        out = run_page(
+            CHROME,
+            site / "index.html",
+            STALE_SCRIPT,
+            before_site_script="location.hash = 'kind=agent&access=Gone'",
+        )
+
+        self.assertEqual(out, {"rows": 2, "nothing": False, "address": ""})
 
 
 HOSTILE_NAME = "<img src=x>bad"

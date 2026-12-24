@@ -10,9 +10,11 @@ from agents_atlas.render import _flow
 from agents_atlas.render._flow import build_flow_page
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
+    AGENTS_ONLY_FILES,
     FULL_FILES,
     LOOSE_FILES,
     MIXED_FILES,
+    SKILLS_ONLY_FILES,
     SiteCase,
     broken_links,
     html_problems,
@@ -948,6 +950,43 @@ class SkillFolderFlowTests(SiteCase):
         flow = (build(folders(2)) / "flow.html").read_text(encoding="utf-8")
         chip = re.search(r'<button[^>]*data-flow-plugin="g0"[^>]*>.*?</button>', flow, re.S)[0]
         self.assertIn('<use href="#i-folder"/>', chip)
+
+
+class FlowWithoutOneKindTests(SiteCase):
+    def header(self, files):
+        (head,) = read_page(self.build(files), "flow.html").find("header", cls="fhead")
+        return head
+
+    def assert_legends(self, files, there, gone):
+        site = self.build(files)
+        for path in ("flow.html", "plugins/solo.html"):
+            with self.subTest(path=path):
+                for legend in read_page(site, path).find("ul", cls="legend"):
+                    self.assertIn(there, legend.text)
+                    self.assertNotIn(gone, legend.text)
+        self.assertEqual(len(read_page(site, "flow.html").find("ul", cls="legend")), 1)
+
+    def test_a_flow_with_nothing_to_draw_has_no_legend(self):
+        site = self.build({MARKETPLACE: marketplace(name="bare")})
+
+        page = read_page(site, "flow.html")
+
+        self.assertIn("There is no skill or agent to draw.", page.text())
+        self.assertEqual(page.find("ul", cls="legend"), [])
+
+    def test_a_header_without_agents_counts_the_skills_only(self):
+        self.assertIn("solo2 skills", self.header(SKILLS_ONLY_FILES).text)
+        self.assertNotIn("agent", self.header(SKILLS_ONLY_FILES).text)
+
+    def test_a_header_without_skills_counts_the_agents_only(self):
+        self.assertIn("solo1 agent", self.header(AGENTS_ONLY_FILES).text)
+        self.assertNotIn("skill", self.header(AGENTS_ONLY_FILES).text)
+
+    def test_the_legends_of_a_site_without_agents_name_none(self):
+        self.assert_legends(SKILLS_ONLY_FILES, "Skill", "Agent")
+
+    def test_the_legends_of_a_site_without_skills_name_none(self):
+        self.assert_legends(AGENTS_ONLY_FILES, "Agent", "Skill")
 
 
 if __name__ == "__main__":

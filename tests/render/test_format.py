@@ -1,6 +1,6 @@
 import unittest
 
-from agents_atlas.render._format import contents, day, headline, subject
+from agents_atlas.render._format import contents, counted, day, headline, subject
 from helpers import MARKETPLACE, marketplace, skill
 from render.support import LOOSE_FILES, MIXED_FILES, SiteCase
 
@@ -47,6 +47,16 @@ class SkillFolderTextTests(SiteCase):
         )
 
         self.assertEqual(subject(model), "this repository")
+
+
+class CountedTests(unittest.TestCase):
+    def test_a_count_of_zero_is_left_out(self):
+        counts = [(2, "skill"), (0, "agent"), (1, "command")]
+
+        self.assertEqual(counted(counts), ["2 skills", "1 command"])
+
+    def test_no_entry_at_all_is_not_counted(self):
+        self.assertEqual(contents([]), "")
 
 
 if __name__ == "__main__":
