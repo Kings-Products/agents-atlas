@@ -1,7 +1,14 @@
 import unittest
 
-from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace
-from render.support import FULL_FILES, RICH_FILES, SiteCase, read_page
+from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
+from render.support import (
+    FULL_FILES,
+    LOOSE_FILES,
+    MIXED_FILES,
+    RICH_FILES,
+    SiteCase,
+    read_page,
+)
 
 
 class PluginPageTests(SiteCase):
@@ -54,6 +61,56 @@ class PluginPageTests(SiteCase):
         )
 
         self.assertNotIn("skills", read_page(site, "plugins/solo.html").sections())
+
+
+class SkillFolderPageTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.site = self.build(
+            {
+                **LOOSE_FILES,
+                MARKETPLACE: marketplace({"name": "solo", "source": "./solo"}, name="shop"),
+                "solo/.claude-plugin/plugin.json": manifest("solo"),
+            }
+        )
+        self.page = read_page(self.site, "folders/Design-templates.html")
+
+    def test_it_is_a_skill_folder_with_no_way_to_install_it(self):
+        head = self.page.find("header", cls="head")[0]
+        facts = self.page.find("dl", cls="facts")[0]
+
+        self.assertEqual(self.page.find("p", cls="kind")[0].text, "Skill folder")
+        self.assertIn("Where to start from.", head.text)
+        self.assertEqual("".join(facts.text.split()), "Skills2")
+        self.assertEqual(self.page.sections(), ["map", "skills"])
+        self.assertNotIn("claude plugin", self.page.text())
+
+    def test_the_legend_of_its_map_names_an_agent_only_when_one_is_drawn(self):
+        legend = self.page.find("ul", cls="legend")[0].text
+        self.root = self.tmp / "other"
+        self.root.mkdir()
+        site = self.build(
+            {
+                **MIXED_FILES,
+                "skills/brew/SKILL.md": skill("brew", body="Call the `grinder` agent.\n"),
+                "templates/card-grid/SKILL.md": skill(
+                    "card-grid", body="subagent_type: cafe:grinder\n"
+                ),
+            }
+        )
+        calling = read_page(site, "folders/Design-templates.html")
+        plugin = read_page(site, "plugins/cafe.html")
+
+        self.assertIn("Skill", legend)
+        self.assertNotIn("Agent", legend)
+        self.assertIn("Agent", calling.find("ul", cls="legend")[0].text)
+        self.assertIn("Agent", plugin.find("ul", cls="legend")[0].text)
+
+    def test_it_points_at_the_folder_on_github_and_at_no_manifest(self):
+        hrefs = self.page.hrefs()
+
+        self.assertIn("https://github.com/acme/tools/tree/HEAD/templates", hrefs)
+        self.assertEqual([href for href in hrefs if ".claude-plugin" in href], [])
 
 
 if __name__ == "__main__":

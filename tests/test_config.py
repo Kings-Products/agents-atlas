@@ -113,3 +113,26 @@ class ConfigTests(RepoCase):
             config = parse_config("", "x")
 
         self.assertEqual(config.exclude, ("a\ufffd",))
+
+    def test_skill_folders_are_read_with_their_paths_normalised(self):
+        config = self.load("skills: [{path: ./a/b/, name: N, description: D}, {path: .}]")
+
+        self.assertEqual(
+            [(folder.path, folder.name, folder.description) for folder in config.skills],
+            [("a/b", "N", "D"), ("", None, None)],
+        )
+
+    def test_bad_skill_folders_are_refused(self):
+        for text, message in (
+            ("skills: a", "skills must be a list"),
+            ("skills: [a]", r"skills\[0\] must be a mapping"),
+            ("skills: [{name: N}]", r"skills\[0\].path must be a non-empty text"),
+            ("skills: [{path: a, title: x}]", "unknown keys: title"),
+            ("skills: [{path: a, name: 3}]", r"skills\[0\].name must be a non-empty text"),
+            ("skills: [{path: a, description: ''}]", "description must be a non-empty text"),
+            ("skills: [{path: ../a}]", "not a folder inside the repository"),
+            ("skills: [{path: /a}]", "not a folder inside the repository"),
+            ("skills: [{path: a}, {path: ./a/}]", "listed twice"),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
+                self.load(text)

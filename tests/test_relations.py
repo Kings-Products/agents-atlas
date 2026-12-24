@@ -411,3 +411,68 @@ class ManyNamesTests(RepoCase):
         self.plugin(files)
 
         self.assertLess(time.monotonic() - start, 12)
+
+
+class SkillFolderRelationTests(RepoCase):
+    def pairs(self, files: dict[str, str]) -> list[tuple[str, str, str]]:
+        model = self.read({"agents-atlas.yml": "skills: [{path: a}, {path: b}]", **files})
+        return [(r.source.name, r.target.name, str(r.kind)) for r in model.relations]
+
+    def test_skills_of_a_folder_name_each_other_by_bare_name(self):
+        pairs = self.pairs(
+            {
+                "a/card-grid/SKILL.md": skill(
+                    "card-grid", body="Use hero-banner, `tone` or /pad.\n"
+                ),
+                "a/hero-banner/SKILL.md": skill("hero-banner", "Called by the card-grid skill."),
+                "a/tone/SKILL.md": skill("tone"),
+                "a/pad/SKILL.md": skill("pad"),
+                "a/cup/SKILL.md": skill("cup", body="Not None:pad.\n"),
+                "b/other/SKILL.md": skill("other"),
+            }
+        )
+
+        self.assertEqual(
+            pairs,
+            [
+                ("card-grid", "hero-banner", "calls"),
+                ("card-grid", "pad", "mentions"),
+                ("card-grid", "tone", "mentions"),
+            ],
+        )
+
+    def test_a_skill_of_another_folder_is_not_reached_by_name(self):
+        pairs = self.pairs(
+            {
+                "a/card-grid/SKILL.md": skill(
+                    "card-grid", body="See `hero-banner`, `None:hero-banner`.\n"
+                ),
+                "b/hero-banner/SKILL.md": skill("hero-banner"),
+            }
+        )
+
+        self.assertEqual(pairs, [])
+
+    def test_a_folder_skill_reaches_a_plugin_by_its_qualified_name(self):
+        pairs = self.pairs(
+            {
+                PLUGIN: manifest(),
+                "agents/grinder.md": agent(),
+                "a/card-grid/SKILL.md": skill("card-grid", body="Call `demo:grinder`.\n"),
+                "b/other/SKILL.md": skill("other", body="`grinder`\n"),
+            }
+        )
+
+        self.assertEqual(pairs, [("card-grid", "grinder", "calls")])
+
+    def test_a_folder_skill_gives_a_plugin_agent_as_subagent_type_only_qualified(self):
+        pairs = self.pairs(
+            {
+                PLUGIN: manifest(),
+                "agents/grinder.md": agent(),
+                "a/card-grid/SKILL.md": skill("card-grid", body="subagent_type: demo:grinder\n"),
+                "b/other/SKILL.md": skill("other", body="subagent_type: grinder\n"),
+            }
+        )
+
+        self.assertEqual(pairs, [("card-grid", "grinder", "calls")])

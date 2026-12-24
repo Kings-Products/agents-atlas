@@ -10,7 +10,8 @@ A **mention** is the target's name in a line of the source's body:
   "agent".
 
 A name inside a longer word, path or command does not count. `plugin` is the name in the plugin's
-manifest, and a target of another plugin is only recognised qualified, as `plugin:name`.
+manifest, and a target of another plugin is only recognised qualified, as `plugin:name`. The skills
+of a skill folder have no qualified name: only one of the same folder can name them.
 
 A relation is a **call** when any of these holds, and a mention otherwise:
 
@@ -215,8 +216,10 @@ class _Source:
     @cached_property
     def caller_name(self) -> re.Pattern[str]:
         """This item's name as another one's description writes it."""
+        namespace = self.document.namespace
+        qualified = f"(?:{re.escape(namespace)}:)?" if namespace else ""
         return re.compile(
-            rf"(?<![\w:-])(?:{re.escape(self.document.namespace)}:)?"
+            rf"(?<![\w:-]){qualified}"
             rf"{re.escape(self.ref.name)}(?![\w-]|:\w)"
         )
 
@@ -243,7 +246,8 @@ def _relation(source: _Source, target: _Source) -> Relation | None:
     local = source.ref.plugin == target.ref.plugin
     name = target.ref.name
     # Cheap tests first: most pairs share no name, and the patterns cost much more.
-    if not local and f"{target.document.namespace}:{name}" not in source.text:
+    namespace = target.document.namespace
+    if not local and (namespace is None or f"{namespace}:{name}" not in source.text):
         return None
     if name not in source.text and source.ref.name not in target.description:
         return None
@@ -291,15 +295,20 @@ def _mentions(source: _Source, target: _Source, local: bool) -> Iterator[_markdo
             yield line
 
 
-def _mention_patterns(name: str, namespace: str, local: bool) -> list[re.Pattern[str]]:
+def _mention_patterns(name: str, namespace: str | None, local: bool) -> list[re.Pattern[str]]:
     """The code span, the prose word (local only) and the forms that count anywhere."""
     distinctive = _distinctive(name)
-    name, plugin = re.escape(name), re.escape(namespace)
-    span = rf"`/?(?:{plugin}:)?{name}`" if local else rf"`/?{plugin}:{name}`"
+    name = re.escape(name)
+    # Without a namespace the target is always local: `_relation` lets no other one this far.
+    plugin = re.escape(namespace) if namespace else None
+    qualified = f"{plugin}:" if plugin else ""
+    span = rf"`/?(?:{qualified})?{name}`" if local else rf"`/?{qualified}{name}`"
     word = rf"(?<![\w:/.-]){name}(?![\w/-]|[.:]\w)"
     if not distinctive:
         word += r"(?=\s+(?:skill|agent)\b)"
-    patterns = [span, word, rf"(?<![\w:/.-])/?{plugin}:{name}(?![\w-]|:\w)"]
+    patterns = [span, word]
+    if plugin:
+        patterns.append(rf"(?<![\w:/.-])/?{plugin}:{name}(?![\w-]|:\w)")
     if local:
         patterns.append(rf"(?<![\w:/.-])/{name}(?![\w/-]|:\w)")
     return [re.compile(pattern) for pattern in patterns]

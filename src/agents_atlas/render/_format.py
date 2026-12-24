@@ -1,10 +1,14 @@
 """Small texts shown on several pages: counts, dates, models and services."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from ..model import Model, Plugin, Step
+from ..model import Model, Plugin, PluginKind, Step
+
+ENTRY_TITLES = {PluginKind.PLUGIN: "Plugin", PluginKind.FOLDER: "Skill folder"}
+"""What a page calls each kind of entry of the model."""
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _LOGOS = (
@@ -42,10 +46,32 @@ def relative_to_plugin(plugin: Plugin, path: str) -> str:
 
 def subject(model: Model) -> str:
     """What the site documents, as named inside a sentence."""
-    if model.marketplace:
+    # Skill folders belong to the repository, not to its marketplace or plugin.
+    if model.marketplace and not skill_folders(model.plugins):
         return f"the {model.marketplace.name} marketplace"
     plugins = model.plugins
-    return f"the {plugins[0].name} plugin" if len(plugins) == 1 else "this repository"
+    if len(plugins) == 1 and plugins[0].kind is PluginKind.PLUGIN:
+        return f"the {plugins[0].name} plugin"
+    return "this repository"
+
+
+def installable(entries: Sequence[Plugin]) -> list[Plugin]:
+    """The entries that are plugins."""
+    return [entry for entry in entries if entry.kind is PluginKind.PLUGIN]
+
+
+def skill_folders(entries: Sequence[Plugin]) -> list[Plugin]:
+    """The entries that are folders of skills outside plugins."""
+    return [entry for entry in entries if entry.kind is PluginKind.FOLDER]
+
+
+def contents(entries: Sequence[Plugin]) -> str:
+    """How many plugins and skill folders there are: `2 plugins, 1 skill folder`."""
+    plugins, folders = len(installable(entries)), len(skill_folders(entries))
+    if not folders:
+        return plural(plugins, "plugin")
+    found = [plural(plugins, "plugin")] if plugins else []
+    return ", ".join([*found, plural(folders, "skill folder")])
 
 
 def plural(number: int, word: str) -> str:

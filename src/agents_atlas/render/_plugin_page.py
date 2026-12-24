@@ -1,15 +1,15 @@
-"""The page of one plugin."""
+"""The page of one plugin or skill folder."""
 
 from dataclasses import dataclass
 
 from markupsafe import Markup
 
-from ..model import Agent, ItemKind, ItemRef, Plugin
+from ..model import Agent, ItemKind, ItemRef, Plugin, PluginKind
 from . import _markdown
 from ._context import SiteContext
 from ._evals import eval_rows
 from ._flow import plugin_map
-from ._format import LOCAL_SERVICES, Day, day, headline, service_use
+from ._format import ENTRY_TITLES, LOCAL_SERVICES, Day, day, headline, service_use
 from ._links import PageLinks, github_url
 from ._text import Texts, source_of
 from ._views import Copy, Crumb, Fact, Model, Ref, Section, SectionId, Source, model_view, ref
@@ -69,6 +69,8 @@ class Install:
 class PluginPage:
     """Everything the plugin template draws."""
 
+    kind: str
+    kind_title: str
     name: str
     lead: str
     crumbs: list[Crumb]
@@ -80,7 +82,7 @@ class PluginPage:
 
 
 def build_plugin_page(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> PluginPage:
-    """Build the data of the page of a plugin."""
+    """Build the data of the page of a plugin or skill folder."""
     description = _markdown.render_inline(plugin.description or "", links=False).striptags()
     if description and not description.endswith((".", "!", "?")):
         description += "."
@@ -90,6 +92,8 @@ def build_plugin_page(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Plu
     elif not (plugin.skills or plugin.agents):
         note = "This plugin has no skills or agents."
     return PluginPage(
+        kind=str(plugin.kind),
+        kind_title=ENTRY_TITLES[plugin.kind],
         name=plugin.name,
         lead=description,
         crumbs=[Crumb(plugin.name)],
@@ -102,6 +106,8 @@ def build_plugin_page(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Plu
 
 
 def _facts(ctx: SiteContext, plugin: Plugin) -> list[Fact]:
+    if plugin.kind is PluginKind.FOLDER:
+        return [Fact("Skills", str(len(plugin.skills)))]
     facts = [Fact("Version", plugin.version)] if plugin.version else []
     if plugin.read:
         facts.append(Fact("Skills", str(len(plugin.skills))))

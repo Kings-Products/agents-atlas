@@ -1,7 +1,7 @@
 {% from "partials/macros.html" import icon, ref, outside, script %}
 
-{% macro legend(scripts) -%}
-<ul class="legend"><li>{{ icon('skill') }}Skill</li><li>{{ icon('agent') }}Agent</li>{% if scripts %}<li class="lg-out">{{ icon('script') }}Script, another repository{{ icon('out') }}</li>{% endif %}<li><svg class="lg" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h30M27 1l4 4-4 4"/></svg>Calls</li><li><svg class="lg dash" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32"/></svg>Only mentions</li></ul>
+{% macro legend(scripts, agents=true) -%}
+<ul class="legend"><li>{{ icon('skill') }}Skill</li>{% if agents %}<li>{{ icon('agent') }}Agent</li>{% endif %}{% if scripts %}<li class="lg-out">{{ icon('script') }}Script, another repository{{ icon('out') }}</li>{% endif %}<li><svg class="lg" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h30M27 1l4 4-4 4"/></svg>Calls</li><li><svg class="lg dash" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32"/></svg>Only mentions</li></ul>
 {%- endmacro %}
 
 {% macro views() -%}

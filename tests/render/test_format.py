@@ -1,6 +1,8 @@
 import unittest
 
-from agents_atlas.render._format import day, headline
+from agents_atlas.render._format import contents, day, headline, subject
+from helpers import MARKETPLACE, marketplace, skill
+from render.support import LOOSE_FILES, MIXED_FILES, SiteCase
 
 
 class HeadlineTests(unittest.TestCase):
@@ -24,6 +26,27 @@ class DayTests(unittest.TestCase):
     def test_a_text_that_is_not_a_date_gives_none(self):
         self.assertIsNone(day("soon"))
         self.assertEqual(day("2026-01-05").label, "Jan 5, 2026")
+
+
+class SkillFolderTextTests(SiteCase):
+    def test_contents_counts_plugins_and_folders_apart(self):
+        mixed = self.read(MIXED_FILES).plugins
+        loose = self.read().plugins[1:]
+
+        self.assertEqual(contents(mixed), "1 plugin, 2 skill folders")
+        self.assertEqual(contents(loose[:1]), "1 skill folder")
+
+    def test_folders_beside_a_marketplace_are_of_the_repository(self):
+        files = {**LOOSE_FILES, MARKETPLACE: marketplace(name="shop")}
+
+        self.assertEqual(subject(self.read(files)), "this repository")
+
+    def test_a_lone_folder_is_not_called_a_plugin(self):
+        model = self.read(
+            {"agents-atlas.yml": "skills: [{path: a}]", "a/brew/SKILL.md": skill("brew")}
+        )
+
+        self.assertEqual(subject(model), "this repository")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ import unittest
 
 from agents_atlas.render._legend import build_icons_page
 from helpers import PLUGIN, agent, manifest
-from render.support import RICH_FILES, SiteCase
+from render.support import LOOSE_FILES, MIXED_FILES, RICH_FILES, SiteCase
 
 
 class IconsPageTests(SiteCase):
@@ -38,6 +38,21 @@ class IconsWithoutScriptsTests(SiteCase):
         page = build_icons_page(ctx, ctx.links("icons.html"))
 
         self.assertEqual([row.icon for row in page.types], ["plugin", "skill", "agent"])
+
+    def test_a_skill_folder_is_explained_beside_the_plugin(self):
+        ctx = self.context(MIXED_FILES)
+
+        page = build_icons_page(ctx, ctx.links("icons.html"))
+
+        self.assertEqual([row.icon for row in page.types], ["plugin", "folder", "skill", "agent"])
+        self.assertEqual(page.types[0].example.name, "cafe")
+
+    def test_without_a_plugin_only_the_folder_is_explained(self):
+        ctx = self.context(LOOSE_FILES)
+
+        page = build_icons_page(ctx, ctx.links("icons.html"))
+
+        self.assertEqual([row.icon for row in page.types], ["folder", "skill", "agent"])
 
 
 if __name__ == "__main__":

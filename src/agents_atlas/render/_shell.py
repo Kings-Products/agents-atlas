@@ -3,7 +3,7 @@
 from ..model import ItemKind, ItemRef, Plugin
 from ._assets import FAVICON, FLOW_JS, SITE_JS
 from ._context import SiteContext
-from ._format import plural
+from ._format import contents, installable, skill_folders
 from ._links import (
     FLOW_PATH,
     GUIDES_DIR,
@@ -47,8 +47,15 @@ def build_shell(
     """
     model = ctx.model
     icon = ctx.options.icon
-    count = plural(len(model.plugins), "plugin")
-    label = model.marketplace.name if model.marketplace else "Plugin"
+    count = contents(model.plugins)
+    folders = bool(skill_folders(model.plugins))
+    label, tree_name = "Plugin", "Plugins"
+    if folders:
+        has_plugins = bool(installable(model.plugins))
+        label = "Contents" if has_plugins else "Skill folders"
+        tree_name = "Plugins and skill folders" if has_plugins else "Skill folders"
+    elif model.marketplace:
+        label = model.marketplace.name
     return Shell(
         title=f"{title} · {ctx.site_name}" if title else f"{ctx.site_name} · {PRODUCT_NAME}",
         description=description,
@@ -69,6 +76,8 @@ def build_shell(
         footer=f"{model.marketplace.name}, {count}" if model.marketplace else count,
         repository=_repository(ctx),
         guides=links.to(GUIDES_PATH) if ctx.guides else None,
+        folders=folders,
+        tree_name=tree_name,
         guide_tree=_guide_tree(ctx, links),
         icon=icon.uri if icon else None,
     )
@@ -106,7 +115,7 @@ def _tree_plugin(
         items = [(ref(ctx, links, one), ctx.pages.item(one) == links.here) for one in refs]
         groups.append(TreeGroup(f"{kind.capitalize()}s", items))
     return TreePlugin(
-        ref=plugin_ref(links, plugin.name),
+        ref=plugin_ref(links, plugin),
         path=path,
         current=path == links.here,
         open=is_open,

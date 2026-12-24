@@ -12,10 +12,17 @@ from math import ceil
 
 from markupsafe import Markup
 
-from ..model import Agent, Command, ItemKind, ItemRef, Plugin, Relation, Skill
+from ..model import Agent, Command, ItemKind, ItemRef, Plugin, PluginKind, Relation, Skill
 from . import _markdown
 from ._context import Item, SiteContext
-from ._format import headline, plural, relative_to_plugin, step_label
+from ._format import (
+    headline,
+    installable,
+    plural,
+    relative_to_plugin,
+    skill_folders,
+    step_label,
+)
 from ._links import PageLinks, github_url
 from ._text import Texts, source_of
 from ._views import (
@@ -220,7 +227,7 @@ class Graph:
 
 @dataclass(frozen=True, slots=True)
 class Block:
-    """A plugin of the Flow page."""
+    """A plugin or skill folder of the Flow page."""
 
     ref: Ref
     counts: str
@@ -237,6 +244,10 @@ class FlowPage:
     blocks: list[Block]
     plugins: list[Ref]
     many_plugins: bool
+    filter_name: str
+    """What the plugin filter chooses among."""
+    filter_all: str
+    filter_icon: str
     mention_count: int
     mentions_shown: bool
     has_files: bool
@@ -270,8 +281,8 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
     shown = _starts_with_mentions(ctx, list(ctx.items))
     blocks = [
         Block(
-            plugin_ref(links, plugin.name),
-            f"{plural(len(plugin.skills), 'skill')}, {plural(len(plugin.agents), 'agent')}",
+            plugin_ref(links, plugin),
+            _counts(plugin),
             source_of(plugin),
             _graph(ctx, links, plugin, f"g{number}", shown),
         )
@@ -285,7 +296,11 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
         note = "There is no skill or agent to draw."
     elif not any(wire.kind != "mentions" for block in blocks for wire in _lines(block.graph)):
         note = "No skill or agent calls another one or a script."
+    name, every, icon = _filter_words(plugins)
     return FlowPage(
+        filter_name=name,
+        filter_all=every,
+        filter_icon=icon,
         lead=f"{lead}.",
         crumbs=[Crumb("Flow")],
         blocks=blocks,
@@ -297,6 +312,22 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
         has_scripts=bool(ctx.scripts),
         note=note,
     )
+
+
+def _counts(plugin: Plugin) -> str:
+    skills = plural(len(plugin.skills), "skill")
+    if plugin.kind is PluginKind.FOLDER:
+        return skills
+    return f"{skills}, {plural(len(plugin.agents), 'agent')}"
+
+
+def _filter_words(entries: list[Plugin]) -> tuple[str, str, str]:
+    """The name of the plugin filter, its choice of everything and its icon."""
+    if not skill_folders(entries):
+        return "Plugin", "All plugins", "plugin"
+    if not installable(entries):
+        return "Skill folder", "All skill folders", "folder"
+    return "Plugin or skill folder", "All plugins and skill folders", "plugin"
 
 
 def plugin_map(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Graph:

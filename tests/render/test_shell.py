@@ -1,7 +1,13 @@
 import re
 import unittest
 
-from render.support import FULL_FILES, SiteCase, read_page
+from render.support import (
+    FULL_FILES,
+    LOOSE_FILES,
+    MIXED_FILES,
+    SiteCase,
+    read_page,
+)
 
 
 class ShellTests(SiteCase):
@@ -50,6 +56,29 @@ class ShellTests(SiteCase):
         links = read_page(self.site, "skills/taste.html").find("link", rel="icon")
 
         self.assertEqual([link.attrs["href"] for link in links], ["../assets/favicon.svg"])
+
+
+class SkillFolderShellTests(SiteCase):
+    def test_the_tree_shows_a_folder_with_its_icon_and_skills(self):
+        site = self.build(LOOSE_FILES)
+        page = read_page(site, "skills/card-grid.html")
+
+        first = page.find("li", cls="tree-plugin")[0]
+        self.assertIn("hero-banner", first.text)
+        self.assertEqual(page.find("nav", aria_label="Skill folders")[0].tag, "nav")
+        self.assertIn('<symbol id="i-folder"', (site / "index.html").read_text(encoding="utf-8"))
+
+    def test_the_pages_of_a_folder_skill_name_the_folder(self):
+        page = read_page(self.build(MIXED_FILES), "skills/tone.html")
+
+        facts = page.find("dl", cls="facts")[0]
+        self.assertIn("Skill folderkit", " ".join(facts.text.split()))
+        self.assertIn("../folders/kit.html", page.hrefs())
+
+    def test_a_site_without_folders_has_no_folder_icon(self):
+        site = self.build(FULL_FILES)
+
+        self.assertNotIn("i-folder", (site / "index.html").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import posixpath
 import unittest
 
-from agents_atlas.model import ItemKind, ItemRef, Plugin
+from agents_atlas.model import ItemKind, ItemRef, Plugin, PluginKind
 from agents_atlas.render._links import PageIndex, PageLinks, _relative, github_url
 
 
@@ -93,6 +93,25 @@ class GithubUrlTests(unittest.TestCase):
         url = github_url(plugin(ref="abc"), "a b.md", line=3)
 
         self.assertEqual(url, "https://github.com/acme/tools/blob/abc/a%20b.md?plain=1#L3")
+
+
+class SkillFolderPathTests(unittest.TestCase):
+    def test_folders_with_the_same_file_name_get_their_own_pages(self):
+        folders = [
+            Plugin(name, None, None, None, name, None, False, True, None, None, None, kind=kind)
+            for name, kind in (
+                ("a b", PluginKind.PLUGIN),
+                ("a b", PluginKind.FOLDER),
+                ("A-b", PluginKind.FOLDER),
+            )
+        ]
+
+        pages = PageIndex(folders[1:], [])
+
+        self.assertEqual(
+            (pages.plugin("a b"), pages.plugin("A-b")), ("folders/a-b.html", "folders/A-b-2.html")
+        )
+        self.assertEqual(PageIndex(folders[:1], []).plugin("a b"), "plugins/a-b.html")
 
 
 if __name__ == "__main__":
