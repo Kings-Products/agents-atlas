@@ -503,6 +503,16 @@ html:not(.js) :is(.finder, .result, .copy .btn, .copy-code, [data-theme-btn], .b
 h1, .facts dd { overflow-wrap: anywhere; min-width: 0; }
 .acc > h2 .ref, .item h4 a, .outside > * { min-width: 0; }
 .outside-repo { white-space: normal; overflow-wrap: anywhere; }
+.chips .chip { max-width: 100%; white-space: normal; }
+/* an implicit grid column and a flex item are as wide as their widest content, such as the longest
+   option of a select */
+.flow-tools { grid-template-columns: minmax(0, 1fr); }
+.flow-row .field { min-width: 0; }
+@media (max-width: 720px) {
+  /* unlike break-word, anywhere lets a long word narrow the grid and flex items that hold it */
+  body { overflow-wrap: anywhere; }
+  .md .table-wrap { overflow-wrap: break-word; }
+}
 
 /* ---------- drawing of one skill ---------- */
 .flow { display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); align-items: center; padding: var(--s5); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
