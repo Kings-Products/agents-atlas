@@ -20,6 +20,7 @@ from ._format import (
     relative_to_plugin,
     service_use,
     step_label,
+    typed_name,
 )
 from ._links import PageLinks, github_url
 from ._markdown import Heading, split_task
@@ -274,7 +275,7 @@ def _command_sections(
 ) -> list[Section | None]:
     """How to run it and what it may use, around what a skill shows."""
     data = item.data
-    text = f"/{item.plugin.namespace}:{data.name}"
+    text = typed_name(item.plugin, data.name)
     call = Call(Copy(text, f"Copy: {text}"), data.argument_hint)
     return [
         Section(SectionId.CALL, "How to call it", call),

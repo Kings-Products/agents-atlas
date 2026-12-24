@@ -18,7 +18,7 @@ def read_repository(
     config: Path | None = None,
     plugin_paths: Mapping[str, Path] | None = None,
 ) -> Model:
-    """Read a marketplace or plugin repository folder into a model. No network is used.
+    """Read the folder of a repository into a model. No network is used.
 
     Folders of items outside plugins, those the config names or else the usual ones of a
     repository with no plugin, are listed after the plugins and are enough without any.

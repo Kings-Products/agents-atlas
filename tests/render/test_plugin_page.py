@@ -167,6 +167,22 @@ class SkillFolderPageTests(SiteCase):
         self.assertIn("Agent", calling)
         self.assertIn("Agent", plugin)
 
+    def test_the_legend_of_a_folder_of_commands_names_the_agent_of_a_plugin_it_draws(self):
+        files = {
+            PLUGIN: manifest("cafe"),
+            "agents/grinder.md": agent("grinder", "Grinds."),
+            "agents-atlas.yml": "slash_commands: [{path: run}]",
+            "run/go.md": "Launch the `cafe:grinder` agent.\n",
+        }
+        self.root = self.tmp / "commands"
+        self.root.mkdir()
+
+        page = read_page(self.build(files), "folders/run.html")
+
+        legend = page.find("ul", cls="legend")[0].text
+        self.assertIn("Command", legend)
+        self.assertIn("Agent", legend)
+
     def test_it_points_at_the_folder_on_github_and_at_no_manifest(self):
         hrefs = self.page.hrefs()
 

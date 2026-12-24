@@ -1,7 +1,14 @@
 import unittest
 
 from helpers import PLUGIN, manifest, skill
-from render.support import COMMAND_FILES, LOOSE_FILES, RICH_FILES, SiteCase, search_data
+from render.support import (
+    COMMAND_FILES,
+    FOLDER_COMMAND_FILES,
+    LOOSE_FILES,
+    RICH_FILES,
+    SiteCase,
+    search_data,
+)
 
 
 class SearchDataTests(SiteCase):
@@ -46,6 +53,12 @@ class CommandSearchTests(SiteCase):
         self.assertEqual((found["n"], found["u"]), ("order", "commands/order.html"))
         self.assertIn("/cafe:order", found["t"])
         self.assertEqual([e["s"] for e in entries if e["k"] == "script"], ["Used by order"])
+
+    def test_a_command_of_no_plugin_is_found_by_its_name_alone(self):
+        entries = search_data(self.build(FOLDER_COMMAND_FILES))
+
+        found = next(entry for entry in entries if entry["k"] == "command")
+        self.assertEqual(found["t"], "Migrates. /db:migrate")
 
 
 if __name__ == "__main__":

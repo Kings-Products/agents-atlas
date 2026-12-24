@@ -97,16 +97,22 @@ class Layout:
 
 @dataclass(frozen=True, slots=True)
 class Sources:
-    """The folders of a group of items outside plugins, as paths from the repository root."""
+    """The folders of a group of items outside plugins, as paths from the repository root.
 
-    skills: tuple[str, ...] = ()
-    agents: tuple[str, ...] = ()
-    slash_commands: tuple[str, ...] = ()
+    A group has at most one folder of each list, `None` for a list it has no folder of.
+    """
+
+    skills: str | None = None
+    agents: str | None = None
+    slash_commands: str | None = None
+    commands_need_front_matter: bool = False
+    """Whether a file of the commands folder without front matter is taken as something else."""
 
     @property
     def paths(self) -> tuple[str, ...]:
         """Every folder of the group."""
-        return (*self.skills, *self.agents, *self.slash_commands)
+        folders = (self.skills, self.agents, self.slash_commands)
+        return tuple(path for path in folders if path is not None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,7 +162,8 @@ def discover(
     config = config or Config()
     listed = tree.exists(MARKETPLACE_FILE)
     folders = {key: getattr(config, key) for key in FOLDER_LISTS}
-    if not (listed or tree.exists(PLUGIN_FILE) or config.lists_folders):
+    usual = not (listed or tree.exists(PLUGIN_FILE) or config.lists_folders)
+    if usual:
         folders = _usual_folders(tree)
     market = _read_json(tree, MARKETPLACE_FILE) if listed else None
     if market is None:
@@ -166,7 +173,9 @@ def discover(
     unused = sorted(set(plugin_paths) - {found.name for found in plugins if found.external})
     if unused:
         raise RepositoryError(f"--plugin-path: no external plugin named {', '.join(unused)}")
-    return listing, plugins + _groups(tree, folders, repository, plugins)
+    # A `commands/` folder nobody asked for may hold anything, such as the notes of a program.
+    strict = _USUAL_FOLDERS["slash_commands"] if usual else None
+    return listing, plugins + _groups(tree, folders, repository, plugins, strict)
 
 
 def _usual_folders(tree: Tree) -> dict[str, list[ItemFolder]]:
@@ -176,11 +185,12 @@ def _usual_folders(tree: Tree) -> dict[str, list[ItemFolder]]:
         RepositoryError: There is none.
     """
     found: dict[str, list[ItemFolder]] = {key: [] for key in FOLDER_LISTS}
-    for base, name in ((".claude", ".claude"), ("", None)):
+    for base in (".claude", ""):
         for key, folder in _USUAL_FOLDERS.items():
             path = posixpath.join(base, folder)
             if not tree.excluded(path) and tree.folder(path):
-                found[key].append(ItemFolder(path, name or clean(tree.root.name)))
+                found[key].append(ItemFolder(path, base or clean(tree.root.name)))
+    _tell_apart(found, clean(tree.root.name))
     if not any(found.values()):
         usual = ", ".join(
             posixpath.join(base, folder)
@@ -195,9 +205,27 @@ def _usual_folders(tree: Tree) -> dict[str, list[ItemFolder]]:
     return found
 
 
+def _tell_apart(found: dict[str, list[ItemFolder]], root: str) -> None:
+    """Name the `.claude` group of a repository folder that is itself called `.claude`.
+
+    Its root folders make a group of that name too, and there is no config to rename either.
+    """
+    if root != ".claude":
+        return
+    if all(folder.path.startswith(".claude/") for listed in found.values() for folder in listed):
+        return
+    for listed in found.values():
+        listed[:] = [
+            replace(folder, name=".claude/.claude")
+            if folder.path.startswith(".claude/")
+            else folder
+            for folder in listed
+        ]
+
+
 @dataclass(slots=True)
 class _Group:
-    paths: dict[str, list[str]] = field(default_factory=lambda: {key: [] for key in FOLDER_LISTS})
+    paths: dict[str, str] = field(default_factory=dict)
     description: str | None = None
 
 
@@ -206,8 +234,12 @@ def _groups(
     folders: Mapping[str, Sequence[ItemFolder]],
     repository: str | None,
     plugins: list[Found],
+    strict: str | None,
 ) -> list[Found]:
-    """Make one group of the folders that have one name."""
+    """Make one group of the folders that have one name.
+
+    `strict` is the commands folder whose files need front matter, if any.
+    """
     # Pages, items and relations are keyed by name, so a name can only be used once.
     taken = {plugin.name for plugin in plugins}
     groups: dict[str, _Group] = {}
@@ -225,16 +257,21 @@ def _groups(
                 )
             named.add(name)
             group = groups.setdefault(name, _Group())
-            group.paths[key].append(folder.path)
+            group.paths[key] = folder.path
             if folder.description:
                 if group.description not in (None, folder.description):
                     raise ConfigError(f"{key}: {name!r} has two descriptions; keep one")
                 group.description = folder.description
-    return [_group(tree, name, group, repository) for name, group in groups.items()]
+    return [_group(tree, name, group, repository, strict) for name, group in groups.items()]
 
 
-def _group(tree: Tree, name: str, group: _Group, repository: str | None) -> Found:
-    sources = Sources(**{key: tuple(paths) for key, paths in group.paths.items()})
+def _group(
+    tree: Tree, name: str, group: _Group, repository: str | None, strict: str | None
+) -> Found:
+    commands = group.paths.get("slash_commands")
+    sources = Sources(
+        **group.paths, commands_need_front_matter=strict is not None and commands == strict
+    )
     return Found(
         name,
         None,

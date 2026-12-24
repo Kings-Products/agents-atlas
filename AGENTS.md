@@ -92,13 +92,16 @@ of the model with `kind: folder` (left out of the JSON of a plugin): no namespac
 command nor manifest. Its `folder` is the one above its folders. The keys are named as the lists of
 the model they fill.
 
-- Skills are the direct subfolders with a `SKILL.md`; agents are the `.md` files at any depth, each
-  needing a `name` in its front matter, which is all that names it; commands are read as those of a
-  plugin. What a plugin or an earlier group has is not repeated. A skill wins over a command of its
-  name, which is not listed.
+- Skills are the direct subfolders with a `SKILL.md`; agents are the other `.md` files at any depth,
+  `README.md` aside, named by their front matter alone, and one Claude Code would skip is not listed
+  (`_skip_reason`); commands are read as those of a plugin. What a plugin or an earlier group has is
+  not repeated. A skill wins over a command of its name, which is not listed. A group has at most one
+  folder of each kind.
 - With no marketplace, no `plugin.json` and none of the three keys, `.claude/{skills,agents,commands}`
   make the group `.claude` and the same folders at the root a group named after the repository. A
-  repository with either file never looks for them.
+  repository with either file never looks for them. A file of that root `commands/` needs front
+  matter. In a repository folder called `.claude`, the nested group is `.claude/.claude`.
+- A group has no namespace: what is typed for one of its commands comes from `typed_name`.
 - A path that is not a real folder of the repository, a path listed twice in a key, a name already
   used by a plugin or twice in a key, and two descriptions for one group are a `ConfigError`. A group
   with nothing to list is a problem and is not shown; with no plugin and no group left, or nothing

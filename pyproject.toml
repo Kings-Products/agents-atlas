@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "agents-atlas"
 dynamic = ["version"]
-description = "Generates a static reference documentation site from a Claude Code plugin repository."
+description = "Generates a static reference documentation site from Claude Code plugins, skills, agents and commands."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0 AND OFL-1.1 AND ISC AND MIT"

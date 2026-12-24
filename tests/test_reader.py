@@ -133,6 +133,9 @@ class GroupDateTests(RepoCase):
         self.write({"agents/grinder.md": agent()})
         git("add", "-A")
         git("commit", "-qm", "two", date="2026-03-04T12:00:00")
+        self.write({"NOTES.md": "Of no folder of the group.\n"})
+        git("add", "-A")
+        git("commit", "-qm", "three", date="2026-05-06T12:00:00")
 
         (group,) = self.read().plugins
 

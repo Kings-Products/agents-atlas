@@ -1,7 +1,8 @@
 """Reads the skills, agents, slash commands and evals of one plugin, or a group of folders.
 
 A group has no plugin: as Claude Code reads a project, an agent of it is called what its front
-matter says, whatever subfolder holds it, and a skill wins over a command of its name.
+matter says, whatever subfolder holds it, a file it would not load is not an agent, and a skill
+wins over a command of its name.
 
 A slash command is named after its path, as Claude Code does: `db/migrate.md` of a commands folder
 is `db:migrate`, and the `name` of its front matter is not used. A folder with a `SKILL.md` inside a
@@ -34,6 +35,7 @@ from .model import (
 )
 
 _COMPONENT_FOLDERS = ("agents", "commands", "evals", "hooks", "skills")
+MAX_AGENT_NAME = 256
 
 FolderId = tuple[int, int]
 """The device and inode of a folder, the same however its path is written."""
@@ -145,40 +147,41 @@ class _Reader:
 
     def _group(self) -> None:
         """Read the items of a group that no plugin or earlier group has."""
-        for path in self.sources.skills:
-            for folder in self._unlisted(path, "skills", self._skill_folders(path)):
+        skills, agents = self.sources.skills, self.sources.agents
+        if skills is not None:
+            for folder in self._unlisted(skills, "skills", self._skill_folders(skills)):
                 self._skill(folder)
-        for path in self.sources.agents:
-            for file in self._unlisted(path, "agents", self._markdown_below(path)):
+        if agents is not None:
+            for file in self._unlisted(agents, "agents", self._markdown_below(agents)):
                 self._agent(file, "")
-        for path in self.sources.slash_commands:
-            self._slash_folder(path)
+        if self.sources.slash_commands is not None:
+            self._slash_folder(self.sources.slash_commands)
         if not (self.items.skills or self.items.agents or self.items.slash_commands):
             found = (
                 ("skill", self.sources.skills),
                 ("agent", self.sources.agents),
                 ("command", self.sources.slash_commands),
             )
-            *others, last = [kind for kind, paths in found if paths]
+            *others, last = [kind for kind, path in found if path is not None]
             kinds = f"{', '.join(others)} or {last}" if others else last
             self.tree.report(self.folder or ".", f"no {kinds} to list, so the folder is left out")
 
     def _markdown_below(self, path: str) -> list[str]:
-        """List the Markdown files at any depth below a folder, its README files left out."""
+        """List the Markdown files at any depth below a folder that can be agents.
+
+        README files are documentation and a `SKILL.md` is a skill.
+        """
         return [
             posixpath.join(path, file)
             for file in self.tree.files_below(path)
-            if file.endswith(".md") and file.rsplit("/", 1)[-1] != "README.md"
+            if file.endswith(".md") and file.rsplit("/", 1)[-1] not in ("README.md", "SKILL.md")
         ]
 
     def _unlisted(self, where: str, items: str, paths: list[str]) -> list[str]:
         """Leave out, and report, what was listed already."""
         new = [path for path in paths if self._identity(path) not in self.listed]
         if repeated := len(paths) - len(new):
-            reason = (
-                f"{items} already listed by a plugin or another folder: {repeated} not repeated"
-            )
-            self.tree.report(where or ".", reason)
+            self.tree.report(where or ".", f"{items} already listed: {repeated} not repeated")
         return new
 
     def _list(self, path: str) -> None:
@@ -256,7 +259,7 @@ class _Reader:
         """Read one agent; `scope` is the prefix its subfolders give its name."""
         fallback = path.rsplit("/", 1)[-1].removesuffix(".md")
         in_group = self.kind is PluginKind.FOLDER
-        read = self._item(path, scope, fallback, self.agent_names, named_only=in_group)
+        read = self._item(path, scope, fallback, self.agent_names, claude_skips=in_group)
         if not read:
             return
         text, front, name, description = read
@@ -346,6 +349,9 @@ class _Reader:
             if not read:
                 return
             text, front = read
+        if self.sources.commands_need_front_matter and front.data is None:
+            self.tree.report(path, "no front matter, so it is not listed as a command")
+            return
         name = clean(name)
         if self.kind is PluginKind.FOLDER and name in self.skill_names:
             reason = f"not listed: a skill is also named {name}, and Claude Code runs the skill"
@@ -420,11 +426,11 @@ class _Reader:
                 self.tree.report(command.source, f"a skill is also named {command.name}")
 
     def _item(
-        self, path: str, scope: str, fallback: str, taken: set[str], named_only: bool = False
+        self, path: str, scope: str, fallback: str, taken: set[str], claude_skips: bool = False
     ) -> tuple[str, FrontMatter, str, str] | None:
         """Read the file of a skill or agent and its name and description.
 
-        With `named_only`, a file whose front matter has no name is not an item.
+        With `claude_skips`, a file Claude Code would not load as a project agent is not an item.
         """
         read = self._markdown_file(path)
         if not read:
@@ -432,8 +438,8 @@ class _Reader:
         text, front = read
         data = front.data or {}
         name = _text(data.get("name"))
-        if named_only and not name:
-            self.tree.report(path, "no name in its front matter, so it is not listed as an agent")
+        if claude_skips and (reason := _skip_reason(name, _text(data.get("description")))):
+            self.tree.report(path, f"{reason}, so it is not listed as an agent")
             return None
         if front.data is None:
             self.tree.report(path, "no front matter")
@@ -601,6 +607,21 @@ def _first_line(body: list[_markdown.Line]) -> str:
     """What stands for the description of a command that declares none."""
     found = (row.text.strip().lstrip("#").strip() for row in body if not row.fenced)
     return next((text for text in found if text), "")
+
+
+def _skip_reason(name: str, description: str) -> str | None:
+    """Why Claude Code skips a project agent with this front matter, or None."""
+    if not name:
+        return "no name in its front matter"
+    if name.startswith("-"):
+        return "its name starts with -"
+    if ":" in name:
+        return "its name has a :"
+    if len(name) > MAX_AGENT_NAME:
+        return f"its name is longer than {MAX_AGENT_NAME} characters"
+    if not description:
+        return "no description in its front matter"
+    return None
 
 
 def _text(value: Any) -> str:

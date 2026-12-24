@@ -9,8 +9,8 @@
 
 Documentation for your agent extensions: plugins, skills and agents.
 
-A Python command line tool that reads a plugin marketplace or a single plugin and generates a static reference
-documentation site. It also draws which skill calls which agent or script. For now, it reads Claude Code plugins only.
+A Python command line tool that reads a plugin marketplace, a plugin or folders of skills, agents and commands,
+and generates a static reference site. It also draws who calls whom. For now, it reads Claude Code only.
 
 <p align="center"><img width="97%" src="https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/assets/demo.png" alt="Flow page of a generated site, showing which skills call which agents and scripts"/></p>
 

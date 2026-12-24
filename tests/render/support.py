@@ -409,6 +409,10 @@ MIXED_FILES = {
 }
 
 
+FOLDER_COMMAND_FILES = {".claude/commands/db/migrate.md": "Migrates.\n"}
+"""A command of a folder outside plugins, which has no plugin name before its own."""
+
+
 COMMANDS_ONLY_FILES = {
     MARKETPLACE: marketplace(
         {"name": "solo", "source": "./solo"}, {"name": "hollow", "source": "./hollow"}, name="shop"

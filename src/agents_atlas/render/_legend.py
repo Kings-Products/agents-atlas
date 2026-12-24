@@ -3,9 +3,9 @@
 from collections import Counter
 from dataclasses import dataclass
 
-from ..model import ItemKind
+from ..model import ItemKind, PluginKind
 from ._context import SiteContext
-from ._format import folder_groups, folder_noun, installable, plural_kinds
+from ._format import folder_groups, folder_noun, installable, plural_kinds, typed_name
 from ._links import PageLinks
 from ._plugin_page import ScriptRef
 from ._text import source_of
@@ -107,7 +107,12 @@ def _types(ctx: SiteContext, links: PageLinks, script: ScriptRef | None) -> list
         ref_ = plugin_ref(links, folders[0])
         rows.append(TypeRow("folder", title, f"{what}nothing to install.", ref_))
     if commands:
-        what = "A prompt kept in one file, run by name as /plugin:name."
+        forms = dict.fromkeys(
+            typed_name(entry, "name") if entry.kind is PluginKind.FOLDER else "/plugin:name"
+            for entry in ctx.model.plugins
+            if entry.slash_commands
+        )
+        what = f"A prompt kept in one file, run by name as {' or '.join(forms)}."
         rows.append(TypeRow("command", "Command", what, ref(ctx, links, commands[0].ref)))
     if skills:
         what = "Instructions the session follows when the user asks for something."

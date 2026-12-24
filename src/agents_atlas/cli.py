@@ -53,7 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the parser with its `inspect` and `build` subcommands."""
     parser = argparse.ArgumentParser(
         prog="agents-atlas",
-        description="Generate reference documentation from a Claude Code plugin repository.",
+        description="Generate a reference site from Claude Code plugins, skills, agents and commands.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subcommands = parser.add_subparsers(dest="command", required=True)
@@ -72,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="built-in style, or a CSS file loaded after the default one",
     )
     build.add_argument(
-        "--site-name", help="title of the site (default: marketplace or plugin name)"
+        "--site-name", help="title of the site (default: marketplace, plugin or folder name)"
     )
     build.add_argument(
         "--base-url",
@@ -90,7 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _add_reader_options(parser: argparse.ArgumentParser) -> None:
     """The arguments of every subcommand that reads a repository."""
-    parser.add_argument("repo", type=Path, help="path of the marketplace or plugin repository")
+    parser.add_argument("repo", type=Path, help="folder of the repository")
     parser.add_argument(
         "--plugin-path",
         action="append",
@@ -108,7 +108,7 @@ def _add_reader_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--config",
         type=Path,
-        help="config file with commands and exclude (default: agents-atlas.yml in the repo)",
+        help="configuration file (default: agents-atlas.yml in the repo)",
     )
 
 

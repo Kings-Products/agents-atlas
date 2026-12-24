@@ -365,7 +365,7 @@ class GroupTests(RepoCase):
             **self.FILES,
             "skills/order/SKILL.md": skill("order"),
             "agents/cashier.md": agent("cashier"),
-            "commands/close.md": "Close.\n",
+            "commands/close.md": "---\ndescription: Closes.\n---\nClose.\n",
         }
 
         model = self.read(files)
@@ -375,6 +375,30 @@ class GroupTests(RepoCase):
         self.assertEqual(names(dot), [["serve"], ["brew"], ["grinder"]])
         self.assertEqual((top.name, top.folder), ("repo", ""))
         self.assertEqual(names(top), [["close"], ["order"], ["cashier"]])
+
+    def test_a_repository_folder_called_claude_keeps_both_groups(self):
+        self.root = self.tmp / ".claude"
+        self.root.mkdir()
+
+        model = self.read(
+            {
+                ".claude/skills/brew/SKILL.md": skill("brew"),
+                "skills/order/SKILL.md": skill("order"),
+            }
+        )
+
+        self.assertEqual(
+            [(group.name, group.folder) for group in model.plugins],
+            [(".claude/.claude", ".claude/skills"), (".claude", "skills")],
+        )
+
+    def test_a_folder_called_claude_with_only_its_nested_folder_keeps_that_name(self):
+        self.root = self.tmp / ".claude"
+        self.root.mkdir()
+
+        model = self.read({".claude/skills/brew/SKILL.md": skill("brew")})
+
+        self.assertEqual([group.name for group in model.plugins], [".claude"])
 
     def test_a_config_with_folders_wins_over_the_usual_ones(self):
         files = {**self.FILES, "mine/tea/SKILL.md": skill("tea")}

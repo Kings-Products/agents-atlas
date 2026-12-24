@@ -87,6 +87,11 @@ def nonzero(counts: Iterable[tuple[int, _Counted]]) -> list[tuple[int, _Counted]
     return [(number, what) for number, what in counts if number]
 
 
+def typed_name(plugin: Plugin, name: str) -> str:
+    """What is typed to run a command: `/name`, or `/namespace:name` for one of a plugin."""
+    return f"/{plugin.namespace}:{name}" if plugin.namespace else f"/{name}"
+
+
 def counted(counts: Iterable[tuple[int, str]]) -> list[str]:
     """`2 skills`, `1 agent`, from (number, word) pairs; a count of zero is left out."""
     return [plural(number, word) for number, word in nonzero(counts)]
