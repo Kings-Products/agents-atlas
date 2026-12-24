@@ -10,7 +10,7 @@ from urllib.parse import unquote, urlsplit
 from agents_atlas.model import Model
 from agents_atlas.render import SiteOptions, build_site
 from agents_atlas.render._context import SiteContext
-from helpers import MARKETPLACE, RepoCase, agent, manifest, marketplace, skill
+from helpers import MARKETPLACE, PLUGIN, RepoCase, agent, manifest, marketplace, skill
 
 _VOID = {"br", "hr", "img", "input", "link", "meta", "path", "circle", "rect", "use"}
 
@@ -364,4 +364,46 @@ RICH_FILES = {
     "pack/evals/whole/prompt.md": "---\ndescription: The whole depot\n---\n\nOpen.\n",
     "cafe/.claude-plugin/plugin.json": manifest("Café"),
     "cafe/skills/brew/SKILL.md": skill("brew", "Brews a crème."),
+}
+
+
+SKILLS_ONLY_FILES = {
+    PLUGIN: manifest("solo"),
+    "skills/brew/SKILL.md": skill("brew", "Brews.", "See `taste`.\n"),
+    "skills/taste/SKILL.md": skill("taste", "Tastes."),
+}
+AGENTS_ONLY_FILES = {
+    PLUGIN: manifest("solo"),
+    "agents/grinder.md": agent(
+        "grinder", "Grinds.", extra="tools: mcp__claude_ai_Gmail__search_threads\n"
+    ),
+}
+HOLLOW_FILES = {
+    MARKETPLACE: marketplace(
+        {"name": "solo", "source": "./solo"},
+        {"name": "hollow", "source": "./hollow"},
+        {"name": "far", "source": {"source": "github", "repo": "acme/far"}},
+        name="shop",
+    ),
+    "solo/.claude-plugin/plugin.json": manifest("solo"),
+    "solo/skills/brew/SKILL.md": skill("brew"),
+    "hollow/.claude-plugin/plugin.json": manifest("hollow"),
+}
+
+LOOSE_FILES = {
+    "agents-atlas.yml": (
+        "skills:\n"
+        "  - {path: templates, name: Design templates, description: Where to start from.}\n"
+        "  - {path: extra/kit}\n"
+    ),
+    "templates/card-grid/SKILL.md": skill("card-grid", "Lays out cards.", "Use `hero-banner`.\n"),
+    "templates/card-grid/example.html": "<p></p>\n",
+    "templates/hero-banner/SKILL.md": skill("hero-banner", "Draws a banner.", "Not `kit`.\n"),
+    "extra/kit/tone/SKILL.md": skill("tone", "Sets the tone."),
+}
+MIXED_FILES = {
+    **LOOSE_FILES,
+    PLUGIN: manifest("cafe"),
+    "skills/brew/SKILL.md": skill("brew", "Brews coffee."),
+    "agents/grinder.md": agent("grinder", "Grinds."),
 }

@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from ..model import ItemKind, ItemRef
+from ..model import ItemKind, ItemRef, Plugin
 from ._context import SiteContext
 from ._format import Day, model_logo, model_name
 from ._links import PageLinks
@@ -39,7 +39,7 @@ class SectionId(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Ref:
-    """The name of a plugin, skill or agent, linked to its page."""
+    """The name of a plugin, skill folder, skill or agent, linked to its page."""
 
     kind: str
     name: str
@@ -182,10 +182,16 @@ class Shell:
     repository: Source | None
     guides: str | None = None
     """Link to the Guides page; None on a site without guides."""
+    folders: bool = False
+    """Whether the site has skill folders."""
+    tree_name: str = "Plugins"
+    """What the list of the sidebar holds, for who does not see it."""
     guide_tree: list[GuideTree] | None = None
     """Takes the place of the plugins in the sidebar; only on the pages of Guides."""
     icon: str | None = None
     """Image beside the site name; None for the drawing of the product."""
+    kinds: list[ItemKind] = field(default_factory=list)
+    """The kinds of item the site has at least one of."""
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:
@@ -193,9 +199,9 @@ def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:
     return Ref(str(target.kind), target.name, links.item(target))
 
 
-def plugin_ref(links: PageLinks, name: str) -> Ref:
-    """The linked name of a plugin."""
-    return Ref("plugin", name, links.plugin(name))
+def plugin_ref(links: PageLinks, plugin: Plugin) -> Ref:
+    """The linked name of a plugin or skill folder."""
+    return Ref(str(plugin.kind), plugin.name, links.plugin(plugin.name))
 
 
 def model_view(model: str | None) -> Model:

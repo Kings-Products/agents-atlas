@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="{{ href }}">
 {% endfor %}
 </head>
-<body>
+<body{% block body_attributes %}{% endblock %}>
 {% include "partials/sprite.html" %}
 
 <a class="skip" href="#content">Skip to content</a>

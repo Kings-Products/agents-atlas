@@ -236,6 +236,7 @@ details[open] > summary .i-chevron, [aria-expanded=true] > .i-chevron { transfor
 .legend-icon .i, .legend-icon .logo { width: 32px; height: 32px; display: block; }
 .legend-row p { color: var(--soft); font-size: var(--t-ui); }
 .legend-ex { display: grid; gap: var(--s1); justify-items: start; font-size: var(--t-ui); }
+.legend-ex .muted { flex: none; }
 .legend-ex > span { display: inline-flex; align-items: center; gap: .4em; }
 #models > .refs, .outside-samples { margin-top: var(--s2); }
 .outside-samples { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s4); }
@@ -503,6 +504,16 @@ html:not(.js) :is(.finder, .result, .copy .btn, .copy-code, [data-theme-btn], .b
 h1, .facts dd { overflow-wrap: anywhere; min-width: 0; }
 .acc > h2 .ref, .item h4 a, .outside > * { min-width: 0; }
 .outside-repo { white-space: normal; overflow-wrap: anywhere; }
+.chips .chip { white-space: normal; }
+/* an implicit grid column and a flex item are as wide as their widest content, such as the longest
+   option of a select */
+.flow-tools { grid-template-columns: minmax(0, 1fr); }
+.flow-row .field { min-width: 0; }
+@media (max-width: 720px) {
+  /* unlike break-word, anywhere lets a long word narrow the grid and flex items that hold it */
+  body { overflow-wrap: anywhere; }
+  .md .table-wrap { overflow-wrap: break-word; }
+}
 
 /* ---------- drawing of one skill ---------- */
 .flow { display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); align-items: center; padding: var(--s5); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
@@ -593,7 +604,7 @@ html:not(.js) .js-only { display: none; }
 .wire-who .muted { font-weight: 400; }
 .flist { display: none; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 var(--s5); padding: var(--s3) var(--s5) var(--s5); list-style: none; }
 .flow-as-list .fscroll { display: none; }
-.flow-as-list .flist, html:not(.js) .flist, .too-big ~ .flist { display: grid; }
+.flow-as-list .flist, html:not(.js) .flist, .flist.only { display: grid; }
 .lrow { border-top: 1px solid var(--line); padding: var(--s4) 0; font-size: var(--t-ui); min-width: 0; }
 .lrow > .ref { font-weight: var(--w-strong); font-size: var(--t-body); }
 .lrow > .label, .lm { margin-top: var(--s2); }
@@ -605,7 +616,13 @@ html:not(.js) .js-only { display: none; }
 .said-body { padding: var(--s1) 0; }
 .said .wire-who { display: none; }
 .lm { display: none; }
+.lone { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); padding: var(--s3) 0; font-size: var(--t-ui); }
+.lone summary { color: var(--soft); min-height: 24px; }
+.lone ul { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); padding: var(--s2) 0 0 1.4em; list-style: none; }
+.lone li { min-width: 0; max-width: 100%; }
 .flow-mentions .lm, html:not(.js) .lm { display: block; }
+/* the mentions listed below already say what the item does */
+.flow-mentions .calls-none, html:not(.js) .calls-none { display: none; }
 html:not(.js) g.wire { cursor: default; }
 .lrow .node-files { border: 0; }
 .lrow .node-files summary { padding: 2px 0; }

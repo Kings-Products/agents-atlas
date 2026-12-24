@@ -184,7 +184,9 @@
 
   /* tools of the page. Their state is in the address, so that going back or reloading keeps it;
      whatever is found there is only compared or shown as text. */
-  const state = { q: '', plugin: '', list: false, mentions: false };
+  /* the page says whether it starts with the mentions shown */
+  const mentionsFirst = Boolean($('[data-mentions][aria-pressed="true"]'));
+  const state = { q: '', plugin: '', list: false, mentions: mentionsFirst };
   const empty = $('[data-flow-empty]');
   const search = $('[data-flow-q]');
   const select = $('[data-flow-select]');
@@ -196,8 +198,28 @@
     why.hidden = !names.length;
     why.textContent = names.length ? `Matches ${names.join(', ')}, which it only mentions` : '';
   }
+  /* The state a fold of items with no link goes back to: how the page starts it, until the person
+     opens or closes it. */
+  $$('.lone details').forEach((details) => { details.dataset.rest = String(details.open); });
+  let searched = '';
+  /* A new filter opens the fold it finds an item in, and clearing the filter puts it back. Anything
+     else that filters again leaves it alone. Says whether any of its items is left. */
+  function filterUnlinked(graph, query, named, changed) {
+    const lone = $('.lone', graph);
+    if (!lone) return false;
+    const details = $('details', lone), items = $$('li', lone);
+    items.forEach((item) => { item.hidden = !named && !fold(item.dataset.text).includes(query); });
+    const left = items.filter((item) => !item.hidden).length;
+    lone.hidden = !left;
+    $('[data-count]', lone).textContent = left;
+    if (changed && !query) details.open = details.dataset.rest === 'true';
+    else if (changed && left) details.open = true;
+    return left > 0;
+  }
   function filter() {
     const query = fold(state.q.trim());
+    const changed = query !== searched;
+    searched = query;
     let any = false;
     graphs.forEach((graph) => {
       const name = graph.dataset.graph;
@@ -219,9 +241,10 @@
         row.hidden = !own && !mentioned.length;
         showWhy(row, state.mentions ? [] : mentioned);
       });
+      const unlinked = filterUnlinked(graph, query, named, changed);
       const drawing = $('.fscroll', graph);
       const drawn = drawing && getComputedStyle(drawing).display !== 'none';
-      const left = drawn ? keep.size > 0 : rows.some((row) => !row.hidden);
+      const left = drawn ? keep.size > 0 : unlinked || rows.some((row) => !row.hidden);
       graph.hidden = Boolean(state.plugin && state.plugin !== name) || (!left && Boolean(query));
       any = any || !graph.hidden;
       if (!graph.hidden) layout(graph);
@@ -248,7 +271,9 @@
     state.q = search ? (found.get('q') || '').slice(0, 200) : '';
     state.plugin = names.includes(plugin) && (select || $('[data-flow-plugin]')) ? plugin : '';
     state.list = found.get('view') === 'list' && Boolean($('[data-view]'));
-    state.mentions = found.get('mentions') === '1' && Boolean($('[data-mentions]'));
+    const asked = found.get('mentions');
+    const mentions = asked === '1' || (asked !== '0' && mentionsFirst);
+    state.mentions = mentions && Boolean($('[data-mentions]'));
     apply();
   }
   /* a change made with the controls */
@@ -260,7 +285,7 @@
     if (state.q) query.set('q', state.q);
     if (state.plugin) query.set('plugin', state.plugin);
     if (state.list) query.set('view', 'list');
-    if (state.mentions) query.set('mentions', '1');
+    if (state.mentions !== mentionsFirst) query.set('mentions', state.mentions ? '1' : '0');
     /* an anchor of the page is not ours to remove */
     const hash = query.toString();
     if (!hash && !location.hash.includes('=')) return;
@@ -268,6 +293,9 @@
   }
 
   document.addEventListener('click', (event) => {
+    const summary = event.target.closest('.lone summary');
+    /* the click comes before the fold moves */
+    if (summary) summary.parentElement.dataset.rest = String(!summary.parentElement.open);
     const button = event.target.closest('button');
     if (button && button.dataset.view) {
       change({ list: button.dataset.view === 'list' });

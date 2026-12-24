@@ -1,20 +1,23 @@
 """Finds the marketplace and the plugin folders of a repository, and where their items are.
 
+The skill folders of the config, outside any plugin, are found too and listed after the plugins.
+
 The `skills` and `agents` keys of a marketplace entry and of `plugin.json` follow Claude Code:
 `skills` adds folders to `skills/`, except that an entry whose source is the marketplace root and
 lists `skills` loads only those; `agents` lists files and replaces `agents/`.
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from . import _gitinfo
-from ._config import is_repository_name
+from ._config import ConfigError, SkillFolder, is_repository_name
 from ._files import FileError, Tree
 from ._unicode import clean, clean_tree
+from .model import PluginKind
 
 MARKETPLACE_FILE = ".claude-plugin/marketplace.json"
 PLUGIN_FILE = ".claude-plugin/plugin.json"
@@ -56,12 +59,12 @@ class Layout:
 
 @dataclass(frozen=True, slots=True)
 class Found:
-    """A plugin of the repository, before its items are read."""
+    """A plugin or skill folder of the repository, before its items are read."""
 
     name: str
-    """The name of the marketplace entry, which installs it."""
-    namespace: str
-    """The name of its manifest, which prefixes its skills and agents."""
+    """The name of the marketplace entry, which installs it, or of the skill folder."""
+    namespace: str | None
+    """The name of its manifest, which prefixes its skills and agents; `None` for a folder."""
     version: str | None
     description: str | None
     tree: Tree | None
@@ -71,25 +74,33 @@ class Found:
     repository: str | None
     external: bool
     layout: Layout = field(default_factory=Layout)
+    kind: PluginKind = PluginKind.PLUGIN
 
 
 def discover(
-    tree: Tree, repository: str | None, plugin_paths: Mapping[str, Path]
+    tree: Tree,
+    repository: str | None,
+    plugin_paths: Mapping[str, Path],
+    skill_folders: Sequence[SkillFolder] = (),
 ) -> tuple[Listing | None, list[Found]]:
     """Find the plugins of the repository at the root of `tree`, in the marketplace's order.
+
+    The skill folders follow them, in the order of the config.
 
     Args:
         tree: The repository.
         repository: Its `owner/name`.
         plugin_paths: Local copies of the repositories of the plugins that live elsewhere, by
             plugin name.
+        skill_folders: Folders of skills outside plugins; with one, no plugin is needed.
 
     Raises:
+        ConfigError: A skill folder is not a folder of the repository, or its name is taken.
         RepositoryError: There is no marketplace nor plugin file, or `plugin_paths` names a
             plugin that is not external or a folder that does not exist.
     """
     listed = tree.exists(MARKETPLACE_FILE)
-    if not listed and not tree.exists(PLUGIN_FILE):
+    if not (listed or tree.exists(PLUGIN_FILE) or skill_folders):
         raise RepositoryError(f"no {MARKETPLACE_FILE} nor {PLUGIN_FILE} in {tree.root}")
     market = _read_json(tree, MARKETPLACE_FILE) if listed else None
     if market is None:
@@ -99,7 +110,48 @@ def discover(
     unused = sorted(set(plugin_paths) - {found.name for found in plugins if found.external})
     if unused:
         raise RepositoryError(f"--plugin-path: no external plugin named {', '.join(unused)}")
-    return listing, plugins
+    return listing, plugins + _skill_folders(tree, skill_folders, repository, plugins)
+
+
+def _skill_folders(
+    tree: Tree, folders: Sequence[SkillFolder], repository: str | None, plugins: list[Found]
+) -> list[Found]:
+    # Pages, items and relations are keyed by name, so a name can only be used once.
+    taken = {plugin.name for plugin in plugins}
+    found = []
+    for folder in folders:
+        if folder.path and tree.excluded(folder.path):
+            continue
+        _check_folder(tree.root, folder.path)
+        name = folder.name or clean(PurePosixPath(folder.path).name or tree.root.name)
+        if name in taken:
+            raise ConfigError(
+                f"skills: {folder.path or '.'!r}: the name {name!r} is already used by a plugin "
+                "or another folder; set another name"
+            )
+        taken.add(name)
+        found.append(
+            Found(
+                name,
+                None,
+                None,
+                folder.description,
+                tree,
+                folder.path,
+                repository,
+                external=False,
+                kind=PluginKind.FOLDER,
+            )
+        )
+    return found
+
+
+def _check_folder(root: Path, path: str) -> None:
+    """Refuse a skill folder of the config that is not a real folder of the repository."""
+    probe = Tree(root, [])
+    if not probe.folder(path):
+        reason = probe.problems[0].reason if probe.problems else "not a folder"
+        raise ConfigError(f"skills: {path!r}: {reason}")
 
 
 def _lone_plugin(tree: Tree, repository: str | None) -> list[Found]:

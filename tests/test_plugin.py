@@ -1,5 +1,7 @@
+from typing import ClassVar
+
 from agents_atlas import ItemKind
-from helpers import PLUGIN, RepoCase, agent, manifest, skill
+from helpers import MARKETPLACE, PLUGIN, RepoCase, agent, manifest, marketplace, skill
 
 GRADER = "---\ntype: tool_used\ntool: Skill\nmin: 1\nweight: 2\n---\nChecks it.\n"
 
@@ -66,6 +68,11 @@ class SkillAndAgentTests(RepoCase):
         plugin = model.plugins[0]
         self.assertEqual((plugin.skills[0].name, plugin.agents[0].name), ("brew", "cup"))
         self.assertEqual(self.problems(model), [])
+
+    def test_a_skill_that_is_the_whole_plugin_takes_the_name_of_the_plugin(self):
+        plugin = self.plugin({"SKILL.md": "---\ndescription: x\n---\n"})
+
+        self.assertEqual([item.name for item in plugin.skills], ["demo"])
 
     def test_a_second_item_with_the_same_name_is_left_out(self):
         model = self.read(
@@ -153,3 +160,136 @@ class ComponentFileTests(RepoCase):
         )
 
         self.assertEqual(plugin.evals, [])
+
+
+class SkillFolderReadTests(RepoCase):
+    CONFIG: ClassVar = {"agents-atlas.yml": "skills: [{path: loose}]"}
+
+    def test_the_subfolders_with_a_skill_are_its_skills_and_nothing_else_is_read(self):
+        model = self.read(
+            {
+                **self.CONFIG,
+                "loose/SKILL.md": skill("at-root"),
+                "loose/brew/SKILL.md": skill("brew"),
+                "loose/brew/notes.md": "x",
+                "loose/group/deep/SKILL.md": skill("deep"),
+                "loose/agents/a.md": agent("a"),
+                "loose/commands/c.md": "x",
+                "loose/evals/brew/prompt.md": "x",
+            }
+        )
+
+        entry = model.plugins[0]
+        self.assertEqual([item.name for item in entry.skills], ["brew"])
+        self.assertEqual((entry.agents, entry.evals, model.problems), ([], [], []))
+        self.assertEqual(entry.skills[0].source, "loose/brew/SKILL.md")
+        self.assertEqual(entry.skills[0].files, ("notes.md",))
+
+    def test_bad_and_excluded_skills_do_not_stop_the_others(self):
+        self.write(
+            {
+                "agents-atlas.yml": "skills: [{path: loose}]\nexclude: [loose/draft]",
+                "loose/brew/SKILL.md": skill("brew"),
+                "loose/draft/SKILL.md": skill("draft"),
+                "loose/copy/SKILL.md": skill("brew"),
+            }
+        )
+        (self.root / "loose/bad").mkdir()
+        (self.root / "loose/bad/SKILL.md").write_bytes(b"\xff")
+
+        model = self.read()
+
+        self.assertEqual([item.name for item in model.plugins[0].skills], ["brew"])
+        self.assertEqual(
+            self.problems(model),
+            [
+                ("loose/bad/SKILL.md", "not UTF-8 text"),
+                ("loose/copy/SKILL.md", "name brew is already used"),
+            ],
+        )
+
+    def test_a_folder_that_a_plugin_covers_is_left_out(self):
+        model = self.read(
+            {
+                PLUGIN: manifest(),
+                "agents-atlas.yml": "skills: [{path: skills, name: loose}]",
+                "skills/brew/SKILL.md": skill(),
+            }
+        )
+
+        self.assertEqual([entry.name for entry in model.plugins], ["demo"])
+        self.assertEqual(
+            self.problems(model),
+            [
+                ("skills", "no skill to list, so the folder is left out"),
+                (
+                    "skills",
+                    "skills already listed by a plugin or another folder: 1 not repeated",
+                ),
+            ],
+        )
+
+    def test_a_folder_lists_only_what_the_plugins_do_not(self):
+        model = self.read(
+            {
+                MARKETPLACE: marketplace(
+                    {"name": "demo", "source": "./", "skills": ["./loose/brew"]}
+                ),
+                **self.CONFIG,
+                "loose/brew/SKILL.md": skill("brew"),
+                "loose/tea/SKILL.md": skill("tea"),
+            }
+        )
+
+        demo, loose = model.plugins
+        self.assertEqual([item.name for item in demo.skills], ["brew"])
+        self.assertEqual([item.name for item in loose.skills], ["tea"])
+
+    def test_a_local_copy_with_the_same_path_takes_nothing_from_a_folder(self):
+        source = {"source": "github", "repo": "a/far"}
+        copy = self.tmp / "far"
+        self.write({"skills/one/SKILL.md": skill("one")}, copy)
+
+        model = self.read(
+            {
+                MARKETPLACE: marketplace({"name": "far", "source": source}),
+                "agents-atlas.yml": "skills: [{path: skills, name: loose}]",
+                "skills/one/SKILL.md": skill("one"),
+            },
+            plugin_paths={"far": copy},
+        )
+
+        self.assertEqual(
+            [(e.name, [s.name for s in e.skills]) for e in model.plugins],
+            [("far", ["one"]), ("loose", ["one"])],
+        )
+        self.assertEqual(model.problems, [])
+
+    def test_a_folder_reached_by_two_entries_is_listed_once(self):
+        model = self.read(
+            {
+                "agents-atlas.yml": "skills: [{path: a}, {path: a/b, name: inner}]",
+                "a/b/SKILL.md": skill("outer"),
+                "a/b/c/SKILL.md": skill("inner"),
+                "a/b/c/d/SKILL.md": skill("deepest"),
+            }
+        )
+        nested = self.read({"agents-atlas.yml": "skills: [{path: a/b}, {path: a/b/c, name: x}]"})
+
+        self.assertEqual(
+            [[s.name for s in e.skills] for e in model.plugins], [["outer"], ["inner"]]
+        )
+        self.assertEqual(
+            [[s.name for s in e.skills] for e in nested.plugins], [["inner"], ["deepest"]]
+        )
+
+    def test_an_empty_folder_is_a_problem_and_not_an_entry(self):
+        self.write({PLUGIN: manifest(), **self.CONFIG})
+        (self.root / "loose").mkdir()
+
+        model = self.read()
+
+        self.assertEqual([entry.name for entry in model.plugins], ["demo"])
+        self.assertEqual(
+            self.problems(model), [("loose", "no skill to list, so the folder is left out")]
+        )

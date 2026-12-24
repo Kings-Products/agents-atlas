@@ -1,7 +1,8 @@
 # Agents Atlas
 
 Python CLI (`agents-atlas`) that reads a Claude Code plugin repository (a marketplace, or a single
-plugin) and generates a static reference site. Package `agents_atlas` under `src/`; `build` writes
+plugin, plus the folders of skills its config names; those folders alone are enough) and generates a
+static reference site. Package `agents_atlas` under `src/`; `build` writes
 the site and `inspect` prints the JSON model. It never calls a model nor the network: everything
 comes from the files and from git.
 
@@ -13,8 +14,8 @@ comes from the files and from git.
 | `cli.py` | Argument parsing, the `build` and `inspect` commands and their output |
 | `reader.py` | `read_repository`: runs the steps below and returns a `Model` |
 | `model.py` | Dataclasses and `StrEnum`s behind the JSON |
-| `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included) and where their manifest and entry put the items |
-| `_plugin.py` | Reads the skills, agents and evals of one plugin, and the owner of each eval |
+| `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included), where their manifest and entry put the items, and the skill folders of the config |
+| `_plugin.py` | Reads the skills, agents and evals of one plugin, and the owner of each eval; or the skills of a skill folder |
 | `_relations.py` | Mentions and calls between skills and agents; the rules are its docstring |
 | `_markdown.py` | Code blocks, headings, numbered steps, sections, quoted phrases and the summary sentence |
 | `_tools.py` | Groups the tools of an agent by service |
@@ -76,7 +77,18 @@ guides:
   path: wiki                       # folder of Markdown, relative to the config file
   home: 4                          # guides on Home: true (all), false (none) or the first N
 icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the product icon; same path rules
+skills:                            # folders of skills outside plugins; each is a group of the site
+  - path: design-templates         # relative to the repository root, also with --config
+    name: Design templates         # optional: default is the folder's name
+    description: ...               # optional
 ```
+
+A group is a `Plugin` of the model with `kind: folder` (left out of the JSON of a plugin): no
+namespace, version, install command nor manifest. Its skills are its direct subfolders with a
+`SKILL.md`, minus those a plugin or an earlier group has. A path that is not a real folder of the
+repository, a path listed twice and a name already used are a `ConfigError`; a group with nothing
+left to list is a problem and is not shown; with no plugin and no group left, the run ends with a
+`RepositoryError` (exit 2).
 
 ## Site rules
 
@@ -84,9 +96,13 @@ icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the produ
   `render/_markdown.py` (no raw HTML, web and mail links only; the only images are raster files of
   the guides folder, copied into the site). A `guides.path` or `icon` of the repository's own config
   stays inside the repository. The icon is embedded, never a file of the site, because it may be SVG.
+- A site without skill folders is byte for byte what it was without the feature: their words and
+  icon only show when the model holds one.
 - A site without guides is byte for byte what it was without the feature: what only guides need,
   `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.
+- A count of zero is never shown, and a kind the site does not have gets no legend, filter or Icons
+  entry.
 - The only inline script is the theme init of `base.html`.
 - Anything a theme may change is a token of the first section of `static/site.css`; contrast of the
   tokens is tested in both themes.
@@ -101,6 +117,13 @@ icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the produ
   Change the two together: heights, gaps, margins and the point where a line leaves a node.
 - A plugin with a column longer than `MAX_COLUMN` or more lines than `MAX_LINES` is only listed, and
   the page says so. Above `MAX_PLUGIN_CHIPS` plugins the filter is a `<select>`.
+- Where calls are few (`FEW_CALLS`) the Flow page, or the Map of a plugin, starts with its mentions
+  shown; the server renders that state and `flow.js` reads it from the button.
+- An item with no call, mention or script, from it or to it, is named in a fold of its plugin instead
+  of having a row; the fold starts open up to `MAX_OPEN_UNLINKED` names. The toggle of the mentions
+  never moves an item in or out of it, nor opens it: only a new filter does, and the person.
+- A row never states that an item calls nothing while something else in it says more: who reaches
+  the item, or the mentions it lists. A plugin with no line at all has no drawing, only its list.
 - Every line of a drawing has an entry in the list with the same information, and can be reached by
   pointer and by keyboard. A click shows all the lines under the pointer, so crossing lines do not
   hide each other. Narrow windows show the list only.

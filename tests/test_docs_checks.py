@@ -21,13 +21,15 @@ BUILT = (
 )
 
 
-def config_page(keys, rule_keys, guide_keys=("path", "home")):
+def config_page(
+    keys, rule_keys, guide_keys=("path", "home"), folder_keys=("path", "name", "description")
+):
     def table(found):
         return "\n| Key | What |\n|---|---|\n" + "".join(f"| `{key}` | x |\n" for key in found)
 
     return (
         f"\n## Keys\n{table(keys)}\n## Command rules\n{table(rule_keys)}"
-        f"\n## Guides\n{table(guide_keys)}"
+        f"\n## Guides\n{table(guide_keys)}\n## Skill folders\n{table(folder_keys)}"
     )
 
 
@@ -93,14 +95,15 @@ class CodeReferenceTests(unittest.TestCase):
 
     def test_the_tables_with_every_key_of_the_config_are_accepted(self):
         page = config_page(
-            ["exclude", "icon", "guides", "commands"], ["prefix", "repository", "folders", "ignore"]
+            ["exclude", "icon", "skills", "guides", "commands"],
+            ["prefix", "repository", "folders", "ignore"],
         )
 
         check_config_keys(page)
 
     def test_a_key_the_reader_does_not_accept_is_refused(self):
         page = config_page(
-            ["commands", "exclude", "guides", "icon", "theme"],
+            ["commands", "exclude", "guides", "icon", "skills", "theme"],
             ["prefix", "repository", "folders", "ignore"],
         )
 
@@ -109,10 +112,20 @@ class CodeReferenceTests(unittest.TestCase):
 
     def test_a_key_of_a_rule_that_is_not_listed_is_refused(self):
         page = config_page(
-            ["commands", "exclude", "guides", "icon"], ["prefix", "repository", "folders"]
+            ["commands", "exclude", "guides", "icon", "skills"], ["prefix", "repository", "folders"]
         )
 
         with self.assertRaisesRegex(DocsError, "Command rules: ignore"):
+            check_config_keys(page)
+
+    def test_a_key_of_a_skill_folder_that_is_not_listed_is_refused(self):
+        page = config_page(
+            ["commands", "exclude", "guides", "icon", "skills"],
+            ["prefix", "repository", "folders", "ignore"],
+            folder_keys=("path", "name"),
+        )
+
+        with self.assertRaisesRegex(DocsError, "Skill folders: description"):
             check_config_keys(page)
 
     def test_a_configuration_page_without_its_sections_is_refused(self):

@@ -10,9 +10,10 @@ A **mention** is the target's name in a line of the source's body:
   "agent".
 
 A name inside a longer word, path or command does not count. `plugin` is the name in the plugin's
-manifest, and a target of another plugin is only recognised qualified, as `plugin:name`.
+manifest, and a target of another plugin is only recognised qualified, as `plugin:name`. The skills
+of a skill folder have no qualified name: only one of the same folder can name them.
 
-A relation is a **call** when either of these holds, and a mention otherwise:
+A relation is a **call** when any of these holds, and a mention otherwise:
 
 1. The target's description declares the source as its caller: "Called by the X skill", "used by
    X and Y", "Called by every ... skill" (then every skill that mentions it), or, for an agent,
@@ -27,6 +28,13 @@ A relation is a **call** when either of these holds, and a mention otherwise:
 
    The name is in a code span, qualified, holds a hyphen or a colon, or is followed by "agent".
    A verb also covers the names listed before the target in code spans ("launch `a` and `b`").
+
+3. The target is an agent and the source gives its name as a `subagent_type`: `subagent_type: x`,
+   `subagent_type="x"`, `"subagent_type": "x"` or a table row `| subagent_type | x |`, with single,
+   double, back or no quotes. This counts anywhere in the body, code blocks and code spans included.
+   The name is bare only in the same plugin, `plugin:name` otherwise, and in the same letter case,
+   so that the built-in `Explore` or `Plan` is not an agent called `explore` or `plan`. Outside code
+   blocks a negation applies as to a verb, read at the word `subagent_type`.
 
 A verb inside a code span or double quotes is quoted text and hands nothing over. Neither does one
 whose subject is "the user" or another skill ("the X skill calls ..."), nor one after a negation
@@ -104,6 +112,7 @@ _HANDS = re.compile(
     r"\b(?:call|run|spawn|launch|start|invoke|dispatch|delegate|hand|with|through|via|us)",
     re.IGNORECASE,
 )
+_TYPE_KEY = r"""(?<![\w-])subagent_type["'`]?\s*[:=|]\s*["'`]?"""
 _BLOCK_START = re.compile(r"\s*(?:[-*+]\s|\d+\.\s|\|)")
 _LIST_ITEM = re.compile(r"(?:[-*+]|\d+\.)\s")
 
@@ -197,11 +206,20 @@ class _Source:
             self._patterns[key] = _handing_patterns(self.ref.name, self.document.namespace, local)
         return self._patterns[key]
 
+    def typed_patterns(self, local: bool) -> list[re.Pattern[str]]:
+        """The pattern that finds this agent given as a `subagent_type`; compiled once."""
+        key = "typed", local
+        if key not in self._patterns:
+            self._patterns[key] = [_typed_pattern(self.ref.name, self.document.namespace, local)]
+        return self._patterns[key]
+
     @cached_property
     def caller_name(self) -> re.Pattern[str]:
         """This item's name as another one's description writes it."""
+        namespace = self.document.namespace
+        qualified = f"(?:{re.escape(namespace)}:)?" if namespace else ""
         return re.compile(
-            rf"(?<![\w:-])(?:{re.escape(self.document.namespace)}:)?"
+            rf"(?<![\w:-]){qualified}"
             rf"{re.escape(self.ref.name)}(?![\w-]|:\w)"
         )
 
@@ -228,7 +246,8 @@ def _relation(source: _Source, target: _Source) -> Relation | None:
     local = source.ref.plugin == target.ref.plugin
     name = target.ref.name
     # Cheap tests first: most pairs share no name, and the patterns cost much more.
-    if not local and f"{target.document.namespace}:{name}" not in source.text:
+    namespace = target.document.namespace
+    if not local and (namespace is None or f"{namespace}:{name}" not in source.text):
         return None
     if name not in source.text and source.ref.name not in target.description:
         return None
@@ -276,15 +295,20 @@ def _mentions(source: _Source, target: _Source, local: bool) -> Iterator[_markdo
             yield line
 
 
-def _mention_patterns(name: str, namespace: str, local: bool) -> list[re.Pattern[str]]:
+def _mention_patterns(name: str, namespace: str | None, local: bool) -> list[re.Pattern[str]]:
     """The code span, the prose word (local only) and the forms that count anywhere."""
     distinctive = _distinctive(name)
-    name, plugin = re.escape(name), re.escape(namespace)
-    span = rf"`/?(?:{plugin}:)?{name}`" if local else rf"`/?{plugin}:{name}`"
+    name = re.escape(name)
+    # Without a namespace the target is always local: `_relation` lets no other one this far.
+    plugin = re.escape(namespace) if namespace else None
+    qualified = f"{plugin}:" if plugin else ""
+    span = rf"`/?(?:{qualified})?{name}`" if local else rf"`/?{qualified}{name}`"
     word = rf"(?<![\w:/.-]){name}(?![\w/-]|[.:]\w)"
     if not distinctive:
         word += r"(?=\s+(?:skill|agent)\b)"
-    patterns = [span, word, rf"(?<![\w:/.-])/?{plugin}:{name}(?![\w-]|:\w)"]
+    patterns = [span, word]
+    if plugin:
+        patterns.append(rf"(?<![\w:/.-])/?{plugin}:{name}(?![\w-]|:\w)")
     if local:
         patterns.append(rf"(?<![\w:/.-])/{name}(?![\w/-]|:\w)")
     return [re.compile(pattern) for pattern in patterns]
@@ -313,6 +337,30 @@ def _handing(source: _Source, target: _Source, local: bool) -> Iterator[_markdow
                 ):
                     continue
                 yield block.line_at(found.start("name"))
+    yield from _typed(source, target, local)
+
+
+def _typed(source: _Source, target: _Source, local: bool) -> Iterator[_markdown.Line]:
+    """Yield the lines where `source` gives the agent `target` as a `subagent_type`.
+
+    Neither quotes nor code make it quoted text: they are how the parameter is written.
+    """
+    (pattern,) = target.typed_patterns(local)
+    for line in source.document.lines:
+        if line.fenced and pattern.search(line.text):
+            yield line
+    for block in source.blocks:
+        if target.ref.name not in block.text:
+            continue
+        for found in pattern.finditer(block.text):
+            if not block.negated(found.start()):
+                yield block.line_at(found.start("name"))
+
+
+def _typed_pattern(name: str, namespace: str, local: bool) -> re.Pattern[str]:
+    name, plugin = re.escape(name), re.escape(namespace)
+    prefix = rf"(?:{plugin}:)?" if local else rf"{plugin}:"
+    return re.compile(rf"{_TYPE_KEY}(?P<name>{prefix}{name})(?![\w/-]|[.:]\w)")
 
 
 def _handing_patterns(name: str, namespace: str, local: bool) -> list[re.Pattern[str]]:

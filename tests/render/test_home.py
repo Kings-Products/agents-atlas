@@ -3,7 +3,17 @@ import unittest
 
 from agents_atlas.render._home import short_description
 from helpers import MARKETPLACE, marketplace
-from render.support import FULL_FILES, RICH_FILES, SiteCase, read_page
+from render.support import (
+    AGENTS_ONLY_FILES,
+    FULL_FILES,
+    HOLLOW_FILES,
+    LOOSE_FILES,
+    MIXED_FILES,
+    RICH_FILES,
+    SKILLS_ONLY_FILES,
+    SiteCase,
+    read_page,
+)
 
 
 class HomeTests(SiteCase):
@@ -43,6 +53,97 @@ class HomeTests(SiteCase):
         site = self.build({MARKETPLACE: marketplace(name="bare")}, repository=None)
 
         self.assertEqual(read_page(site, "index.html").find("div", cls="install"), [])
+
+
+class SkillFolderHomeTests(SiteCase):
+    def test_folders_are_counted_apart_and_listed_as_folders(self):
+        page = read_page(self.build(MIXED_FILES), "index.html")
+
+        totals = page.find("ul", cls="totals")[0].text.split()
+        self.assertEqual(totals[:5], ["1", "plugin", "2", "skill", "folders"])
+        self.assertEqual(len(page.find("span", cls="folder")), 2)
+        self.assertIn("Open the folder page", page.text())
+        self.assertIn("Design templates 2 skills", page.text())
+        self.assertNotIn("0 agents", page.text())
+
+    def test_a_site_of_only_folders_says_nothing_of_plugins(self):
+        page = read_page(self.build(LOOSE_FILES), "index.html")
+
+        self.assertNotIn("plugin", page.find("div", cls="wide")[0].text.lower())
+        self.assertNotIn("plugin", page.find("div", cls="side-body")[0].text.lower())
+        self.assertEqual(page.find("div", cls="install"), [])
+        self.assertIn("2 skill folders", page.find("footer")[0].text)
+
+
+class HomeWithoutOneKindTests(SiteCase):
+    def home(self, files):
+        return read_page(self.build(files), "index.html")
+
+    def picks(self, page):
+        return [e.attrs["data-value"] for e in page.find("button", data_pick="kind")]
+
+    def totals(self, files):
+        return " ".join(self.home(files).find("ul", cls="totals")[0].text.split())
+
+    def test_the_totals_of_a_site_without_agents_leave_them_out(self):
+        self.assertEqual(self.totals(SKILLS_ONLY_FILES), "1 plugin 2 skills")
+
+    def test_the_totals_of_a_site_without_skills_leave_them_out(self):
+        self.assertEqual(self.totals(AGENTS_ONLY_FILES), "1 plugin 1 agent")
+
+    def test_a_plugin_counts_only_what_it_has(self):
+        counts = self.home(SKILLS_ONLY_FILES).find("span", cls="acc-count")[0]
+
+        self.assertEqual(counts.text, "2 skills")
+
+    def test_one_kind_has_no_type_filter(self):
+        page = self.home(AGENTS_ONLY_FILES)
+
+        self.assertEqual(self.picks(page), [])
+        self.assertNotIn("On a skill", page.text())
+        self.assertNotIn("hidden", page.find("button", cls="filter-toggle")[0].attrs)
+
+    def test_a_filter_with_no_choice_is_hidden(self):
+        page = self.home(SKILLS_ONLY_FILES)
+
+        self.assertIn("hidden", page.find("button", cls="filter-toggle")[0].attrs)
+
+    def type_groups(self, files):
+        return self.home(files).find("div", role="group", aria_label="Type")
+
+    def test_a_site_of_only_skills_has_no_type_group(self):
+        self.assertEqual(self.type_groups(SKILLS_ONLY_FILES), [])
+
+    def test_a_site_of_only_agents_has_no_type_group(self):
+        self.assertEqual(self.type_groups(AGENTS_ONLY_FILES), [])
+
+    def test_the_totals_count_the_scripts(self):
+        self.assertTrue(self.totals(RICH_FILES).endswith(" 1 script"))
+
+    def test_two_kinds_keep_the_type_filter(self):
+        self.assertEqual(self.picks(self.home(RICH_FILES)), ["", "skill", "agent"])
+
+    def test_an_empty_plugin_is_told_apart_from_one_not_read(self):
+        counts = [e.text for e in self.home(HOLLOW_FILES).find("span", cls="acc-count")]
+
+        self.assertEqual(counts, ["1 skill", "No skills or agents", ""])
+
+    def test_a_marketplace_with_no_plugin_has_no_totals(self):
+        page = self.home({MARKETPLACE: marketplace(name="bare")})
+
+        self.assertEqual(page.find("ul", cls="totals"), [])
+
+    def test_a_marketplace_with_no_plugin_says_so_and_offers_no_search(self):
+        page = self.home({MARKETPLACE: marketplace(name="bare")})
+
+        self.assertIn("This marketplace lists no plugins.", page.text())
+        self.assertEqual(page.find("div", cls="finder"), [])
+
+    def test_a_marketplace_with_plugins_does_not_say_it_has_none(self):
+        page = self.home(SKILLS_ONLY_FILES)
+
+        self.assertNotIn("lists no plugins", page.text())
+        self.assertEqual(len(page.find("div", cls="finder")), 1)
 
 
 if __name__ == "__main__":

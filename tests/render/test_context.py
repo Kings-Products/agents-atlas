@@ -4,8 +4,8 @@ import unittest
 from agents_atlas.model import ItemKind, ItemRef
 from agents_atlas.render._context import SiteContext
 from agents_atlas.render._options import SiteOptions
-from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace
-from render.support import FULL_FILES, RICH_FILES, SiteCase
+from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
+from render.support import FULL_FILES, MIXED_FILES, RICH_FILES, SiteCase
 
 BREW = ItemRef("cafe", ItemKind.SKILL, "brew")
 GRINDER = ItemRef("cafe", ItemKind.AGENT, "grinder")
@@ -103,6 +103,18 @@ class SiteContextTests(SiteCase):
         self.assertTrue(copied)
         self.assertFalse(copied & set(ctx.sources_near(local)))
         self.assertEqual(set(ctx.sources_near(first)), copied)
+
+
+class SkillFolderContextTests(SiteCase):
+    def test_a_lone_folder_does_not_name_the_site(self):
+        ctx = self.context(
+            {"agents-atlas.yml": "skills: [{path: a}]", "a/brew/SKILL.md": skill("brew")}
+        )
+
+        self.assertEqual(ctx.site_name, "repo")
+
+    def test_a_lone_plugin_still_names_the_site_beside_folders(self):
+        self.assertEqual(self.context(MIXED_FILES).site_name, "cafe")
 
 
 if __name__ == "__main__":

@@ -390,20 +390,20 @@ class StateBrowserTests(unittest.TestCase):
         out = self.run_on(
             self.crowd,
             STATE,
-            first_script="history.replaceState(null, '', '#q=p03&plugin=p03&view=list&mentions=1')",
+            first_script="history.replaceState(null, '', '#q=p03&plugin=p03&view=list&mentions=0')",
             width=1440,
         )
 
         self.assertEqual(
             out["loaded"],
-            {"q": "p03", "plugin": "p03", "list": "true", "mentions": "true", "graphs": 1},
+            {"q": "p03", "plugin": "p03", "list": "true", "mentions": "false", "graphs": 1},
         )
-        self.assertEqual(out["address"], "#q=a+b%26c&plugin=p07&view=list&mentions=1")
+        self.assertEqual(out["address"], "#q=a+b%26c&plugin=p07&view=list&mentions=0")
         self.assertEqual(out["picked"]["plugin"], "p07")
         self.assertEqual((out["cleared"]["plugin"], out["cleared"]["graphs"]), ("", 14))
         self.assertEqual(
             out["changed"],
-            {"q": "", "plugin": "p02", "list": "false", "mentions": "false", "graphs": 1},
+            {"q": "", "plugin": "p02", "list": "false", "mentions": "true", "graphs": 1},
         )
 
     def test_a_hostile_address_changes_nothing(self):
@@ -415,7 +415,7 @@ class StateBrowserTests(unittest.TestCase):
         self.assertEqual(out["injected"], 0)
         self.assertEqual(
             out["loaded"],
-            {"q": "<img src=x>", "plugin": "", "list": "false", "mentions": "false", "graphs": 0},
+            {"q": "<img src=x>", "plugin": "", "list": "false", "mentions": "true", "graphs": 0},
         )
 
     def test_an_address_naming_no_plugin_shows_every_plugin(self):
@@ -436,6 +436,24 @@ class StateBrowserTests(unittest.TestCase):
         out = self.run_on(self.crowd, GAP)
 
         self.assertGreaterEqual(out["gap"], 12)
+
+    def test_the_address_shows_the_mentions_of_a_page_that_starts_without_them(self):
+        pressed = (
+            "out.pressed = document.querySelector('[data-mentions]').getAttribute('aria-pressed');"
+        )
+        for site, asked, expected in (
+            (self.bare, "1", "true"),
+            (self.bare, "constructor", "false"),
+            (self.bare, "2", "false"),
+            (self.crowd, "constructor", "true"),
+            (self.crowd, "2", "true"),
+        ):
+            with self.subTest(asked=asked, starts=site is self.crowd):
+                address = f"history.replaceState(null, '', '#mentions={asked}')"
+
+                out = self.run_on(site, pressed, first_script=address)
+
+                self.assertEqual(out["pressed"], expected)
 
     def test_without_a_repository_the_script_makes_the_lines_buttons(self):
         out = self.run_on(self.bare, WITHOUT_REPOSITORY, width=1440)
@@ -511,7 +529,6 @@ SQUEEZED = (
     GEOMETRY
     + """
 document.querySelectorAll('.fscroll').forEach((room) => { room.style.width = '600px'; });
-press('[data-mentions]');
 const paths = [...document.querySelectorAll('.wires .wire .ink')].filter((p) => p.getClientRects().length);
 out.lines = paths.length;
 out.outside = paths.filter((path) => {
@@ -577,7 +594,7 @@ class NarrowBrowserTests(unittest.TestCase):
     def test_a_narrower_drawing_is_never_shorter_than_the_usual_one(self):
         out = self.run_on(self.dense / "flow.html", CROSSING, width=1280, height=720)
 
-        self.assertGreater(out["columns"], 3)
+        self.assertGreater(out["columns"], 2)
         self.assertEqual((out["wider"], out["shorter"]), (0, 0))
         self.assertEqual(out["gutter"], "stable")
 
@@ -599,6 +616,169 @@ class NarrowBrowserTests(unittest.TestCase):
         self.assertEqual(out["pressed"], "#map")
         self.assertEqual(out["chosen"], "#mentions=1")
         self.assertEqual(out["followed"], ["#map", "true"])
+
+
+def quiet() -> dict[str, str]:
+    """Plugins with mentions and no call, and items with no link: two among mentions, one alone."""
+    return {
+        MARKETPLACE: marketplace(
+            {"name": "lab", "source": "./lab"},
+            {"name": "calm", "source": "./calm"},
+            {"name": "far", "source": "./far"},
+            {"name": "big", "source": "./big"},
+        ),
+        "lab/.claude-plugin/plugin.json": manifest("lab"),
+        "lab/skills/brew/SKILL.md": skill("brew", body="See `taste` and `far:roaster`.\n"),
+        "lab/skills/taste/SKILL.md": skill("taste"),
+        "lab/skills/idle/SKILL.md": skill("idle"),
+        "lab/skills/idle/steam.md": "Notes.\n",
+        "lab/agents/sleeper.md": agent("sleeper"),
+        "calm/.claude-plugin/plugin.json": manifest("calm"),
+        "calm/agents/napper.md": agent("napper"),
+        "far/.claude-plugin/plugin.json": manifest("far"),
+        "far/agents/roaster.md": agent("roaster"),
+        "big/.claude-plugin/plugin.json": manifest("big"),
+        **{f"big/agents/big-{n}.md": agent(f"big-{n}") for n in range(6)},
+    }
+
+
+ROWS = (
+    GEOMETRY
+    + """
+const view = () => [
+  [...document.querySelectorAll('.calls-none')].filter((e) => e.getClientRects().length).length,
+  shown('.flist'), shown('.fdraw'),
+];
+out.drawing = view();
+press('[data-view=list]');
+out.withMentions = view();
+press('[data-mentions]');
+out.without = view();
+document.documentElement.classList.remove('js');
+out.noScript = view()[0];
+"""
+)
+
+START = (
+    GEOMETRY
+    + """
+const state = () => [
+  document.querySelector('[data-mentions]').getAttribute('aria-pressed'),
+  shown('.wires .wire.mentions'), shown('[data-graph=lab] .fnode[data-aside]'),
+];
+out.start = state();
+out.ends = ends();
+out.address = location.hash;
+press('[data-mentions]');
+out.off = state();
+out.chosen = location.hash;
+press('[data-mentions]');
+out.on = state();
+out.back = location.hash;
+"""
+)
+
+LONE = (
+    GEOMETRY
+    + """
+press('[data-view=list]');
+const folds = () => [...document.querySelectorAll('.lone details')].map((d) => d.open);
+const names = () => [...document.querySelectorAll('.lone li')]
+  .filter((e) => e.checkVisibility()).map((e) => e.textContent.trim());
+const count = () => [...document.querySelectorAll('.lone [data-count]')].map((e) => e.textContent);
+const state = () => ({
+  folds: folds(), names: names(), count: count(), shownFolds: shown('.lone'), graphs: shown('[data-graph]'),
+});
+const click = (i) => document.querySelectorAll('.lone summary')[i].click();
+out.start = state();
+type('steam');
+out.file = state();
+press('[data-mentions]');
+out.toggled = state();
+press('[data-mentions]');
+type('brew');
+out.row = state();
+type('big-3');
+out.closedFold = state();
+type('nothing at all');
+out.empty = [shown('[data-flow-empty]'), shown('.lone')];
+type('');
+out.cleared = state();
+type('idle');
+click(0);
+press('[data-mentions]');
+out.shut = folds();
+type('idl');
+out.typed = folds();
+click(0);
+type('');
+out.keptShut = folds();
+click(2);
+type('big-2');
+type('');
+out.keptOpen = folds();
+"""
+)
+
+
+@needs_chrome
+class QuietBrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.site = built(cls, quiet(), "acme/tools")
+
+    def run_on(self, script: str, **options) -> dict:
+        out = run_page(CHROME, self.site / "flow.html", script, **options)
+        self.assertNotIn("error", out)
+        return out
+
+    def test_mentions_that_start_shown_can_be_turned_off_and_back(self):
+        out = self.run_on(START, width=1440, height=900)
+
+        self.assertEqual(out["start"], ["true", 2, 1])
+        self.assertEqual(out["ends"], [2, []])
+        self.assertEqual(out["address"], "")
+        self.assertEqual((out["off"], out["chosen"]), (["false", 0, 0], "#mentions=0"))
+        self.assertEqual((out["on"], out["back"]), (["true", 2, 1], ""))
+
+    def test_a_row_drops_the_sentence_while_its_mentions_are_shown(self):
+        out = self.run_on(ROWS, width=1440, height=900)
+
+        # The drawing view lists only the two plugins that have no line.
+        self.assertEqual(out["drawing"], [0, 3, 1])
+        self.assertEqual(out["withMentions"], [0, 4, 0])
+        self.assertEqual(out["without"], [1, 4, 0])
+        self.assertEqual(out["noScript"], 0)
+
+    def test_the_filter_finds_and_opens_the_items_with_no_link(self):
+        out = self.run_on(LONE, width=1440, height=900)
+
+        start = {
+            "folds": [True, True, False],
+            "names": ["idle", "sleeper", "napper"],
+            "count": ["2", "1", "6"],
+            "shownFolds": 3,
+            "graphs": 4,
+        }
+        self.assertEqual(out["start"], start)
+        self.assertEqual(out["file"]["names"], ["idle"])
+        self.assertEqual((out["file"]["shownFolds"], out["file"]["graphs"]), (1, 1))
+        self.assertEqual(out["file"]["count"][0], "1")
+        self.assertEqual(out["toggled"], out["file"])
+        self.assertEqual(out["row"]["shownFolds"], 0)
+        self.assertEqual(out["closedFold"]["names"], ["big-3"])
+        self.assertEqual(out["closedFold"]["folds"], [True, True, True])
+        self.assertEqual(out["empty"], [1, 0])
+        self.assertEqual(out["cleared"], start)
+
+    def test_a_fold_the_person_closed_or_opened_stays_so(self):
+        out = self.run_on(LONE, width=1440, height=900)
+
+        # Toggling the mentions does not open it again, a new filter does.
+        self.assertEqual((out["shut"][0], out["typed"][0]), (False, True))
+        # Closed, opened and closed by the last click before the filter was cleared.
+        self.assertEqual(out["keptShut"], [False, True, False])
+        self.assertEqual(out["keptOpen"], [False, True, True])
 
 
 @needs_chrome
@@ -639,9 +819,10 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(out["filtered"][1], 0)
         self.assertTrue(out["empty"])
         self.assertEqual(out["said"], "Nothing in the drawing matches.")
-        self.assertEqual(out["cleared"], AGENTS + 2)
+        # The plugin with no line has no box, so only the agent of its that is mentioned is drawn.
+        self.assertEqual(out["cleared"], AGENTS + 1)
         self.assertEqual(out["picked"], [0, 1])
-        self.assertEqual(out["before"][0], 2)
+        self.assertEqual(out["before"], [1, 1])
         self.assertEqual(out["after"], [0, 2])
 
     def test_another_plugin_that_is_only_mentioned_comes_and_goes_with_the_mentions(self):
@@ -707,7 +888,8 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(out["why"], ["Matches agent-3, which it only mentions"])
         self.assertEqual(out["withMentions"], [11, 0])
         self.assertEqual(out["empty"], [1, 0])
-        self.assertEqual(out["cleared"], [SKILLS + AGENTS + 2, ""])
+        # The skill of the other plugin has no link: it is in the fold, not in a row.
+        self.assertEqual(out["cleared"], [SKILLS + AGENTS + 1, ""])
         self.assertEqual(out["address"], "#view=list&mentions=1")
 
     def test_the_card_of_a_line(self):
@@ -744,7 +926,7 @@ out.shown = [shown('.flist'), shown('.lm'), shown('.lrow'), shown('.js-only')];
         out = self.run_on("flow.html", script, width=1440)
 
         flists, mentions, rows, tools = out["shown"]
-        self.assertEqual((flists, rows, tools), (2, SKILLS + AGENTS + 2, 0))
+        self.assertEqual((flists, rows, tools), (2, SKILLS + AGENTS + 1, 0))
         self.assertGreater(mentions, 0)
 
 

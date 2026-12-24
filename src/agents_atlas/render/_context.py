@@ -7,7 +7,7 @@ from functools import cached_property
 
 from ..model import Agent, Command, ItemKind, ItemRef, Model, Plugin, Relation, RelationKind, Skill
 from . import _markdown
-from ._format import LOCAL_SERVICES
+from ._format import LOCAL_SERVICES, installable
 from ._images import GuideImages
 from ._links import PageIndex, PageLinks
 from ._options import SiteOptions
@@ -76,7 +76,8 @@ class SiteContext:
             if isinstance(item.data, Skill):
                 for command in item.data.commands:
                     scripts.setdefault(command.command, []).append((ref, command))
-        only = model.plugins[0].name if len(model.plugins) == 1 else None
+        plugins = installable(model.plugins)
+        only = plugins[0].name if len(plugins) == 1 else None
         name = model.marketplace.name if model.marketplace else only
         guides = options.guides if options.guides and options.guides.pages else None
         guide_names = [guide.name for guide in guides.pages] if guides else []

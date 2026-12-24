@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from ..model import ItemKind
 from ._context import SiteContext
+from ._format import installable, skill_folders
 from ._links import PageLinks
 from ._plugin_page import ScriptRef
 from ._text import source_of
@@ -80,28 +81,22 @@ def build_icons_page(ctx: SiteContext, links: PageLinks) -> IconsPage:
 
 
 def _types(ctx: SiteContext, links: PageLinks, script: ScriptRef | None) -> list[TypeRow]:
-    plugins = ctx.model.plugins
+    plugins = installable(ctx.model.plugins)
+    folders = skill_folders(ctx.model.plugins)
     skills, agents = ctx.of_kind(ItemKind.SKILL), ctx.of_kind(ItemKind.AGENT)
-    rows = [
-        TypeRow(
-            "plugin",
-            "Plugin",
-            "A package of skills and agents that is installed at once.",
-            plugin_ref(links, plugins[0].name) if plugins else None,
-        ),
-        TypeRow(
-            "skill",
-            "Skill",
-            "Instructions the session follows when the user asks for something.",
-            ref(ctx, links, skills[0].ref) if skills else None,
-        ),
-        TypeRow(
-            "agent",
-            "Agent",
-            "A separate worker that a skill calls for one job.",
-            ref(ctx, links, agents[0].ref) if agents else None,
-        ),
-    ]
+    rows = []
+    if plugins:
+        what = "A package of skills and agents that is installed at once."
+        rows.append(TypeRow("plugin", "Plugin", what, plugin_ref(links, plugins[0])))
+    if folders:
+        what = "Skills kept in a folder of the repository, outside any plugin: nothing to install."
+        rows.append(TypeRow("folder", "Skill folder", what, plugin_ref(links, folders[0])))
+    if skills:
+        what = "Instructions the session follows when the user asks for something."
+        rows.append(TypeRow("skill", "Skill", what, ref(ctx, links, skills[0].ref)))
+    if agents:
+        what = "A separate worker that a skill calls for one job."
+        rows.append(TypeRow("agent", "Agent", what, ref(ctx, links, agents[0].ref)))
     if script:
         what = f"A command of {script.repository} that a skill runs."
         rows.append(TypeRow("script", "Script", what, script=script))

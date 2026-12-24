@@ -1,10 +1,15 @@
 """Small texts shown on several pages: counts, dates, models and services."""
 
 import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import TypeVar
 
-from ..model import Model, Plugin, Step
+from ..model import Model, Plugin, PluginKind, Step
+
+ENTRY_TITLES = {PluginKind.PLUGIN: "Plugin", PluginKind.FOLDER: "Skill folder"}
+"""What a page calls each kind of entry of the model."""
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _LOGOS = (
@@ -24,6 +29,7 @@ LOCAL_SERVICES = frozenset({"Files", "Terminal", "Web", "Other"})
 """Services of the machine the session runs on: the others are access to somewhere else."""
 _ASIDE = re.compile(r"\s+\([^()]*\)")
 _SHORTEST = 20
+_Counted = TypeVar("_Counted")
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,10 +48,39 @@ def relative_to_plugin(plugin: Plugin, path: str) -> str:
 
 def subject(model: Model) -> str:
     """What the site documents, as named inside a sentence."""
-    if model.marketplace:
+    # Skill folders belong to the repository, not to its marketplace or plugin.
+    if model.marketplace and not skill_folders(model.plugins):
         return f"the {model.marketplace.name} marketplace"
     plugins = model.plugins
-    return f"the {plugins[0].name} plugin" if len(plugins) == 1 else "this repository"
+    if len(plugins) == 1 and plugins[0].kind is PluginKind.PLUGIN:
+        return f"the {plugins[0].name} plugin"
+    return "this repository"
+
+
+def installable(entries: Sequence[Plugin]) -> list[Plugin]:
+    """The entries that are plugins."""
+    return [entry for entry in entries if entry.kind is PluginKind.PLUGIN]
+
+
+def skill_folders(entries: Sequence[Plugin]) -> list[Plugin]:
+    """The entries that are folders of skills outside plugins."""
+    return [entry for entry in entries if entry.kind is PluginKind.FOLDER]
+
+
+def contents(entries: Sequence[Plugin]) -> str:
+    """How many plugins and skill folders there are: `2 plugins, 1 skill folder`."""
+    plugins, folders = len(installable(entries)), len(skill_folders(entries))
+    return ", ".join(counted([(plugins, "plugin"), (folders, "skill folder")]))
+
+
+def nonzero(counts: Iterable[tuple[int, _Counted]]) -> list[tuple[int, _Counted]]:
+    """The (number, what) pairs a page may show: the site never shows a count of zero."""
+    return [(number, what) for number, what in counts if number]
+
+
+def counted(counts: Iterable[tuple[int, str]]) -> list[str]:
+    """`2 skills`, `1 agent`, from (number, word) pairs; a count of zero is left out."""
+    return [plural(number, word) for number, word in nonzero(counts)]
 
 
 def plural(number: int, word: str) -> str:

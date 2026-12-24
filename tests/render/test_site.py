@@ -1,10 +1,16 @@
 import json
+import re
 import unittest
 
 from agents_atlas.model import Marketplace, Model, Plugin
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
+    AGENTS_ONLY_FILES,
     FULL_FILES,
+    HOLLOW_FILES,
+    LOOSE_FILES,
+    MIXED_FILES,
+    SKILLS_ONLY_FILES,
     SiteCase,
     broken_links,
     html_problems,
@@ -208,6 +214,50 @@ class PageContentTests(SiteCase):
         self.assertNotIn("The whole shop", skill_page)
         self.assertIn("The whole shop", plugin_page)
         self.assertNotIn("It grinds first", plugin_page)
+
+
+class SkillFolderSiteTests(SiteCase):
+    def test_a_site_with_folders_is_sound(self):
+        for files in (LOOSE_FILES, MIXED_FILES):
+            with self.subTest(files=len(files)):
+                site = self.build(files)
+
+                self.assertEqual(broken_links(site), [])
+                for page in iter_html(site):
+                    self.assertEqual(html_problems(page.read_text(encoding="utf-8")), [], page.name)
+                for entry in search_data(site):
+                    self.assertTrue((site / entry["u"]).is_file(), entry["u"])
+
+    def test_an_empty_list_of_folders_changes_nothing(self):
+        files = {PLUGIN: manifest(), "skills/brew/SKILL.md": skill()}
+
+        before = self.tree(self.build(files))
+        after = self.tree(self.build({"agents-atlas.yml": "skills: []"}))
+
+        self.assertEqual(before, after)
+
+
+class ZeroCountTests(SiteCase):
+    _ZERO = re.compile(
+        r"(?<![\w.])0 ?(plugin|skill|agent|script|file)|(Skills|Agents|Plugins) ?0(?![\w.])"
+    )
+
+    def assert_no_zero(self, files):
+        site = self.build(files)
+        for page in iter_html(site):
+            with self.subTest(page=page.name):
+                text = read_page(page.parent, page.name).text()
+
+                self.assertIsNone(self._ZERO.search(text))
+
+    def test_a_site_without_agents_shows_no_zero(self):
+        self.assert_no_zero(SKILLS_ONLY_FILES)
+
+    def test_a_site_without_skills_shows_no_zero(self):
+        self.assert_no_zero(AGENTS_ONLY_FILES)
+
+    def test_a_site_with_empty_plugins_shows_no_zero(self):
+        self.assert_no_zero(HOLLOW_FILES)
 
 
 if __name__ == "__main__":

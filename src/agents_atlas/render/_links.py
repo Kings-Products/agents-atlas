@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from urllib.parse import quote
 
-from ..model import ItemRef, Plugin
+from ..model import ItemRef, Plugin, PluginKind
 
 INDEX_PATH = "index.html"
 ICONS_PATH = "icons.html"
@@ -16,6 +16,7 @@ GUIDES_PATH = "guides/index.html"
 GUIDES_DIR = "guides"
 ASSETS_DIR = "assets"
 _PLUGINS_DIR = "plugins"
+_FOLDERS_DIR = "folders"
 _UNSAFE = re.compile(r"[^\w.-]+")
 # Names that some file systems keep for devices, whatever the extension.
 _RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.IGNORECASE)
@@ -23,7 +24,7 @@ _MAX_NAME_BYTES = 80
 
 
 class PageIndex:
-    """Gives every plugin, skill, agent and guide its own page path.
+    """Gives every plugin, skill folder, skill, agent and guide its own page path.
 
     A skill or agent is `skills/<name>.html` or `agents/<name>.html`. When two names would be the
     same file, also on a disk that ignores case, both take the plugin's name in front, and a
@@ -36,7 +37,11 @@ class PageIndex:
         self._taken: set[str] = {_folded(GUIDES_PATH)}
         self._guides = {name: self._claim(GUIDES_DIR, _slug(name)) for name in guides}
         self._plugins = {
-            plugin.name: self._claim(_PLUGINS_DIR, _slug(plugin.name)) for plugin in plugins
+            plugin.name: self._claim(
+                _FOLDERS_DIR if plugin.kind is PluginKind.FOLDER else _PLUGINS_DIR,
+                _slug(plugin.name),
+            )
+            for plugin in plugins
         }
         shared = Counter((ref.kind, _folded(_slug(ref.name))) for ref in items)
         self._items: dict[ItemRef, str] = {}
@@ -47,7 +52,7 @@ class PageIndex:
             self._items[ref] = self._claim(f"{ref.kind}s", stem)
 
     def plugin(self, name: str) -> str:
-        """Path of the page of a plugin."""
+        """Path of the page of a plugin or skill folder."""
         return self._plugins[name]
 
     def item(self, ref: ItemRef) -> str:
@@ -113,7 +118,7 @@ class PageLinks:
         return quote(_relative(path, self.here))
 
     def plugin(self, name: str) -> str:
-        """Link to the page of a plugin."""
+        """Link to the page of a plugin or skill folder."""
         return self.to(self.pages.plugin(name))
 
     def item(self, ref: ItemRef) -> str:

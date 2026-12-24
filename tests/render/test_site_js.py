@@ -6,10 +6,11 @@ from urllib.parse import quote
 
 from agents_atlas import read_repository
 from agents_atlas.render import SiteOptions, build_site
+from agents_atlas.render._flow import MAX_PLUGIN_CHIPS
 from agents_atlas.render._wiki import read_guides
-from helpers import PLUGIN, RepoCase, agent, manifest, skill
+from helpers import MARKETPLACE, PLUGIN, RepoCase, agent, manifest, marketplace, skill
 from render.chrome import find_chrome, needs_chrome, run_page
-from render.support import FULL_FILES
+from render.support import FULL_FILES, SKILLS_ONLY_FILES, SiteCase
 
 CHROME = find_chrome()
 
@@ -86,6 +87,108 @@ class GuideBrowserTests(unittest.TestCase):
                 self.assertEqual((out["icon"], out["columns"]), ("#i-guide", columns))
 
 
+PHONE_WIDTHS = (320, 375, 390)
+LONG = "Supercalifragilisticexpialidocious" * 3
+WORD_TABLE = (
+    "| Setting | What it does |\n|---|---|\n"
+    f"| disableAutomaticUpdatesEverywhere | {'Some text. ' * 20}|\n"
+)
+# Each page in a frame of the width of a phone, because a headless window has a larger minimum.
+# A box that scrolls sideways, such as a wide table, may hold what passes the edge.
+PHONE_SCRIPT = """
+const scrolls = (node) => node && node !== node.ownerDocument.body
+  && (/auto|scroll/.test(getComputedStyle(node).overflowX) || scrolls(node.parentElement));
+out.selects = 0;
+out.wide = [];
+out.split = [];
+for (const width of WIDTHS) for (const page of PAGES) {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = `border:0;height:800px;width:${width}px`;
+  const loaded = new Promise((resolve) => { frame.onload = resolve; });
+  frame.src = page;
+  document.body.appendChild(frame);
+  await loaded;
+  const doc = frame.contentDocument;
+  doc.querySelectorAll('[data-acc-btn], [data-filter-toggle], [data-menu]')
+    .forEach((button) => button.click());
+  doc.querySelectorAll('details').forEach((fold) => { fold.open = true; });
+  const root = doc.documentElement;
+  const past = [...doc.body.querySelectorAll('a, button, input, select, summary, .field, p, h1')]
+    .filter((node) => !node.closest('.sr, .skip') && !scrolls(node.parentElement))
+    .filter((node) => node.checkVisibility())
+    .filter((node) => node.getBoundingClientRect().right > root.clientWidth + 0.5);
+  if (past.length || root.scrollWidth > root.clientWidth) {
+    out.wide.push([width, page, root.scrollWidth, past.slice(0, 3).map((node) => node.outerHTML.slice(0, 80))]);
+  }
+  for (const node of doc.querySelectorAll('.md td:first-child, #models .legend-ex .muted')) {
+    const text = doc.createRange();
+    text.selectNodeContents(node);
+    if (text.getClientRects().length > 1) out.split.push([width, page, node.textContent]);
+  }
+  out.selects += doc.querySelectorAll('[data-flow-select]').length;
+  frame.remove();
+}
+"""
+
+
+def long_names(plugins: int) -> dict[str, str]:
+    """A repository of `plugins` plugins whose names and texts have no place to break."""
+    names = [f"{LONG}{number}" for number in range(plugins)]
+    files = {MARKETPLACE: marketplace(*({"name": n, "source": f"./{n}"} for n in names))}
+    for name in names:
+        files[f"{name}/.claude-plugin/plugin.json"] = manifest(name)
+        # A plugin reaches the Flow page, and its filter, only with something to draw.
+        files[f"{name}/skills/taste/SKILL.md"] = skill("taste")
+    first = names[0]
+    body = f"# Brew\n\n## 1. {LONG}\n\nCall the `{LONG}` agent.\n\n## Never\n\n- Never {LONG}.\n"
+    files[f"{first}/skills/brew/SKILL.md"] = skill(LONG, f"{LONG} {LONG}.", body)
+    files[f"{first}/agents/grinder.md"] = agent(
+        LONG, f"{LONG}.", f"You grind.\n\n## Input\n\n- `{LONG}`: {LONG}\n", f"model: {LONG}\n"
+    )
+    files[f"{first}/agents/packer.md"] = agent(
+        "packer", extra="model: claude-sonnet-4-5-20250929\n"
+    )
+    return files
+
+
+@needs_chrome
+class PhoneBrowserTests(unittest.TestCase):
+    def measure(self, plugins: int) -> dict:
+        case = RepoCase()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        case.write(long_names(plugins))
+        case.write(
+            {"Setup.md": f"# {LONG}\n\nStart.\n\n{WORD_TABLE}", "Use.md": "Use.\n"}, case.tmp / "w"
+        )
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        site = Path(tmp.name)
+        guides = read_guides(case.tmp / "w")
+        build_site(read_repository(case.root, "acme/tools"), site, SiteOptions(guides=guides))
+        pages = ["index.html", "flow.html", "icons.html", "guides/index.html", "guides/Setup.html"]
+        for folder in ("plugins", "skills", "agents"):
+            found = sorted((site / folder).glob("*.html"))[0]
+            pages.append(quote(f"{folder}/{found.name}"))
+        script = f"const WIDTHS = {list(PHONE_WIDTHS)}; const PAGES = {json.dumps(pages)};"
+        out = run_page(CHROME, site / "icons.html", script + PHONE_SCRIPT)
+        self.assertNotIn("error", out)
+        return out
+
+    def test_the_plugin_select_of_long_names_leaves_every_page_within_a_phone(self):
+        out = self.measure(MAX_PLUGIN_CHIPS + 1)
+
+        self.assertEqual(out["selects"], len(PHONE_WIDTHS))
+        self.assertEqual(out["wide"], [])
+        self.assertEqual(out["split"], [])
+
+    def test_the_plugin_chips_of_long_names_leave_every_page_within_a_phone(self):
+        out = self.measure(2)
+
+        self.assertEqual(out["selects"], 0)
+        self.assertEqual(out["wide"], [])
+
+
 @needs_chrome
 class BrowserTests(unittest.TestCase):
     @classmethod
@@ -121,6 +224,28 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual((out["start"], out["afterLink"]), (False, True))
         self.assertEqual(out["themes"], ["dark", "light"])
         self.assertGreater(out["tree"], 0)
+
+
+STALE_SCRIPT = """
+out.rows = document.querySelectorAll('[data-row]:not([hidden])').length;
+out.nothing = !document.querySelector('[data-empty]').hidden;
+out.address = location.hash;
+"""
+
+
+@needs_chrome
+class StaleAddressBrowserTests(SiteCase):
+    def test_a_filter_with_no_chip_is_ignored(self):
+        site = self.build(SKILLS_ONLY_FILES)
+
+        out = run_page(
+            CHROME,
+            site / "index.html",
+            STALE_SCRIPT,
+            before_site_script="location.hash = 'kind=agent&access=Gone'",
+        )
+
+        self.assertEqual(out, {"rows": 2, "nothing": False, "address": ""})
 
 
 HOSTILE_NAME = "<img src=x>bad"
