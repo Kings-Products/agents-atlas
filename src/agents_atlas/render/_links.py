@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from urllib.parse import quote
 
+from .._discovery import MARKETPLACE_FILE
 from ..model import ItemRef, Plugin, PluginKind
 
 INDEX_PATH = "index.html"
@@ -26,9 +27,9 @@ _MAX_NAME_BYTES = 80
 class PageIndex:
     """Gives every plugin, skill folder, skill, agent and guide its own page path.
 
-    A skill or agent is `skills/<name>.html` or `agents/<name>.html`. When two names would be the
-    same file, also on a disk that ignores case, both take the plugin's name in front, and a
-    number is added until the path is free.
+    An item is `commands/<name>.html`, `skills/<name>.html` or `agents/<name>.html`. When two
+    names would be the same file, also on a disk that ignores case, both take the plugin's name in
+    front, and a number is added until the path is free.
     """
 
     def __init__(
@@ -56,7 +57,7 @@ class PageIndex:
         return self._plugins[name]
 
     def item(self, ref: ItemRef) -> str:
-        """Path of the page of a skill or agent."""
+        """Path of the page of an item."""
         return self._items[ref]
 
     def guide(self, name: str) -> str:
@@ -122,7 +123,7 @@ class PageLinks:
         return self.to(self.pages.plugin(name))
 
     def item(self, ref: ItemRef) -> str:
-        """Link to the page of a skill or agent."""
+        """Link to the page of an item."""
         return self.to(self.pages.item(ref))
 
     def guide(self, name: str) -> str:
@@ -158,7 +159,8 @@ def github_url(
         line: A line of the file to point at.
         folder: Whether `path` is a folder.
     """
-    if not plugin.repository:
+    # What a marketplace entry says of a plugin of another repository is not a file of it.
+    if not plugin.repository or (plugin.external and path == MARKETPLACE_FILE):
         return None
     url = f"https://github.com/{quote(plugin.repository)}"
     if not path and not line:

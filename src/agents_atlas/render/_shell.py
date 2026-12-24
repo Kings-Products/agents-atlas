@@ -1,6 +1,6 @@
 """The frame of a page: title, assets, sidebar tree and footer."""
 
-from ..model import ItemKind, ItemRef, Plugin
+from ..model import ItemRef, Plugin
 from ._assets import FAVICON, FLOW_JS, SITE_JS
 from ._context import SiteContext
 from ._format import contents, installable, skill_folders
@@ -77,7 +77,7 @@ def build_shell(
         repository=_repository(ctx),
         guides=links.to(GUIDES_PATH) if ctx.guides else None,
         folders=folders,
-        kinds=[kind for kind in ItemKind if ctx.of_kind(kind)],
+        kinds=ctx.kinds,
         tree_name=tree_name,
         guide_tree=_guide_tree(ctx, links),
         icon=icon.uri if icon else None,
@@ -109,7 +109,7 @@ def _tree_plugin(
     path = ctx.pages.plugin(plugin.name)
     is_open = plugin.name == open_plugin
     groups = []
-    for kind, found in ((ItemKind.SKILL, plugin.skills), (ItemKind.AGENT, plugin.agents)):
+    for kind, found in plugin.by_kind():
         if not (is_open and found):
             continue
         refs = [ItemRef(plugin.name, kind, data.name) for data in found]
@@ -120,7 +120,7 @@ def _tree_plugin(
         path=path,
         current=path == links.here,
         open=is_open,
-        has_items=bool(plugin.skills or plugin.agents),
+        has_items=any(found for _, found in plugin.by_kind()),
         groups=groups,
     )
 

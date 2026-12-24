@@ -1,7 +1,7 @@
 {% from "partials/macros.html" import icon, ref, outside, script %}
 
 {% macro legend(kinds, scripts) -%}
-<ul class="legend">{% if 'skill' in kinds %}<li>{{ icon('skill') }}Skill</li>{% endif %}{% if 'agent' in kinds %}<li>{{ icon('agent') }}Agent</li>{% endif %}{% if scripts %}<li class="lg-out">{{ icon('script') }}Script, another repository{{ icon('out') }}</li>{% endif %}<li><svg class="lg" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h30M27 1l4 4-4 4"/></svg>Calls</li><li><svg class="lg dash" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32"/></svg>Only mentions</li></ul>
+<ul class="legend">{% if 'command' in kinds %}<li>{{ icon('command') }}Command</li>{% endif %}{% if 'skill' in kinds %}<li>{{ icon('skill') }}Skill</li>{% endif %}{% if 'agent' in kinds %}<li>{{ icon('agent') }}Agent</li>{% endif %}{% if scripts %}<li class="lg-out">{{ icon('script') }}Script, another repository{{ icon('out') }}</li>{% endif %}<li><svg class="lg" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h30M27 1l4 4-4 4"/></svg>Calls</li><li><svg class="lg dash" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32"/></svg>Only mentions</li></ul>
 {%- endmacro %}
 
 {% macro views() -%}
@@ -57,7 +57,7 @@
 {% elif row.reached %}
 <p class="muted"><a href="{{ row.reached.href }}">{{ row.reached.text }}</a></p>
 {% else %}
-<p class="muted calls-none">{{ 'Calls no agent or script' if row.ref.kind == 'skill' else 'Calls nothing' }}</p>
+<p class="muted calls-none">{{ 'Calls nothing' if row.ref.kind == 'agent' else 'Calls no agent or script' }}</p>
 {% endif %}
 {% if row.mentions %}
 <p class="muted why" hidden></p>

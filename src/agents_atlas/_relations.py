@@ -1,23 +1,28 @@
-"""Finds which skills and agents refer to which, and which of those references are calls.
+"""Finds which skills, agents and slash commands refer to which, and which of those are calls.
 
-A relation goes from a skill or agent to another one. The one that refers is called the source and
-the one referred to, the target.
+A relation goes from a skill, agent or command to another one. The one that refers is called the
+source and the one referred to, the target.
 
 A **mention** is the target's name in a line of the source's body:
 
 - as a whole inline code span (`` `name` ``, `` `/name` ``), or qualified (`plugin:name`, `/name`);
 - in prose outside code, when the name has a hyphen or a colon, or is followed by "skill" or
-  "agent".
+  "agent" ("command" for a command).
 
 A name inside a longer word, path or command does not count. `plugin` is the name in the plugin's
 manifest, and a target of another plugin is only recognised qualified, as `plugin:name`. The skills
 of a skill folder have no qualified name: only one of the same folder can name them.
 
+When a command of a plugin has the name of one of its skills or agents, a slash says which one is
+meant: `/name` and `/plugin:name` are the command, which is what Claude Code runs, and every other
+form is the skill or agent. "`name` command" is the command too.
+
 A relation is a **call** when any of these holds, and a mention otherwise:
 
 1. The target's description declares the source as its caller: "Called by the X skill", "used by
-   X and Y", "Called by every ... skill" (then every skill that mentions it), or, for an agent,
-   "for the X skill". The names are read up to the end of that clause.
+   X and Y", "Called by every ... skill" (then every skill that mentions it; "every ... command"
+   for commands), or, for an agent, "for the X skill" or "for the X command". The names are read up
+   to the end of that clause.
 2. The target is an agent and a paragraph of the source, outside code blocks, hands work to it:
 
    - call, run, spawn, launch, start, invoke, dispatch, delegate to or hand (off) to, then
@@ -37,7 +42,8 @@ A relation is a **call** when any of these holds, and a mention otherwise:
    blocks a negation applies as to a verb, read at the word `subagent_type`.
 
 A verb inside a code span or double quotes is quoted text and hands nothing over. Neither does one
-whose subject is "the user" or another skill ("the X skill calls ..."), nor one after a negation
+whose subject is "the user", another skill ("the X skill calls ...") or another command ("the X
+command calls ..."), nor one after a negation
 ("never", "not", "cannot", "nobody", "stop ...ing", "avoid", ...) in the same sentence. In a clause
 that opens with a condition ("if", "when", "unless", "while", "once", "since", "until") or with
 "instead of", "rather than" or "without", the negation ends at the next comma or ")". A negated
@@ -46,8 +52,9 @@ paragraph that ends with ":" also covers the list items under it.
 Deliberately not covered: passive voice, a negation after the name, a heading such as "## Never"
 over a list, single-quoted text and subjects other than the two above.
 
-Skills name each other to route, to compare and to say where they come from, so a verb in the body
-never makes a skill the target of a call.
+Skills and commands name each other to route, to compare and to say what to run next, so a verb in
+the body never makes one of them the target of a call. Claude can invoke a command as it does a
+skill, so one is the target when its description declares its caller.
 
 The evidence of a relation is one line: a handing line before others, and a line inside a numbered
 step before others. Its step is the numbered `##` section that holds the line. A call known only
@@ -72,9 +79,12 @@ _DECLARED = re.compile(
     r"(?=[.;—]|\s(?:after|before|once|when|with|to|for|on|in)\s|$)",
     re.IGNORECASE,
 )
-_DECLARED_FOR = re.compile(r"\bfor the\s+`?([\w:-]+)`?\s+skill\b", re.IGNORECASE)
+_DECLARED_FOR = re.compile(r"\bfor the\s+`?/?([\w:-]+)`?\s+(skill|command)\b", re.IGNORECASE)
 _EVERY = re.compile(r"\b(?:every|any|all)\b", re.IGNORECASE)
-_SKILL_WORD = re.compile(r"\bskills?\b", re.IGNORECASE)
+_KIND_WORDS = {
+    ItemKind.SKILL: re.compile(r"\bskills?\b", re.IGNORECASE),
+    ItemKind.COMMAND: re.compile(r"\bcommands?\b", re.IGNORECASE),
+}
 _NEGATION = re.compile(
     r"\b(?:never|not|no|nobody|cannot|without|avoid|instead of|rather than|\w+n't)\b"
     r"|\bstop(?=\s+\w+ing\b)",
@@ -99,7 +109,8 @@ _QUOTE_MARKS = re.compile(r"^\s*(?:>\s?)+")
 _BOUNDARY = re.compile(r"[.;:!?](?=\s|$)|[,|()—]")
 _SEGMENT = re.compile(r",|\bbut\b")
 _OTHER_SKILL = re.compile(
-    r"\bthe\s+`?(?:[\w-]+:)?([\w-]+)`?\s+skill\s+(?:(?:also|then|already)\s+)?$", re.IGNORECASE
+    r"\bthe\s+`?/?(?:[\w-]+:)?([\w-]+)`?\s+(skill|command)\s+(?:(?:also|then|already)\s+)?$",
+    re.IGNORECASE,
 )
 _NUMBERS = "one|two|three|four|five|six|seven|eight|nine|ten|\\d+"
 _DETERMINER = rf"(?:(?:the plugin's|plugin's|its|the|a|an|each|another|several|{_NUMBERS})\s+)?"
@@ -160,9 +171,15 @@ class _Block:
 class _Source:
     """What the search reads of one document, worked out once."""
 
-    def __init__(self, document: Document) -> None:
+    def __init__(
+        self, document: Document, twins: frozenset[ItemKind], slash_names: set[str]
+    ) -> None:
         self.document = document
         self.ref = document.ref
+        self.twins = twins
+        """The other kinds of item of its plugin that have its name."""
+        self.slash_names = slash_names
+        """The names of every slash command."""
         self.description = " ".join(document.description.split()).replace(_APOSTROPHE, "'")
 
     @cached_property
@@ -192,18 +209,35 @@ class _Source:
     def _patterns(self) -> dict[tuple[str, bool], list[re.Pattern[str]]]:
         return {}
 
+    @property
+    def slash_is_taken(self) -> bool:
+        """Whether `/name` is a command of the same name and not this skill or agent."""
+        return ItemKind.COMMAND in self.twins
+
+    @property
+    def needs_slash(self) -> bool:
+        """Whether only a slash tells this command from the skill or agent of its name."""
+        return self.ref.kind is ItemKind.COMMAND and bool(self.twins)
+
     def mention_patterns(self, local: bool) -> list[re.Pattern[str]]:
         """The patterns that find this item in a line of another; compiled once."""
         key = "mention", local
         if key not in self._patterns:
-            self._patterns[key] = _mention_patterns(self.ref.name, self.document.namespace, local)
+            name, namespace = self.ref.name, self.document.namespace
+            if self.needs_slash:
+                found = _slash_patterns(name, namespace, local)
+            else:
+                word = "command" if self.ref.kind is ItemKind.COMMAND else "(?:skill|agent)"
+                found = _mention_patterns(name, namespace, local, word, self.slash_is_taken)
+            self._patterns[key] = found
         return self._patterns[key]
 
     def handing_patterns(self, local: bool) -> list[re.Pattern[str]]:
         """The patterns that find work handed to this agent; compiled once."""
         key = "handing", local
         if key not in self._patterns:
-            self._patterns[key] = _handing_patterns(self.ref.name, self.document.namespace, local)
+            name, namespace = self.ref.name, self.document.namespace
+            self._patterns[key] = _handing_patterns(name, namespace, local, self.slash_is_taken)
         return self._patterns[key]
 
     def typed_patterns(self, local: bool) -> list[re.Pattern[str]]:
@@ -218,15 +252,27 @@ class _Source:
         """This item's name as another one's description writes it."""
         namespace = self.document.namespace
         qualified = f"(?:{re.escape(namespace)}:)?" if namespace else ""
-        return re.compile(
-            rf"(?<![\w:-]){qualified}"
-            rf"{re.escape(self.ref.name)}(?![\w-]|:\w)"
-        )
+        name = rf"{re.escape(self.ref.name)}(?![\w-]|:\w)"
+        if self.needs_slash:
+            return re.compile(
+                rf"(?<![\w:/.-])/{qualified}{name}|(?<![\w:-]){qualified}{name}(?=`?\s+command\b)"
+            )
+        if self.slash_is_taken:
+            return re.compile(rf"(?<![\w:/-]){qualified}{name}(?!`?\s+command\b)")
+        return re.compile(rf"(?<![\w:-]){qualified}{name}")
 
 
 def find_relations(documents: list[Document]) -> list[Relation]:
     """List the relations among the documents, sorted by source, target."""
-    sources = [_Source(document) for document in documents]
+    kinds: dict[tuple[str, str], set[ItemKind]] = {}
+    for document in documents:
+        kinds.setdefault((document.ref.plugin, document.ref.name), set()).add(document.ref.kind)
+    slash_names = {d.ref.name for d in documents if d.ref.kind is ItemKind.COMMAND}
+    sources = []
+    for document in documents:
+        ref = document.ref
+        others = kinds[ref.plugin, ref.name] - {ref.kind}
+        sources.append(_Source(document, frozenset(others), slash_names))
     relations = []
     for source in sources:
         for target in sources:
@@ -295,22 +341,54 @@ def _mentions(source: _Source, target: _Source, local: bool) -> Iterator[_markdo
             yield line
 
 
-def _mention_patterns(name: str, namespace: str | None, local: bool) -> list[re.Pattern[str]]:
-    """The code span, the prose word (local only) and the forms that count anywhere."""
+def _mention_patterns(
+    name: str, namespace: str | None, local: bool, kind_word: str, slash_is_taken: bool
+) -> list[re.Pattern[str]]:
+    """The code span, the prose word (local only) and the forms that count anywhere.
+
+    Args:
+        name: The name of the target.
+        namespace: The prefix that names it from outside, if any.
+        local: Whether the source is of the same plugin.
+        kind_word: The word after the name that makes an ordinary word the target's name.
+        slash_is_taken: Whether `/name` belongs to a command of the same name.
+    """
     distinctive = _distinctive(name)
     name = re.escape(name)
     # Without a namespace the target is always local: `_relation` lets no other one this far.
     plugin = re.escape(namespace) if namespace else None
     qualified = f"{plugin}:" if plugin else ""
-    span = rf"`/?(?:{qualified})?{name}`" if local else rf"`/?{qualified}{name}`"
-    word = rf"(?<![\w:/.-]){name}(?![\w/-]|[.:]\w)"
+    slash, not_command = _slash_forms(slash_is_taken)
+    prefix = rf"(?:{qualified})?" if local else qualified
+    span = rf"`{slash}{prefix}{name}`{not_command}"
+    word = rf"(?<![\w:/.-]){name}(?![\w/-]|[.:]\w){not_command}"
     if not distinctive:
-        word += r"(?=\s+(?:skill|agent)\b)"
+        word += rf"(?=\s+{kind_word}\b)"
     patterns = [span, word]
     if plugin:
-        patterns.append(rf"(?<![\w:/.-])/?{plugin}:{name}(?![\w-]|:\w)")
-    if local:
+        patterns.append(rf"(?<![\w:/.-]){slash}{plugin}:{name}(?![\w-]|:\w)")
+    if local and not slash_is_taken:
         patterns.append(rf"(?<![\w:/.-])/{name}(?![\w/-]|:\w)")
+    return [re.compile(pattern) for pattern in patterns]
+
+
+def _slash_forms(slash_is_taken: bool) -> tuple[str, str]:
+    """What a skill or agent may have before its name, and what may not follow it.
+
+    With a command of the same name, `/name` and "`name` command" are that command.
+    """
+    return ("", r"(?!`?\s+command\b)") if slash_is_taken else ("/?", "")
+
+
+def _slash_patterns(name: str, namespace: str | None, local: bool) -> list[re.Pattern[str]]:
+    """The forms of a command whose name a skill or agent has too, in the order of the others."""
+    name = re.escape(name)
+    plugin = re.escape(namespace) if namespace else None
+    qualified = f"{plugin}:" if plugin else ""
+    prefix = rf"(?:{qualified})?" if local else qualified
+    span = rf"`/{prefix}{name}`|`{prefix}{name}`(?=\s+command\b)"
+    word = rf"(?<![\w:/.-]){name}(?=\s+command\b)"
+    patterns = [span, word, rf"(?<![\w:/.-])/{prefix}{name}(?![\w/-]|:\w)"]
     return [re.compile(pattern) for pattern in patterns]
 
 
@@ -333,7 +411,7 @@ def _handing(source: _Source, target: _Source, local: bool) -> Iterator[_markdow
                 if (
                     block.quoted(start)
                     or block.negated(start)
-                    or _by_another_subject(block, start, source.ref)
+                    or _by_another_subject(block, start, source)
                 ):
                     continue
                 yield block.line_at(found.start("name"))
@@ -345,6 +423,8 @@ def _typed(source: _Source, target: _Source, local: bool) -> Iterator[_markdown.
 
     Neither quotes nor code make it quoted text: they are how the parameter is written.
     """
+    if "subagent_type" not in source.text:
+        return
     (pattern,) = target.typed_patterns(local)
     for line in source.document.lines:
         if line.fenced and pattern.search(line.text):
@@ -363,13 +443,16 @@ def _typed_pattern(name: str, namespace: str, local: bool) -> re.Pattern[str]:
     return re.compile(rf"{_TYPE_KEY}(?P<name>{prefix}{name})(?![\w/-]|[.:]\w)")
 
 
-def _handing_patterns(name: str, namespace: str, local: bool) -> list[re.Pattern[str]]:
+def _handing_patterns(
+    name: str, namespace: str, local: bool, slash_is_taken: bool
+) -> list[re.Pattern[str]]:
     # A bare single word, such as "reader", must be followed by "agent" to count.
     needs_agent = local and not _distinctive(name)
     name, plugin = re.escape(name), re.escape(namespace)
     prefix = rf"(?:{plugin}:)?" if local else rf"{plugin}:"
-    code = rf"`/?{prefix}{name}`"
-    word = rf"(?<![\w:/.`-]){prefix}{name}(?![\w/`-]|[.:]\w)"
+    slash, not_command = _slash_forms(slash_is_taken)
+    code = rf"`{slash}{prefix}{name}`{not_command}"
+    word = rf"(?<![\w:/.`-]){prefix}{name}(?![\w/`-]|[.:]\w){not_command}"
     agent = r"(?=\s+(?:sub)?agents?\b)"
     if needs_agent:
         word += agent
@@ -387,13 +470,16 @@ def _handing_patterns(name: str, namespace: str, local: bool) -> list[re.Pattern
     ]
 
 
-def _by_another_subject(block: _Block, start: int, source: ItemRef) -> bool:
-    """Whether the words before a verb make the user or another skill its subject."""
+def _by_another_subject(block: _Block, start: int, source: _Source) -> bool:
+    """Whether the words before a verb make the user, another skill or command its subject."""
     before = block.text[max(block.clause_start(start), start - 100) : start]
     if _USER.search(before):
         return True
     found = _OTHER_SKILL.search(before)
-    return bool(found) and found[1].lower() not in (source.name.lower(), "this")
+    if not found or found[1].lower() in (source.ref.name.lower(), "this"):
+        return False
+    # "The `git` command" is one of the shell: only the name of a command of a plugin is another.
+    return found[2].lower() == "skill" or found[1] in source.slash_names
 
 
 def _unquoted(line: _markdown.Line) -> str:
@@ -486,15 +572,15 @@ def _declaration(source: _Source, target: _Source, mentioned: bool) -> str:
             if named and not _NEGATION.search(segment, 0, named.start()):
                 return found[0]
         every = _EVERY.search(found[1])
-        if (
-            mentioned
-            and source.ref.kind is ItemKind.SKILL
-            and every
-            and _SKILL_WORD.search(found[1], every.end())
-        ):
+        kind_word = _KIND_WORDS.get(source.ref.kind)
+        if mentioned and kind_word and every and kind_word.search(found[1], every.end()):
             return found[0]
-    if target.ref.kind is ItemKind.AGENT and source.ref.kind is ItemKind.SKILL:
+    if target.ref.kind is ItemKind.AGENT and source.ref.kind is not ItemKind.AGENT:
         for found in _DECLARED_FOR.finditer(text):
-            if name.fullmatch(found[1]) and not negated_before(found.start()):
+            if (
+                found[2].lower() == source.ref.kind
+                and found[1].removeprefix(f"{source.document.namespace}:") == source.ref.name
+                and not negated_before(found.start())
+            ):
                 return found[0]
     return ""

@@ -31,7 +31,7 @@
 </nav>
 {% endif %}
 {% if page.plugins %}
-<div class="finder"><label class="field">{{ icon('search') }}<span class="sr">Find a skill or agent</span><input type="search" data-find placeholder="Find a skill or agent" autocomplete="off"></label>
+<div class="finder"><label class="field">{{ icon('search') }}<span class="sr">{{ page.find }}</span><input type="search" data-find placeholder="{{ page.find }}" autocomplete="off"></label>
 <button type="button" class="btn filter-toggle" data-filter-toggle aria-expanded="false" aria-controls="filters"{% if not (page.kinds or page.access) %} hidden{% endif %}><span data-filter-name>Filter</span>{{ icon('chevron') }}</button>
 <div class="filter-pop" id="filters" hidden>
 {% if page.kinds %}
@@ -40,7 +40,7 @@
 {% if page.access %}
 {{ chips('access', 'Access', page.access) }}
 {% if page.kinds %}
-<p class="filter-note">On a skill, access is what the agents it calls can reach.</p>
+<p class="filter-note">{{ page.access_note }}</p>
 {% endif %}
 {% endif %}
 </div>

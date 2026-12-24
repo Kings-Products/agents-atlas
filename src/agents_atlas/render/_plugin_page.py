@@ -9,7 +9,17 @@ from . import _markdown
 from ._context import SiteContext
 from ._evals import eval_rows
 from ._flow import plugin_map
-from ._format import ENTRY_TITLES, LOCAL_SERVICES, Day, day, headline, nonzero, service_use
+from ._format import (
+    ENTRY_TITLES,
+    LOCAL_SERVICES,
+    Day,
+    day,
+    headline,
+    named_kinds,
+    nonzero,
+    plural_kinds,
+    service_use,
+)
 from ._links import PageLinks, github_url
 from ._text import Texts, source_of
 from ._views import Copy, Crumb, Fact, Model, Ref, Section, SectionId, Source, model_view, ref
@@ -28,7 +38,7 @@ class ScriptRef:
 
 @dataclass(frozen=True, slots=True)
 class SkillLine:
-    """A row of the table of skills."""
+    """A row of the table of skills or of commands."""
 
     ref: Ref
     summary: Markup
@@ -45,6 +55,8 @@ class AgentLine:
     summary: Markup
     model: Model
     callers: list[Ref]
+    uncalled: str
+    """What the row says when nothing calls the agent."""
     day: Day | None
 
 
@@ -88,9 +100,9 @@ def build_plugin_page(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Plu
         description += "."
     note = None
     if not plugin.read:
-        note = "Its files were not read, so its skills and agents are not listed."
-    elif not (plugin.skills or plugin.agents):
-        note = "This plugin has no skills or agents."
+        note = "Its files were not read, so its items are not listed."
+    elif not any(found for _, found in plugin.by_kind()):
+        note = f"This plugin has no {plural_kinds(named_kinds(ctx.kinds, 'skill', 'agent'))}."
     return PluginPage(
         kind=str(plugin.kind),
         kind_title=ENTRY_TITLES[plugin.kind],
@@ -106,7 +118,11 @@ def build_plugin_page(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Plu
 
 
 def _facts(ctx: SiteContext, plugin: Plugin) -> list[Fact]:
-    found = [(len(plugin.skills), "Skills"), (len(plugin.agents), "Agents")]
+    found = [
+        (len(plugin.slash_commands), "Commands"),
+        (len(plugin.skills), "Skills"),
+        (len(plugin.agents), "Agents"),
+    ]
     items = [Fact(label, str(number)) for number, label in nonzero(found)]
     if plugin.kind is PluginKind.FOLDER:
         return items
@@ -119,14 +135,24 @@ def _facts(ctx: SiteContext, plugin: Plugin) -> list[Fact]:
 
 def _sections(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> list[Section | None]:
     texts = Texts(ctx, links, plugin)
-    skills = [_skill(ctx, links, plugin, data.name) for data in plugin.skills]
+    commands = [
+        _skill(ctx, links, ItemRef(plugin.name, ItemKind.COMMAND, data.name))
+        for data in plugin.slash_commands
+    ]
+    skills = [
+        _skill(ctx, links, ItemRef(plugin.name, ItemKind.SKILL, data.name))
+        for data in plugin.skills
+    ]
     agents = [_agent(ctx, links, plugin, data.name) for data in plugin.agents]
     permissions = _permissions(ctx, links, plugin)
     cases = [case for case in plugin.evals if case.owner is None]
     installs = _installs(ctx, plugin)
     return [
         Section(SectionId.INSTALL, "Install", installs) if installs else None,
-        Section(SectionId.MAP, "Map", plugin_map(ctx, links, plugin)) if skills or agents else None,
+        Section(SectionId.MAP, "Map", plugin_map(ctx, links, plugin))
+        if commands or skills or agents
+        else None,
+        Section(SectionId.COMMANDS, "Commands", commands, len(commands)) if commands else None,
         Section(SectionId.SKILLS, "Skills", skills, len(skills)) if skills else None,
         Section(SectionId.AGENTS, "Agents", agents, len(agents)) if agents else None,
         Section(SectionId.PERMISSIONS, "Permissions", permissions) if permissions else None,
@@ -146,8 +172,7 @@ def _installs(ctx: SiteContext, plugin: Plugin) -> list[Install]:
     ]
 
 
-def _skill(ctx: SiteContext, links: PageLinks, plugin: Plugin, name: str) -> SkillLine:
-    target = ItemRef(plugin.name, ItemKind.SKILL, name)
+def _skill(ctx: SiteContext, links: PageLinks, target: ItemRef) -> SkillLine:
     data = ctx.items[target].data
     called = dict.fromkeys(relation.target for relation in ctx.calls(target))
     return SkillLine(
@@ -168,6 +193,7 @@ def _agent(ctx: SiteContext, links: PageLinks, plugin: Plugin, name: str) -> Age
         summary=_markdown.render_inline(headline(data.summary), links=False),
         model=model_view(data.model),
         callers=[ref(ctx, links, other) for other in callers],
+        uncalled=f"No {named_kinds(ctx.kinds, 'skill')} calls it",
         day=day(data.updated),
     )
 

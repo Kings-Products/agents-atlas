@@ -29,7 +29,16 @@ def contrast(first: str, second: str) -> float:
 
 class ContrastTests(unittest.TestCase):
     BACKGROUNDS = ("--bg", "--panel", "--raised", "--hover", "--code", "--picked")
-    TEXTS = ("--text", "--soft", "--muted", "--skill", "--agent", "--plugin", "--script")
+    TEXTS = (
+        "--text",
+        "--soft",
+        "--muted",
+        "--skill",
+        "--agent",
+        "--plugin",
+        "--script",
+        "--command",
+    )
 
     def setUp(self):
         css = _css()
@@ -55,6 +64,12 @@ class ContrastTests(unittest.TestCase):
             for background in ("--bg", "--panel"):
                 with self.subTest(theme=theme, background=background):
                     self.assertGreaterEqual(contrast(tokens["--wire"], tokens[background]), 3.0)
+
+    def test_the_colour_of_commands_is_none_of_the_other_types(self):
+        for theme, tokens in self.themes.items():
+            with self.subTest(theme=theme):
+                types = ("--skill", "--agent", "--plugin", "--script", "--command")
+                self.assertEqual(len({tokens[name] for name in types}), len(types))
 
     def test_a_focused_line_is_drawn_apart_from_the_others(self):
         self.assertIn(".wire:focus-visible", _css())

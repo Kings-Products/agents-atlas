@@ -4,12 +4,13 @@ The skill folders of the config, outside any plugin, are found too and listed af
 
 The `skills` and `agents` keys of a marketplace entry and of `plugin.json` follow Claude Code:
 `skills` adds folders to `skills/`, except that an entry whose source is the marketplace root and
-lists `skills` loads only those; `agents` lists files and replaces `agents/`.
+lists `skills` loads only those; `agents` lists files and replaces `agents/`; `commands` replaces
+`commands/` with files and folders, or with a map of command names to a file or an inline text.
 """
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -21,6 +22,13 @@ from .model import PluginKind
 
 MARKETPLACE_FILE = ".claude-plugin/marketplace.json"
 PLUGIN_FILE = ".claude-plugin/plugin.json"
+_COMMAND_SETTINGS = {
+    "description": "description",
+    "argumentHint": "argument-hint",
+    "model": "model",
+    "allowedTools": "allowed-tools",
+}
+"""Keys of an entry of a `commands` map, with the front matter key each one takes the place of."""
 _COMPONENT_KEYS = ("commands", "agents", "skills", "hooks", "outputStyles", "themes")
 
 
@@ -38,6 +46,22 @@ class Listing:
 
 
 @dataclass(frozen=True, slots=True)
+class MappedCommand:
+    """A command that a `commands` map defines by name."""
+
+    name: str
+    source: str | None
+    """Its Markdown file, relative to the plugin; `None` when the text is in the map."""
+    content: str | None
+    settings: Mapping[str, Any]
+    """What the map says in place of the front matter, under the front matter's keys."""
+    declared_in: str
+    """The manifest or marketplace file, from the root of its repository or of the plugin."""
+    elsewhere: bool = False
+    """Whether that file is in another repository than the command's plugin."""
+
+
+@dataclass(frozen=True, slots=True)
 class Layout:
     """Where the items of a plugin are, as paths relative to its folder."""
 
@@ -51,8 +75,8 @@ class Layout:
     """Files listed by an `agents` key; `None` scans `agents/`."""
     command_paths: tuple[str, ...] | None = None
     """Files and folders of a `commands` key; `None` scans `commands/`."""
-    inline_commands: int = 0
-    """Commands a `commands` key defines by name."""
+    mapped_commands: tuple[MappedCommand, ...] = ()
+    """Commands a `commands` map defines by name."""
     evals_folder: str | None = None
     """Another evals folder than `evals/`, which is not read."""
 
@@ -273,7 +297,7 @@ def _found(
             )
             tree = None
         else:
-            layout = _layout(tree, name, entry, manifest, at_root=not folder and not external)
+            layout = _layout(tree, name, entry, manifest, folder, external)
     return Found(
         name,
         _text(manifest.get("name")) or name,
@@ -288,14 +312,35 @@ def _found(
 
 
 def _layout(
-    tree: Tree, name: str, entry: dict[str, Any], manifest: dict[str, Any], at_root: bool
+    tree: Tree,
+    name: str,
+    entry: dict[str, Any],
+    manifest: dict[str, Any],
+    folder: str,
+    external: bool,
 ) -> Layout:
     """Combine the component keys of the entry and of the manifest."""
     sources = (manifest, entry)
     skills = [_paths(tree, name, "skills", data["skills"]) for data in sources if "skills" in data]
     agents = [_paths(tree, name, "agents", data["agents"]) for data in sources if "agents" in data]
     commands = [data["commands"] for data in sources if "commands" in data]
-    inline = [value for value in commands if isinstance(value, dict)]
+    # The manifest is a file of the plugin's folder; the marketplace entry, of the repository.
+    listed_in = (
+        (manifest, f"{folder}/{PLUGIN_FILE}" if folder else PLUGIN_FILE),
+        (entry, MARKETPLACE_FILE),
+    )
+    mapped = [
+        command
+        for data, where in listed_in
+        if isinstance(data.get("commands"), dict)
+        for command in _mapped_commands(tree, name, data["commands"], where)
+    ]
+    if external:
+        # The marketplace file is of this repository, not of the plugin's: it cannot be read there.
+        mapped = [
+            replace(command, elsewhere=command.declared_in == MARKETPLACE_FILE)
+            for command in mapped
+        ]
     command_paths = [
         _paths(tree, name, "commands", value) for value in commands if not isinstance(value, dict)
     ]
@@ -305,15 +350,40 @@ def _layout(
     evals = str(PurePosixPath(evals)) if isinstance(evals, str) and evals else None
     return Layout(
         skill_paths=tuple(dict.fromkeys(path for paths in skills for path in paths)),
-        default_skills=not (at_root and "skills" in entry),
+        default_skills=not (not folder and not external and "skills" in entry),
         lists_skills=bool(skills),
         agent_files=tuple(dict.fromkeys(p for paths in agents for p in paths)) if agents else None,
         command_paths=(
             tuple(dict.fromkeys(p for paths in command_paths for p in paths)) if commands else None
         ),
-        inline_commands=sum(len(value) for value in inline),
+        mapped_commands=tuple(mapped),
         evals_folder=evals if evals != "evals" else None,
     )
+
+
+def _mapped_commands(
+    tree: Tree, plugin: str, commands: dict[str, Any], where: str
+) -> list[MappedCommand]:
+    """Read a `commands` map; an entry Claude Code would refuse is reported and left out."""
+    found = []
+    for key, value in sorted(commands.items()):
+        command = f"plugin {plugin}: command {key!r}"
+        name = key.strip()
+        value = value if isinstance(value, dict) else {}
+        source, content = value.get("source"), value.get("content")
+        if not name:
+            tree.report(where, f"{command} has no name")
+        elif (source is None) == (content is None) or not isinstance(source or content, str):
+            tree.report(where, f"{command} must have either a source or a content text")
+        else:
+            settings = {
+                front: value[own] for own, front in _COMMAND_SETTINGS.items() if own in value
+            }
+            paths = [] if source is None else _paths(tree, plugin, "commands", source)
+            if source is None or paths:
+                path = paths[0] if paths else None
+                found.append(MappedCommand(name, path, content, settings, where))
+    return found
 
 
 def _paths(tree: Tree, name: str, key: str, value: Any) -> list[str]:

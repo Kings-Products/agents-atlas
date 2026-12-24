@@ -4,6 +4,7 @@ from agents_atlas.render._legend import build_icons_page
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace
 from render.support import (
     AGENTS_ONLY_FILES,
+    COMMAND_FILES,
     LOOSE_FILES,
     MIXED_FILES,
     RICH_FILES,
@@ -84,6 +85,17 @@ class IconsOfOneKindTests(SiteCase):
 
         self.assertEqual(page.sections(), [])
         self.assertIn("This marketplace lists nothing to explain yet.", page.text())
+
+
+class CommandLegendTests(SiteCase):
+    def test_commands_have_their_row_with_an_example(self):
+        page = read_page(self.build(COMMAND_FILES), "icons.html")
+
+        rows = [e.text for e in page.find("li", cls="legend-row")]
+        self.assertIn("run by name", rows[1])
+        self.assertIn("order", rows[1])
+        self.assertIn("A package of commands, skills and agents", rows[0])
+        self.assertIn("that a command or skill calls", " ".join(rows))
 
 
 if __name__ == "__main__":

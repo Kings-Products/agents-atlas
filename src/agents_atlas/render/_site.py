@@ -103,8 +103,7 @@ def _source_paths(model: Model) -> list[str]:
     """Paths, from the root of their repository, of the files the pages were made from."""
     paths = []
     for plugin in model.plugins:
-        paths += [skill.source for skill in plugin.skills]
-        paths += [agent.source for agent in plugin.agents]
+        paths += [item.source for _, items in plugin.by_kind() for item in items]
         paths += [case.path for case in plugin.evals]
     return paths
 

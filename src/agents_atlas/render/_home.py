@@ -1,4 +1,4 @@
-"""The Home page: totals, the install command and every plugin with its skills and agents."""
+"""The Home page: totals, the install command and every plugin with its items."""
 
 from dataclasses import dataclass
 
@@ -13,8 +13,10 @@ from ._format import (
     day,
     headline,
     installable,
+    named_kinds,
     nonzero,
     plural,
+    plural_kinds,
     skill_folders,
     subject,
 )
@@ -26,7 +28,7 @@ from ._views import Copy, Model, Ref, Source, model_view, plugin_ref, ref
 
 @dataclass(frozen=True, slots=True)
 class Row:
-    """A skill or agent, shown as a line of the list or as a card."""
+    """A skill, agent or command, shown as a line of the list or as a card."""
 
     ref: Ref
     path: str
@@ -40,7 +42,7 @@ class Row:
 
 @dataclass(frozen=True, slots=True)
 class Group:
-    """The skills or the agents of one plugin."""
+    """The items of one kind of one plugin."""
 
     title: str
     rows: list[Row]
@@ -62,7 +64,7 @@ class Accordion:
 
 @dataclass(frozen=True, slots=True)
 class Total:
-    """How many plugins, skill folders, skills, agents or scripts there are."""
+    """How many plugins, skill folders, commands, skills, agents or scripts there are."""
 
     kind: str
     number: int
@@ -85,6 +87,9 @@ class HomePage:
 
     title: str
     lead: str
+    find: str
+    """Label of the field that filters the items."""
+    access_note: str
     totals: list[Total]
     marketplace: str | None
     install: Copy | None
@@ -100,9 +105,11 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
     market = model.marketplace
     skills, agents = ctx.of_kind(ItemKind.SKILL), ctx.of_kind(ItemKind.AGENT)
     plugins, folders = installable(model.plugins), skill_folders(model.plugins)
+    commands = ctx.of_kind(ItemKind.COMMAND)
     found = [
         (len(plugins), ("plugin", "plugin")),
         (len(folders), ("folder", "skill folder")),
+        (len(commands), ("command", "command")),
         (len(skills), ("skill", "skill")),
         (len(agents), ("agent", "agent")),
         (len(ctx.scripts), ("script", "script")),
@@ -114,15 +121,20 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
     where = subject(model)
     kinds = [
         Chip(kind, f"{kind.capitalize()}s", number, kind)
-        for number, kind in nonzero([(len(skills), "skill"), (len(agents), "agent")])
+        for number, kind in nonzero(
+            [(len(commands), "command"), (len(skills), "skill"), (len(agents), "agent")]
+        )
     ]
     # A choice between every item and the only kind there is changes nothing.
     kinds = [Chip("", "All", len(ctx.items)), *kinds] if len(kinds) > 1 else []
     access = [Chip(service, service, number) for service, number in ctx.services]
     return HomePage(
         title=ctx.site_name,
-        lead=f"What each skill and agent of {where} does, what to say to use it, "
-        "and what depends on it.",
+        lead=f"What each {named_kinds(ctx.kinds, 'skill', 'agent', joiner='and')} of {where} "
+        "does, what to say to use it, and what depends on it.",
+        find=f"Find a {named_kinds(ctx.kinds, 'skill', 'agent')}",
+        access_note=f"On a {named_kinds(ctx.kinds, 'skill')}, access is what the agents it "
+        "calls can reach.",
         totals=totals,
         marketplace=market.name if market else None,
         install=install,
@@ -147,17 +159,24 @@ def short_description(description: str | None) -> str:
 
 def _accordion(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Accordion:
     groups = []
-    for kind, found in ((ItemKind.SKILL, plugin.skills), (ItemKind.AGENT, plugin.agents)):
+    for kind, found in plugin.by_kind():
         if found:
             rows = [_row(ctx, links, ItemRef(plugin.name, kind, data.name)) for data in found]
             groups.append(Group(f"{kind.capitalize()}s", rows))
-    counts = counted([(len(plugin.skills), "skill"), (len(plugin.agents), "agent")])
+    counts = counted(
+        [
+            (len(plugin.slash_commands), "command"),
+            (len(plugin.skills), "skill"),
+            (len(plugin.agents), "agent"),
+        ]
+    )
     note = None
     if not plugin.read:
-        note = "Its files were not read, so its skills and agents are not listed."
+        note = "Its files were not read, so its items are not listed."
     elif not groups:
-        note = "This plugin has no skills or agents."
-        counts = ["No skills or agents"]
+        missing = plural_kinds(named_kinds(ctx.kinds, "skill", "agent"))
+        note = f"This plugin has no {missing}."
+        counts = [f"No {missing}"]
     return Accordion(
         ref=plugin_ref(links, plugin),
         key=ctx.pages.plugin(plugin.name),
@@ -199,8 +218,8 @@ def _skill_counts(ctx: SiteContext, item: Item) -> list[str]:
 
 def _called_by(ctx: SiteContext, target: ItemRef) -> str:
     sources = {relation.source for relation in ctx.callers(target)}
-    for kind in (ItemKind.SKILL, ItemKind.AGENT):
+    for kind in (ItemKind.COMMAND, ItemKind.SKILL, ItemKind.AGENT):
         number = sum(source.kind == kind for source in sources)
         if number:
             return f"Called by {plural(number, kind)}"
-    return "No skill calls it"
+    return f"No {named_kinds(ctx.kinds, 'skill')} calls it"

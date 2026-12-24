@@ -1,5 +1,11 @@
-"""Reads the skills, agents and evals of one plugin, or the skills of a skill folder."""
+"""Reads the skills, agents, slash commands and evals of one plugin, or the skills of a folder.
 
+A slash command is named after its path, as Claude Code does: `db/migrate.md` of a commands folder
+is `db:migrate`, and the `name` of its front matter is not used. A folder with a `SKILL.md` inside a
+commands folder is one command, named after the folder.
+"""
+
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -7,12 +13,21 @@ from typing import Any
 from . import _markdown
 from ._commands import find_commands
 from ._config import CommandRule
-from ._discovery import Found
+from ._discovery import Found, MappedCommand
 from ._files import FileError, Tree
-from ._tools import group_tools
+from ._tools import group_tools, split_tools
 from ._unicode import clean
 from ._yaml import FrontMatter, split_front_matter
-from .model import Agent, Eval, Grader, ItemKind, ItemRef, PluginKind, Skill
+from .model import (
+    Agent,
+    Eval,
+    Grader,
+    ItemKind,
+    ItemRef,
+    PluginKind,
+    Skill,
+    SlashCommand,
+)
 
 _COMPONENT_FOLDERS = ("agents", "commands", "evals", "hooks", "skills")
 
@@ -22,7 +37,7 @@ FolderId = tuple[int, int]
 
 @dataclass
 class Document:
-    """The text of a skill or agent, kept to find the relations."""
+    """The text of a skill, agent or slash command, kept to find the relations."""
 
     ref: ItemRef
     namespace: str | None
@@ -39,6 +54,7 @@ class Items:
 
     skills: list[Skill] = field(default_factory=list)
     agents: list[Agent] = field(default_factory=list)
+    slash_commands: list[SlashCommand] = field(default_factory=list)
     evals: list[Eval] = field(default_factory=list)
     documents: list[Document] = field(default_factory=list)
 
@@ -84,6 +100,7 @@ class _Reader:
         self.items = Items()
         self.skill_names: set[str] = set()
         self.agent_names: set[str] = set()
+        self.slash_names: set[str] = set()
 
     def read(self) -> Items:
         if self.kind is PluginKind.FOLDER:
@@ -91,10 +108,12 @@ class _Reader:
         else:
             self._skills()
             self._agents()
+            self._slash_commands()
             self._evals()
-            self._report_commands()
         self.items.skills.sort(key=lambda skill: skill.name)
         self.items.agents.sort(key=lambda agent: agent.name)
+        self.items.slash_commands.sort(key=lambda command: command.name)
+        self._report_shared_names()
         self._attach_evals()
         return self.items
 
@@ -227,23 +246,134 @@ class _Reader:
             )
         )
 
-    def _report_commands(self) -> None:
+    def _slash_commands(self) -> None:
         declared = self.layout.command_paths
-        files: set[str] = set()
         for listed in ("commands",) if declared is None else declared:
             path = self._path(listed)
-            if path and self.tree.exists(path) and path.endswith(".md"):
-                files.add(path)
+            if path.endswith(".md") and self.tree.exists(path):
+                if not self.tree.excluded(path):
+                    self._slash_command(path, path.rsplit("/", 1)[-1].removesuffix(".md"))
             elif not path or self.tree.folder(path):
-                below = self.tree.files_below(path)
-                files.update(f"{path}/{file}" for file in below if file.endswith(".md"))
+                self._slash_folder(path)
             elif declared is not None:
                 self.tree.report(path, "listed commands path not found")
-        count = len(files) + self.layout.inline_commands
-        if count:
-            self.tree.report(
-                self._path("commands"), f"commands are not supported yet: {count} not read"
+        for mapped in self.layout.mapped_commands:
+            self._mapped(mapped)
+
+    def _slash_folder(self, base: str) -> None:
+        files = self.tree.files_below(base)
+        skills = {
+            file.rpartition("/")[0] for file in files if file.rsplit("/", 1)[-1] == "SKILL.md"
+        }
+        for file in files:
+            folder, _, last = file.rpartition("/")
+            if not last.endswith(".md"):
+                continue
+            parts = file.split("/")[:-1]
+            above = ("/".join(parts[:end]) for end in range(len(parts) + 1))
+            owner = next((found for found in above if found in skills), None)
+            path = f"{base}/{file}" if base else file
+            if owner is None:
+                self._slash_command(path, ":".join([*parts, last.removesuffix(".md")]))
+            elif owner == folder and last == "SKILL.md":
+                name = owner.replace("/", ":") or base.rsplit("/", 1)[-1] or self.plugin
+                below = self.tree.files_below(path.rpartition("/")[0])
+                self._slash_command(path, name, files=tuple(f for f in below if f != "SKILL.md"))
+
+    def _mapped(self, mapped: MappedCommand) -> None:
+        if mapped.source is None:
+            self._slash_command(mapped.declared_in, mapped.name, mapped=mapped)
+            return
+        path = self._path(mapped.source)
+        if not path.endswith(".md"):
+            self.tree.report(path or ".", "a command source must be a .md file")
+        elif not self.tree.excluded(path):
+            self._slash_command(path, mapped.name, mapped=mapped)
+
+    def _slash_command(
+        self,
+        path: str,
+        name: str,
+        mapped: MappedCommand | None = None,
+        files: tuple[str, ...] = (),
+    ) -> None:
+        """Read one command from the file at `path`, or from the text its map entry holds."""
+        inline = mapped is not None and mapped.source is None
+        if inline:
+            text = mapped.content.replace("\r\n", "\n")
+            front = split_front_matter(text)
+        else:
+            read = self._markdown_file(path)
+            if not read:
+                return
+            text, front = read
+        name = clean(name)
+        if name in self.slash_names:
+            self.tree.report(path, f"command name {name} is already used")
+            return
+        self.slash_names.add(name)
+        data = {**(front.data or {}), **(mapped.settings if mapped else {})}
+        declared = _text(data.get("description"))
+        body = _markdown.lines(front.body, front.body_line)
+        if inline:
+            # The text is one value of the manifest, so every line of it is at that value's line.
+            line = 0 if mapped.elsewhere else self._line_of(path, mapped.name)
+            body = [replace(row, number=line) for row in body]
+            self._document(ItemKind.COMMAND, name, path, declared, "", body, line)
+        else:
+            self._document(ItemKind.COMMAND, name, path, declared, text, body)
+        description = declared or _first_line(body)
+        model = data.get("model")
+        allowed = data.get("allowed-tools")
+        if isinstance(allowed, dict):
+            self.tree.report(path, "allowed-tools is not a text or a list")
+            allowed = None
+        self.items.slash_commands.append(
+            SlashCommand(
+                name=name,
+                description=description,
+                summary=_markdown.summary(description),
+                phrases=tuple(_markdown.phrases(description)),
+                steps=() if inline else tuple(_markdown.steps(body)),
+                limits=_limits(body),
+                files=tuple(clean(file) for file in files),
+                source=clean(path),
+                updated=None if inline and mapped.elsewhere else self.dates.get(path),
+                body=front.body,
+                commands=() if inline else find_commands(text, self.rules),
+                argument_hint=self._argument_hint(path, data.get("argument-hint")),
+                allowed_tools=split_tools(allowed),
+                model=str(model) if model else None,
             )
+        )
+
+    def _line_of(self, path: str, name: str) -> int:
+        """The line of the manifest where the entry of a command starts, 0 when it cannot be told.
+
+        Several entries of one file may have the same name, as those of two plugins of a
+        marketplace.
+        """
+        try:
+            text = self.tree.text(path)
+        except FileError:
+            return 0
+        found = list(re.finditer(rf'"{re.escape(name)}"\s*:\s*\{{', text))
+        return text.count("\n", 0, found[0].start()) + 1 if len(found) == 1 else 0
+
+    def _argument_hint(self, path: str, value: Any) -> str | None:
+        """The hint as text: YAML reads the usual `[name]` as a list."""
+        if isinstance(value, list) and not any(isinstance(item, dict | list) for item in value):
+            return f"[{', '.join(str(item) for item in value)}]"
+        if isinstance(value, dict | list):
+            self.tree.report(path, "argument-hint is not a text")
+            return None
+        return str(value).strip() or None if value is not None else None
+
+    def _report_shared_names(self) -> None:
+        skills = {skill.name for skill in self.items.skills}
+        for command in self.items.slash_commands:
+            if command.name in skills:
+                self.tree.report(command.source, f"a skill is also named {command.name}")
 
     def _item(
         self, path: str, scope: str, fallback: str, taken: set[str]
@@ -289,9 +419,15 @@ class _Reader:
         description: str,
         text: str,
         body: list[_markdown.Line],
+        line: int | None = None,
     ) -> None:
-        line = next(
-            (n for n, row in enumerate(text.split("\n"), 1) if row.startswith("description:")), 1
+        line = (
+            line
+            if line is not None
+            else next(
+                (n for n, row in enumerate(text.split("\n"), 1) if row.startswith("description:")),
+                1,
+            )
         )
         ref = ItemRef(self.plugin, kind, name)
         document = Document(ref, self.namespace, clean(path), description, line, body)
@@ -365,34 +501,35 @@ class _Reader:
 
     def _attach_evals(self) -> None:
         """Give each eval its owner and each item the names of its evals."""
-        skills = {skill.name for skill in self.items.skills}
-        agents = {agent.name for agent in self.items.agents}
-        self.items.evals = [
-            replace(case, owner=self._owner(case, skills, agents)) for case in self.items.evals
-        ]
-        for kind, items in (
+        found = (
             (ItemKind.SKILL, self.items.skills),
             (ItemKind.AGENT, self.items.agents),
-        ):
+            (ItemKind.COMMAND, self.items.slash_commands),
+        )
+        names = {kind: {item.name for item in items} for kind, items in found}
+        self.items.evals = [
+            replace(case, owner=self._owner(case, names)) for case in self.items.evals
+        ]
+        for kind, items in found:
             for item in items:
                 ref = ItemRef(self.plugin, kind, item.name)
                 item.evals = tuple(case.name for case in self.items.evals if case.owner == ref)
 
-    def _owner(self, case: Eval, skills: set[str], agents: set[str]) -> ItemRef | None:
+    def _owner(self, case: Eval, names: dict[ItemKind, set[str]]) -> ItemRef | None:
         """Resolve from the tags first, then the longest name that prefixes the eval's name.
 
-        A skill wins over an agent of the same name.
+        A skill wins over an agent of the same name, and both over a command.
         """
-        named = [(tag, ItemKind.SKILL) for tag in case.tags if tag in skills]
-        named += [(tag, ItemKind.AGENT) for tag in case.tags if tag in agents]
+        named = [(tag, kind) for kind, known in names.items() for tag in case.tags if tag in known]
         if not named:
             prefixes = [
                 (name, kind)
-                for kind, names in ((ItemKind.AGENT, agents), (ItemKind.SKILL, skills))
-                for name in names
+                for kind, known in names.items()
+                for name in known
                 if case.name == name or case.name.startswith(f"{name}-")
             ]
-            named = sorted(prefixes, key=lambda item: (-len(item[0]), item[1] != ItemKind.SKILL))
+            order = list(names)
+            named = sorted(prefixes, key=lambda item: (-len(item[0]), order.index(item[1])))
         if not named:
             return None
         name, kind = named[0]
@@ -408,6 +545,12 @@ def _case_folders(files: list[str]) -> set[str]:
 def _limits(body: list[_markdown.Line]) -> tuple[str, ...]:
     """Read the entries of the section of what an item never does."""
     return tuple(_markdown.items(_markdown.limits_section(body)))
+
+
+def _first_line(body: list[_markdown.Line]) -> str:
+    """What stands for the description of a command that declares none."""
+    found = (row.text.strip().lstrip("#").strip() for row in body if not row.fenced)
+    return next((text for text in found if text), "")
 
 
 def _text(value: Any) -> str:

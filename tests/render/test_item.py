@@ -1,7 +1,14 @@
 import unittest
 
-from helpers import PLUGIN, agent, manifest, skill
-from render.support import RICH_FILES, SiteCase, read_page
+from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
+from render.support import (
+    COMMAND_FILES,
+    RICH_FILES,
+    SiteCase,
+    broken_links,
+    html_problems,
+    read_page,
+)
 
 
 class ItemPageTests(SiteCase):
@@ -150,6 +157,82 @@ class TaskEntryTests(SiteCase):
                 self.assertNotIn("[", section.text)
         labels = [e.attrs["aria-label"] for e in page.find("span", cls="box")]
         self.assertEqual(labels, ["To do", "Done"] * 4)
+
+
+class CommandPageTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.site = self.build(COMMAND_FILES)
+        self.page = read_page(self.site, "commands/order.html")
+
+    def test_it_says_how_to_call_it_and_copies_the_call(self):
+        copy = self.page.find("button", data_copy="/cafe:order")
+
+        self.assertEqual(len(copy), 1)
+        self.assertIn("After the name: [drink]", self.page.text())
+
+    def test_it_shows_its_tools_model_instructions_and_what_it_calls(self):
+        allowed = [e.text.strip() for e in self.page.find("ul", cls="allowed")]
+
+        self.assertEqual(" ".join(allowed[0].split()), "Bash(kit seal:*) Read")
+        self.assertEqual(
+            self.page.sections(),
+            ["call", "allowed", "flow", "scripts", "mentions", "instructions"],
+        )
+        self.assertIn("haiku", self.page.text())
+        self.assertIn("Run the grinder agent", self.page.text())
+
+    def test_the_pages_it_relates_to_name_it(self):
+        agent_page = read_page(self.site, "agents/grinder.html")
+        skill_page = read_page(self.site, "skills/brew.html")
+
+        self.assertIn("order", agent_page.find("section", id="called-by")[0].text)
+        self.assertIn("order", skill_page.find("section", id="used-by")[0].text)
+        self.assertEqual(broken_links(self.site), [])
+        self.assertEqual(
+            html_problems((self.site / "commands/order.html").read_text(encoding="utf-8")), []
+        )
+
+
+class InlineCommandPageTests(SiteCase):
+    def test_a_command_without_a_model_has_no_model_fact(self):
+        page = read_page(self.build(COMMAND_FILES), "commands/order.html")
+        files = {PLUGIN: manifest("cafe"), "commands/go.md": "x"}
+        self.root = self.tmp / "other"
+        self.root.mkdir()
+        plain = read_page(self.build(files), "commands/go.html")
+
+        self.assertIn("Model", page.find("dl", cls="facts")[0].text)
+        self.assertNotIn("Model", plain.find("dl", cls="facts")[0].text)
+
+    def test_what_an_entry_says_of_an_external_plugin_is_not_linked_nor_numbered(self):
+        source = {"source": "github", "repo": "a/far"}
+        copy = self.tmp / "far"
+        self.write(
+            {
+                ".claude-plugin/plugin.json": manifest("far"),
+                # Its own marketplace, with an entry of the same name, is not the one that was read.
+                ".claude-plugin/marketplace.json": '{\n"go": {}}',
+                "agents/grinder.md": agent(),
+            },
+            copy,
+        )
+        entry = {"name": "far", "source": source, "commands": {"go": {"content": "`grinder`"}}}
+        model = self.read(
+            {MARKETPLACE: marketplace(entry)},
+            repository="acme/tools",
+            plugin_paths={"far": copy},
+        )
+
+        site = self.build_model(model)
+
+        self.assertEqual([relation.line for relation in model.relations], [0])
+        for path in ("commands/go.html", "agents/grinder.html", "flow.html"):
+            with self.subTest(path=path):
+                page = read_page(site, path)
+                self.assertEqual([h for h in page.hrefs() if "marketplace.json" in h], [])
+                self.assertNotIn("marketplace.json:", page.text())
+        self.assertIn("marketplace.json", read_page(site, "agents/grinder.html").text())
 
 
 if __name__ == "__main__":

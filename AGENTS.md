@@ -15,10 +15,10 @@ comes from the files and from git.
 | `reader.py` | `read_repository`: runs the steps below and returns a `Model` |
 | `model.py` | Dataclasses and `StrEnum`s behind the JSON |
 | `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included), where their manifest and entry put the items, and the skill folders of the config |
-| `_plugin.py` | Reads the skills, agents and evals of one plugin, and the owner of each eval; or the skills of a skill folder |
-| `_relations.py` | Mentions and calls between skills and agents; the rules are its docstring |
+| `_plugin.py` | Reads the slash commands, skills, agents and evals of one plugin, and the owner of each eval; or the skills of a skill folder |
+| `_relations.py` | Mentions and calls between slash commands, skills and agents; the rules are its docstring |
 | `_markdown.py` | Code blocks, headings, numbered steps, sections, quoted phrases and the summary sentence |
-| `_tools.py` | Groups the tools of an agent by service |
+| `_tools.py` | Splits the tools a command allows, and groups the tools of an agent by service |
 | `_commands.py` | Finds the commands named by the config rules |
 | `_config.py` | The `agents-atlas.yml` config |
 | `_files.py` | The only reader of repository files: no links, no paths outside, size and encoding checks |
@@ -34,11 +34,11 @@ Inside `render/`:
 | `_site.py` | `build_site`: renders into a temporary folder, then publishes it |
 | `_context.py` | Indexes of the model shared by every page: items, callers, services, code span lookup |
 | `_links.py` | Page paths (collision free), relative links and GitHub addresses |
-| `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, skill and agent pages, guides, Icons, and what surrounds every page |
+| `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, command, skill and agent pages, guides, Icons, and what surrounds every page |
 | `_wiki.py` | Reads the guides folder and its `_Sidebar.md` |
 | `_images.py` | The images of the guides, copied into the site |
 | `_icon.py` | Reads the icon of the config and turns it into a `data:` URI |
-| `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a skill |
+| `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a command or skill |
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |
 | `_markdown.py`, `_text.py` | Safe Markdown, and the links of a repository's text |
 | `_evals.py`, `_sources.py` | The rules of the evals table, and the raw sections of a body |
@@ -90,6 +90,25 @@ repository, a path listed twice and a name already used are a `ConfigError`; a g
 left to list is a problem and is not shown; with no plugin and no group left, the run ends with a
 `RepositoryError` (exit 2).
 
+## Slash commands
+
+Two things are called commands. A **slash command** is an item of a plugin (`commands/*.md`, or
+the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`,
+`Plugin.slash_commands`, "command" on the site. The **commands of the config** (`commands:`,
+`CommandRule`, `find_commands`, `_commands.py`) link scripts of other repositories and are
+"scripts" on the site. Names, texts and docs must not mix them; the public config key stays.
+
+- Claude Code treats a command file as an older form of a skill, so `SlashCommand` is a `Skill`
+  and goes through the same readers, pages and rules. What differs: the name comes from the file
+  (subfolders add `:` segments; the front matter `name` is only an alias), the path is a file, so
+  no sibling is one of its files, and it has an argument hint, allowed tools and a model.
+- Listed `commands` replace the default folder. An inline `content` of the object form has no file:
+  its lines all point at its entry in the manifest.
+- Skill folders of the config have no commands.
+- A command is the target of a call only when a description declares it, as a skill is: in the
+  text, "run `/x`" is mostly advice to the reader. Where a command shares its name with a skill or
+  an agent, only the slash form (or "`x` command") is the command.
+
 ## Site rules
 
 - Text of a repository is untrusted: templates autoescape, Markdown goes only through
@@ -98,6 +117,10 @@ left to list is a problem and is not shown; with no plugin and no group left, th
   stays inside the repository. The icon is embedded, never a file of the site, because it may be SVG.
 - A site without skill folders is byte for byte what it was without the feature: their words and
   icon only show when the model holds one.
+- With slash commands, a sentence names only the kinds the site has (`named_kinds`).
+- A site without slash commands shows nothing of them: their words and icon only show when the
+  model holds one, and the JSON leaves `slash_commands` out when empty. `site.css` and `site.js`
+  carry the support for every site.
 - A site without guides is byte for byte what it was without the feature: what only guides need,
   `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.
@@ -122,6 +145,8 @@ left to list is a problem and is not shown; with no plugin and no group left, th
 - An item with no call, mention or script, from it or to it, is named in a fold of its plugin instead
   of having a row; the fold starts open up to `MAX_OPEN_UNLINKED` names. The toggle of the mentions
   never moves an item in or out of it, nor opens it: only a new filter does, and the person.
+- Commands share the column of the skills, before them, since both start the work: the geometry
+  has no case of its own for them. The column title says what it holds.
 - A row never states that an item calls nothing while something else in it says more: who reaches
   the item, or the mentions it lists. A plugin with no line at all has no drawing, only its list.
 - Every line of a drawing has an entry in the list with the same information, and can be reached by

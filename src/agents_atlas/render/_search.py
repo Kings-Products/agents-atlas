@@ -6,7 +6,7 @@ Loaded as a script, not fetched, so that it also works from `file://`.
 import json
 from pathlib import Path
 
-from ..model import Plugin, PluginKind, Skill
+from ..model import ItemKind, Plugin, PluginKind, Skill
 from ._context import SiteContext
 from ._format import ENTRY_TITLES, headline
 from ._links import ASSETS_DIR
@@ -16,19 +16,21 @@ DATA_JS = "data.js"
 
 
 def write_search_data(ctx: SiteContext, output: Path) -> None:
-    """Write the entries of every plugin, skill folder, skill, agent, script and guide.
+    """Write the entries of every plugin, skill folder, skill, agent, command, script and guide.
 
     They go into the assets folder.
 
     Each entry has its name (`n`), kind (`k`), address from the root of the site (`u`), summary
-    (`s`) and searched text (`t`); skills and agents also name their plugin (`p`) and its page
-    (`g`). A skill folder names what it is in `p`.
+    (`s`) and searched text (`t`); skills, agents and commands also name their plugin (`p`) and its
+    page (`g`). A skill folder names what it is in `p`.
     """
     pages = ctx.pages
     entries = [_entry(ctx, plugin) for plugin in ctx.model.plugins]
     for ref, item in ctx.items.items():
         data = item.data
         phrases = data.phrases if isinstance(data, Skill) else ()
+        if ref.kind is ItemKind.COMMAND:
+            phrases = (f"/{item.plugin.namespace}:{ref.name}", *phrases)
         entries.append(
             {
                 "n": ref.name,

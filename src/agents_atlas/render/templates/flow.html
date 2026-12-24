@@ -9,15 +9,15 @@
 {% block main %}
 <div class="wide">
 {{ crumbs(page.crumbs, shell.home) }}
-<header class="head"><h1>Flow</h1><p class="lead">{{ page.lead }} Click a name to open its page<span class="wide-only">, or a line to see where it was written</span>.</p></header>
-<div class="flow-tools js-only" data-flow-tools><div class="flow-row"><label class="field">{{ icon('search') }}<span class="sr">Filter the drawing</span><input type="search" data-flow-q placeholder="Filter by name, command or file" autocomplete="off"></label>{% if page.blocks|map(attribute='graph')|rejectattr('lineless')|list %}{{ views() }}{% endif %}{% if page.mention_count %}<button type="button" class="chip" data-mentions aria-pressed="{{ 'true' if page.mentions_shown else 'false' }}">Show mentions <span>{{ page.mention_count }}</span></button>{% endif %}{% if page.has_files %}<button type="button" class="chip" data-files aria-pressed="false">Open all files</button>{% endif %}</div>
+<header class="head"><h1>Flow</h1><p class="lead">{{ page.lead }}{% if page.blocks %} Click a name to open its page<span class="wide-only">, or a line to see where it was written</span>.{% endif %}</p></header>
+{% if page.blocks %}
+<div class="flow-tools js-only" data-flow-tools><div class="flow-row"><label class="field">{{ icon('search') }}<span class="sr">Filter the drawing</span><input type="search" data-flow-q placeholder="Filter by name, script or file" autocomplete="off"></label>{% if page.blocks|map(attribute='graph')|rejectattr('lineless')|list %}{{ views() }}{% endif %}{% if page.mention_count %}<button type="button" class="chip" data-mentions aria-pressed="{{ 'true' if page.mentions_shown else 'false' }}">Show mentions <span>{{ page.mention_count }}</span></button>{% endif %}{% if page.has_files %}<button type="button" class="chip" data-files aria-pressed="false">Open all files</button>{% endif %}</div>
 {% if page.many_plugins %}
 <div class="flow-row"><label class="field select">{{ icon(page.filter_icon) }}<span class="sr">{{ page.filter_name }}</span><select data-flow-select autocomplete="off"><option value="">{{ page.filter_all }}</option>{% for plugin in page.plugins %}<option>{{ plugin.name }}</option>{% endfor %}</select></label></div>
 {% elif page.plugins|length > 1 %}
 <div class="chips" role="group" aria-label="{{ page.filter_name }}"><button type="button" class="chip" data-flow-plugin="" aria-pressed="true">All</button>{% for plugin in page.plugins %}<button type="button" class="chip" data-flow-plugin="{{ plugin.name }}" aria-pressed="false">{{ icon(plugin.kind) }}{{ plugin.name }}</button>{% endfor %}</div>
 {% endif %}
 </div>
-{% if page.blocks %}
 {{ legend(shell.kinds, page.has_scripts) }}
 {% endif %}
 {% if page.note %}

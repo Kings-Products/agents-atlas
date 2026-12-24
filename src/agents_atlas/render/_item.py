@@ -1,4 +1,4 @@
-"""The page of one skill or agent."""
+"""The page of one skill, agent or slash command."""
 
 import posixpath
 import re
@@ -6,12 +6,20 @@ from dataclasses import dataclass
 
 from markupsafe import Markup
 
-from ..model import Agent, ItemRef, Relation
+from ..model import Agent, ItemRef, Relation, SlashCommand
 from . import _sources
 from ._context import Item, SiteContext
 from ._evals import eval_rows
 from ._flow import skill_flow
-from ._format import ENTRY_TITLES, day, headline, relative_to_plugin, service_use, step_label
+from ._format import (
+    ENTRY_TITLES,
+    at_line,
+    day,
+    headline,
+    relative_to_plugin,
+    service_use,
+    step_label,
+)
 from ._links import PageLinks, github_url
 from ._markdown import Heading, split_task
 from ._text import Texts, source_of
@@ -143,8 +151,17 @@ class Instructions:
 
 
 @dataclass(frozen=True, slots=True)
+class Call:
+    """How a slash command is run."""
+
+    copy: Copy
+    hint: str | None
+    """What to write after the name."""
+
+
+@dataclass(frozen=True, slots=True)
 class ItemPage:
-    """Everything the skill and agent template draws."""
+    """Everything the item template draws."""
 
     kind: str
     kind_title: str
@@ -160,11 +177,16 @@ class ItemPage:
 
 
 def build_item_page(ctx: SiteContext, links: PageLinks, target: ItemRef) -> ItemPage:
-    """Build the data of the page of a skill or agent."""
+    """Build the data of the page of a skill, agent or command."""
     item = ctx.items[target]
     texts = Texts(ctx, links, item.plugin, item)
     instructions = _instructions(texts, item)
-    build = _agent_sections if isinstance(item.data, Agent) else _skill_sections
+    if isinstance(item.data, Agent):
+        build = _agent_sections
+    elif isinstance(item.data, SlashCommand):
+        build = _command_sections
+    else:
+        build = _skill_sections
     sections = [section for section in build(ctx, links, texts, item) if section]
     sections.append(Section(SectionId.INSTRUCTIONS, "Instructions", instructions))
     plugin_page = links.plugin(target.plugin)
@@ -199,7 +221,8 @@ def _sentence(text: str) -> str:
 
 def _facts(links: PageLinks, item: Item) -> list[Fact]:
     facts = []
-    if isinstance(item.data, Agent):
+    # An agent always has one, the session's when it declares none; a command only says its own.
+    if isinstance(item.data, Agent) or (isinstance(item.data, SlashCommand) and item.data.model):
         facts.append(Fact("Model", model=model_view(item.data.model)))
     facts.append(Fact(ENTRY_TITLES[item.plugin.kind], ref=plugin_ref(links, item.plugin)))
     if item.plugin.version:
@@ -241,6 +264,20 @@ def _skill_sections(
         _evals(texts, item),
         _used_by(ctx, links, item.ref, "Used by"),
         _also_mentions(ctx, links, item.ref),
+    ]
+
+
+def _command_sections(
+    ctx: SiteContext, links: PageLinks, texts: Texts, item: Item
+) -> list[Section | None]:
+    """How to run it and what it may use, around what a skill shows."""
+    data = item.data
+    text = f"/{item.plugin.namespace}:{data.name}"
+    call = Call(Copy(text, f"Copy: {text}"), data.argument_hint)
+    return [
+        Section(SectionId.CALL, "How to call it", call),
+        _section(SectionId.ALLOWED, "Tools it may use without asking", data.allowed_tools),
+        *_skill_sections(ctx, links, texts, item),
     ]
 
 
@@ -347,7 +384,7 @@ def _evidence(
         verb=verb,
         step=step_label(relation.step) if verb else None,
         excerpt=texts.excerpt(relation.excerpt),
-        where=f"{relative_to_plugin(source.plugin, relation.file)}:{relation.line}",
+        where=at_line(relative_to_plugin(source.plugin, relation.file), relation.line),
         href=github_url(source.plugin, relation.file, relation.line),
     )
 

@@ -5,6 +5,7 @@ from agents_atlas.render._home import short_description
 from helpers import MARKETPLACE, marketplace
 from render.support import (
     AGENTS_ONLY_FILES,
+    COMMAND_FILES,
     FULL_FILES,
     HOLLOW_FILES,
     LOOSE_FILES,
@@ -144,6 +145,44 @@ class HomeWithoutOneKindTests(SiteCase):
 
         self.assertNotIn("lists no plugins", page.text())
         self.assertEqual(len(page.find("div", cls="finder")), 1)
+
+
+class UnreadPluginHomeTests(SiteCase):
+    def test_a_plugin_that_was_not_read_names_no_kind(self):
+        page = read_page(self.build(HOLLOW_FILES), "index.html")
+
+        self.assertIn("so its items are not listed.", page.text())
+
+
+class CommandHomeTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.page = read_page(self.build(COMMAND_FILES), "index.html")
+
+    def test_commands_have_their_total_chip_group_and_words(self):
+        totals = [e.text for e in self.page.find("ul", cls="totals")]
+        chips = self.page.find("button", data_pick="kind", data_value="command")
+
+        self.assertIn("1 command", " ".join(totals[0].split()))
+        self.assertEqual(" ".join(chips[0].text.split()), "Commands 1")
+        self.assertIn("1 command 1 skill 2 agents", self.page.text())
+        self.assertIn("Find a command, skill or agent", self.page.text())
+        self.assertIn("No command or skill calls it", self.page.text())
+        self.assertIn("Called by 1 command", self.page.text())
+        self.assertEqual(len(self.page.find("li", data_kind="command")), 1)
+
+    def test_a_site_without_commands_does_not_name_them(self):
+        files = {k: v for k, v in COMMAND_FILES.items() if not k.startswith("commands/")}
+
+        site = self.build_model(self.read_again(files))
+
+        text = read_page(site, "index.html").text()
+        self.assertNotIn("command", text.lower())
+        self.assertIn("Find a skill or agent", text)
+
+    def read_again(self, files):
+        (self.root / "commands/order.md").unlink()
+        return self.read(files)
 
 
 if __name__ == "__main__":

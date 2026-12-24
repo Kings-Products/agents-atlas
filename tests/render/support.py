@@ -407,3 +407,27 @@ MIXED_FILES = {
     "skills/brew/SKILL.md": skill("brew", "Brews coffee."),
     "agents/grinder.md": agent("grinder", "Grinds."),
 }
+
+
+COMMANDS_ONLY_FILES = {
+    MARKETPLACE: marketplace(
+        {"name": "solo", "source": "./solo"}, {"name": "hollow", "source": "./hollow"}, name="shop"
+    ),
+    "solo/.claude-plugin/plugin.json": manifest("solo"),
+    "solo/commands/go.md": "Then run /solo:stop.\n",
+    "solo/commands/stop.md": "Stops.\n",
+    "hollow/.claude-plugin/plugin.json": manifest("hollow"),
+}
+
+COMMAND_FILES = {
+    "agents-atlas.yml": "commands:\n  - prefix: kit\n    repository: acme/scripts\n",
+    PLUGIN: manifest("cafe"),
+    "commands/order.md": (
+        "---\ndescription: Takes an order.\nargument-hint: [drink]\n"
+        "allowed-tools: Bash(kit seal:*), Read\nmodel: haiku\n---\n\n"
+        "Run the `grinder` agent, then /cafe:brew. Run `kit seal`.\n"
+    ),
+    "skills/brew/SKILL.md": skill("brew", "Brews coffee.", "Run the `grinder` agent.\n"),
+    "agents/grinder.md": agent("grinder", "Grinds."),
+    "agents/idle.md": agent("idle", "Does nothing."),
+}

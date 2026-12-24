@@ -13,13 +13,13 @@
   --bg: #ffffff; --panel: #f6f7f9; --raised: #ffffff; --hover: #eceef1; --line: #dfe2e7; --strong: #7d8690;
   --text: #14171a; --soft: #40474f; --muted: #57606a; --under: #a4acb5; --code: #eceef1; --wire: #7d8690;
   --accent: #1b1f24; --accent-2: #3a4149; --on-accent: #ffffff; --picked: #e3e6ea;
-  --skill: #b3400f; --agent: #0b659b; --plugin: #a41c6c; --script: #4a5870;
+  --command: #2b6e2b; --skill: #b3400f; --agent: #0b659b; --plugin: #a41c6c; --script: #4a5870;
 }
 [data-theme="dark"] {
   --bg: #0e1012; --panel: #15181b; --raised: #1c2024; --hover: #1f2428; --line: #2a2f35; --strong: #6b7580;
   --text: #e6e8eb; --soft: #bcc3ca; --muted: #9ba4ae; --under: #6b7580; --code: #22272c; --wire: #6b7580;
   --accent: #e6e8eb; --accent-2: #ffffff; --on-accent: #0e1012; --picked: #2c3238;
-  --skill: #ff927c; --agent: #74c4f7; --plugin: #ee8bc3; --script: #aab6ca;
+  --command: #83d38a; --skill: #ff927c; --agent: #74c4f7; --plugin: #ee8bc3; --script: #aab6ca;
 }
 
 /* ---------- 2. Fonts ---------- */
@@ -62,6 +62,10 @@ button { cursor: pointer; }
 .ref { display: inline-flex; align-items: center; gap: .4em; max-width: 100%; text-decoration: none; }
 .ref > span, .ref > code { min-width: 0; overflow-wrap: anywhere; }
 a.ref:hover > span, a.ref:hover > code { text-decoration: underline; text-underline-offset: .2em; }
+.ref.command, .i-command { color: var(--command); }
+.call { display: grid; gap: var(--s2); justify-items: start; }
+.allowed { display: flex; flex-wrap: wrap; gap: var(--s2); list-style: none; }
+.allowed code { overflow-wrap: anywhere; }
 .ref.skill, .i-skill { color: var(--skill); }
 .ref.agent, .i-agent { color: var(--agent); }
 .ref.plugin, .i-plugin { color: var(--plugin); }
@@ -520,6 +524,7 @@ h1, .facts dd { overflow-wrap: anywhere; min-width: 0; }
 .node { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 12px; background: var(--bg); border: 1px solid var(--strong); border-radius: var(--r); font-size: var(--t-ui); line-height: 1.4; position: relative; max-width: 100%; }
 .node .ref { font-weight: var(--w-strong); }
 .node > .muted { font-size: var(--t-small); }
+.node.command { border-color: var(--command); }
 .node.skill { border-color: var(--skill); }
 .node .outside-repo { font-size: var(--t-small); }
 .flow > .node { justify-self: stretch; }

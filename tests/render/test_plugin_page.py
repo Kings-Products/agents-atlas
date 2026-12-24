@@ -2,7 +2,9 @@ import unittest
 
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
+    COMMAND_FILES,
     FULL_FILES,
+    HOLLOW_FILES,
     LOOSE_FILES,
     MIXED_FILES,
     RICH_FILES,
@@ -87,31 +89,50 @@ class SkillFolderPageTests(SiteCase):
         self.assertNotIn("claude plugin", self.page.text())
 
     def test_the_legend_of_its_map_names_an_agent_only_when_one_is_drawn(self):
-        legend = self.page.find("ul", cls="legend")[0].text
-        self.root = self.tmp / "other"
-        self.root.mkdir()
-        site = self.build(
-            {
-                **MIXED_FILES,
-                "skills/brew/SKILL.md": skill("brew", body="Call the `grinder` agent.\n"),
-                "templates/card-grid/SKILL.md": skill(
-                    "card-grid", body="subagent_type: cafe:grinder\n"
-                ),
-            }
-        )
-        calling = read_page(site, "folders/Design-templates.html")
-        plugin = read_page(site, "plugins/cafe.html")
+        def legend(root, files, path):
+            self.root = self.tmp / root
+            self.root.mkdir()
+            return read_page(self.build(files), path).find("ul", cls="legend")[0].text
 
-        self.assertIn("Skill", legend)
-        self.assertNotIn("Agent", legend)
-        self.assertIn("Agent", calling.find("ul", cls="legend")[0].text)
-        self.assertIn("Agent", plugin.find("ul", cls="legend")[0].text)
+        calls = {
+            **MIXED_FILES,
+            "skills/brew/SKILL.md": skill("brew", body="Call the `grinder` agent.\n"),
+            "templates/card-grid/SKILL.md": skill(
+                "card-grid", body="subagent_type: cafe:grinder\n"
+            ),
+        }
+
+        silent = legend("silent", MIXED_FILES, "folders/Design-templates.html")
+        calling = legend("calling", calls, "folders/Design-templates.html")
+        plugin = legend("plugin", calls, "plugins/cafe.html")
+
+        self.assertIn("Skill", silent)
+        self.assertNotIn("Agent", silent)
+        self.assertIn("Agent", calling)
+        self.assertIn("Agent", plugin)
 
     def test_it_points_at_the_folder_on_github_and_at_no_manifest(self):
         hrefs = self.page.hrefs()
 
         self.assertIn("https://github.com/acme/tools/tree/HEAD/templates", hrefs)
         self.assertEqual([href for href in hrefs if ".claude-plugin" in href], [])
+
+
+class MapLegendTests(SiteCase):
+    def test_a_plugin_with_commands_has_them_in_the_legend_of_its_map(self):
+        page = read_page(self.build(COMMAND_FILES), "plugins/cafe.html")
+
+        self.assertIn("Command", page.find("ul", cls="legend")[0].text)
+
+    def test_a_plugin_that_was_not_read_names_no_kind(self):
+        page = read_page(self.build(HOLLOW_FILES), "plugins/far.html")
+
+        self.assertIn("so its items are not listed.", page.text())
+
+    def test_a_plugin_with_scripts_has_them_in_the_legend_of_its_map(self):
+        page = read_page(self.build(RICH_FILES), "plugins/pack.html")
+
+        self.assertIn("Script", page.find("ul", cls="legend")[0].text)
 
 
 class PluginFactsTests(SiteCase):
@@ -128,6 +149,25 @@ class PluginFactsTests(SiteCase):
         files = {PLUGIN: '{"name": "hollow"}'}
 
         self.assertEqual(self.facts(files, "plugins/hollow.html"), [])
+
+
+class CommandPluginPageTests(SiteCase):
+    def test_commands_have_a_table_before_the_skills_and_a_fact(self):
+        page = read_page(self.build(COMMAND_FILES), "plugins/cafe.html")
+
+        self.assertEqual(page.sections()[:4], ["map", "commands", "skills", "agents"])
+        table = page.find("section", id="commands")[0].text
+        self.assertIn("CommandUses", table)
+        self.assertIn("order", table)
+        self.assertIn("Commands1", "".join(page.find("dl", cls="facts")[0].text.split()))
+
+    def test_a_plugin_with_only_commands_is_not_said_to_be_empty(self):
+        page = read_page(
+            self.build({PLUGIN: manifest("cafe"), "commands/go.md": "x"}), "plugins/cafe.html"
+        )
+
+        self.assertNotIn("no skills or agents", page.text())
+        self.assertEqual(page.sections(), ["map", "commands"])
 
 
 if __name__ == "__main__":

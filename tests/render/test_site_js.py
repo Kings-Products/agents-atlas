@@ -537,5 +537,49 @@ class HostileBrowserTests(unittest.TestCase):
         self.assertEqual(set(out["rail"]), {0})
 
 
+COMMAND_TREE_SCRIPT = """
+document.querySelector('[data-tree]').click();
+out.labels = [...document.querySelectorAll('.tree-label')].map((l) => l.textContent.trim());
+out.items = [...document.querySelectorAll('.tree a.ref')].map((a) => a.className);
+"""
+COMMAND_FILTER_SCRIPT = """
+document.querySelector('[data-filter-toggle]').click();
+document.querySelector('[data-pick=kind][data-value=command]').click();
+out.shown = [...document.querySelectorAll('[data-row]')]
+  .filter((row) => row.offsetParent !== null).map((row) => row.dataset.row);
+"""
+
+
+@needs_chrome
+class CommandBrowserTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.site = self.build(
+            {
+                MARKETPLACE: marketplace(
+                    {"name": "cafe", "source": "./cafe"}, {"name": "far", "source": "./far"}
+                ),
+                "cafe/.claude-plugin/plugin.json": manifest("cafe"),
+                "cafe/commands/order.md": "x",
+                "cafe/skills/brew/SKILL.md": skill("brew"),
+                "far/.claude-plugin/plugin.json": manifest("far"),
+                "far/agents/grinder.md": agent(),
+            }
+        )
+
+    def test_the_sidebar_fills_in_the_commands_of_another_plugin_first(self):
+        out = run_page(CHROME, self.site / "plugins/far.html", COMMAND_TREE_SCRIPT)
+
+        self.assertNotIn("error", out)
+        self.assertEqual(out["labels"][:2], ["Commands 1", "Skills 1"])
+        self.assertIn("ref command", out["items"])
+
+    def test_the_filter_of_home_keeps_the_commands(self):
+        out = run_page(CHROME, self.site / "index.html", COMMAND_FILTER_SCRIPT)
+
+        self.assertNotIn("error", out)
+        self.assertEqual(out["shown"], ["commands/order.html"])
+
+
 if __name__ == "__main__":
     unittest.main()

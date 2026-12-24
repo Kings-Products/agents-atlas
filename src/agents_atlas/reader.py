@@ -66,6 +66,7 @@ def read_repository(
             if item.kind is PluginKind.FOLDER and not items.skills:
                 continue
             plugin.skills, plugin.agents, plugin.evals = items.skills, items.agents, items.evals
+            plugin.slash_commands = items.slash_commands
             plugin.updated = dates.get(item.folder)
             where = item.tree.root
             plugin.ref = model.ref if where == root else _gitinfo.commit_sha(where)

@@ -3,6 +3,7 @@ import unittest
 
 from helpers import MARKETPLACE, marketplace
 from render.support import (
+    COMMAND_FILES,
     FULL_FILES,
     LOOSE_FILES,
     MIXED_FILES,
@@ -99,6 +100,29 @@ class EmptyMarketplaceShellTests(SiteCase):
 
         self.assertEqual(page.find("ul", cls="tree"), [])
         self.assertEqual(page.find("nav", aria_label="Plugins"), [])
+
+
+class CommandShellTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.site = self.build(COMMAND_FILES)
+
+    def text(self, path):
+        return (self.site / path).read_text(encoding="utf-8")
+
+    def test_the_tree_of_a_page_lists_its_commands(self):
+        page = read_page(self.site, "commands/order.html")
+
+        self.assertIn("Commands 1", " ".join(page.find("li", cls="tree-plugin")[0].text.split()))
+
+    def test_only_a_site_with_commands_has_their_icon(self):
+        self.assertIn('<symbol id="i-command"', self.text("index.html"))
+
+        (self.root / "commands/order.md").unlink()
+        files = {k: v for k, v in COMMAND_FILES.items() if not k.startswith("commands/")}
+        self.site = self.build(files)
+
+        self.assertNotIn('id="i-command"', self.text("index.html"))
 
 
 if __name__ == "__main__":
