@@ -104,12 +104,19 @@ class UncalledAgentTests(SiteCase):
         site = self.build({PLUGIN: manifest("solo"), "agents/a.md": agent("a"), **files})
         pages = [read_page(site, path).text() for path in ("index.html", "plugins/solo.html")]
         return [
-            next(said for said in ("Nothing calls it", "No skill calls it") if said in text)
+            next(
+                said
+                for said in ("Nothing calls it", "No skill calls it", "No command calls it")
+                if said in text
+            )
             for text in pages
         ]
 
     def test_a_site_of_agents_only_names_no_skill(self):
         self.assertEqual(self.said({}), ["Nothing calls it"] * 2)
+
+    def test_a_site_of_commands_and_agents_says_that_no_command_calls_it(self):
+        self.assertEqual(self.said({"commands/go.md": skill("go")}), ["No command calls it"] * 2)
 
     def test_a_site_with_skills_says_that_no_skill_calls_it(self):
         self.assertEqual(self.said({"skills/s/SKILL.md": skill("s")}), ["No skill calls it"] * 2)

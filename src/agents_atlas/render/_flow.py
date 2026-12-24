@@ -552,7 +552,8 @@ def _graph(ctx: SiteContext, links: PageLinks, plugin: Plugin, prefix: str, show
 
 def _lone(columns: dict[str, list[ItemRef | str]]) -> bool:
     """Whether agents are all there is to draw."""
-    return not (columns[_SCRIPTS] or columns[_SKILLS])
+    # Only skills and commands run scripts, so this column empty means no script either.
+    return not columns[_SKILLS]
 
 
 def _columns(

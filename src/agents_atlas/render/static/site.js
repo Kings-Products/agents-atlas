@@ -29,19 +29,21 @@
 
   /* The button that shows the rest of a list, or only its start again; null for a short list.
      Rows are left out with the class `over`, so that `hidden` stays the filters' own. `keep` names
-     a row that is never left out. `whole(true)` shows every row and no button, for a filter. */
-  function shorten(list, rows, keep = () => false) {
+     a row that is never left out. `whole(true)` shows every row and no button, for a filter.
+     `kind` ends the spoken name of a button that has no heading to tell it from its neighbours. */
+  function shorten(list, rows, keep = () => false, kind = '') {
     if (rows.length <= MANY) return null;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn';
-    list.id = list.id || `long${++shortened}`;
+    list.id = `long${++shortened}`;
     button.setAttribute('aria-controls', list.id);
     let all = false, filtered = false;
     const draw = () => {
       rows.forEach((row, n) => row.classList.toggle('over', !all && !filtered && n >= FIRST && !keep(row)));
       button.hidden = filtered;
       button.textContent = all ? `Show first ${FIRST}` : `Show all ${rows.length}`;
+      if (kind) button.setAttribute('aria-label', `${button.textContent} ${kind}`);
       expanded(button, all);
     };
     button.addEventListener('click', () => {
@@ -107,8 +109,16 @@
     $$('.tree-label', list).forEach((label) => {
       const rows = [];
       for (let row = label.nextElementSibling; row && !row.matches('.tree-label'); row = row.nextElementSibling) rows.push(row);
-      const more = shorten(list, rows, (row) => Boolean($('[aria-current]', row)));
-      if (more) rows[rows.length - 1].after(inItem(more.button));
+      /* a list of its own for the button to control, only where there is one */
+      const group = document.createElement('ul');
+      const kind = label.firstChild.textContent.trim().toLowerCase();
+      const more = shorten(group, rows, (row) => Boolean($('[aria-current]', row)), kind);
+      if (!more) return;
+      const item = document.createElement('li');
+      item.append(group);
+      label.after(item);
+      group.append(...rows);
+      item.after(inItem(more.button));
     });
   }
   $$('.tree-plugin > ul').forEach(shortTree);

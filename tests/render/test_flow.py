@@ -956,11 +956,11 @@ class SkillFolderFlowTests(SiteCase):
 
 
 class AgentsOnlyDrawingTests(SiteCase):
-    def drawing(self, files: dict[str, str]):
-        # Each agent mentions the next, and the first and last are far apart.
+    def drawing(self, files: dict[str, str], count: int = 12):
+        # Each agent mentions the next, and some of them stand far apart.
         agents = {
-            f"agents/step-{n}.md": agent(f"step-{n}", body=f"See `step-{(n + 1) % 12}`.\n")
-            for n in range(12)
+            f"agents/step-{n}.md": agent(f"step-{n}", body=f"See `step-{(n + 1) % count}`.\n")
+            for n in range(count)
         }
         site = self.build({PLUGIN: manifest("solo"), **agents, **files})
         return read_page(site, "plugins/solo.html")
@@ -977,7 +977,11 @@ class AgentsOnlyDrawingTests(SiteCase):
         self.assertIn("--left:6.729%", column.attrs["style"])
         self.assertIn("--narrow-left:3.288%", column.attrs["style"])
         self.assertGreater(max(self.reach(page)), 300)
-        self.assertLessEqual(max(self.reach(page)), 600)
+
+    def test_a_line_between_agents_very_far_apart_reaches_no_further_than_the_cap(self):
+        page = self.drawing({}, count=24)
+
+        self.assertEqual(max(self.reach(page)), 600)
 
     def test_beside_skills_the_agents_stay_at_the_right(self):
         page = self.drawing({"skills/s/SKILL.md": skill("s", body="Call the `step-0` agent.\n")})

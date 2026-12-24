@@ -33,7 +33,9 @@
 html { scrollbar-gutter: stable; scroll-padding-top: var(--anchor); -webkit-text-size-adjust: 100%; color-scheme: light; }
 html[data-theme=dark] { color-scheme: dark; }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-body)/1.6 var(--font); overflow-wrap: break-word; }
-[hidden], .over { display: none !important; }
+[hidden] { display: none !important; }
+/* on the screen only: paper has no button to show the rows a long list leaves out */
+@media screen { .over { display: none !important; } }
 h1, h2, h3, h4, h5, h6, p, ul, ol, dl, dd, blockquote, pre { margin: 0; }
 ul, ol { padding: 0; }
 nav ul, nav ol, .evidence, .steps, .files ul, .legend-list, .hits, .text-toc ol { list-style: none; }
@@ -117,6 +119,8 @@ section > .result:not(:empty) { margin-bottom: var(--s3); }
 section > .more { margin-top: var(--s3); }
 .flist > .more { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: var(--s3); }
 .tree .more { padding: var(--s1) 8px; }
+.tree ul ul { padding: 0; }
+@media print { .more, .list-find { display: none !important; } }
 
 /* page */
 .wide, .doc { max-width: var(--page); margin-inline: auto; }
@@ -160,7 +164,8 @@ q { quotes: "“" "”"; }
 table { border-collapse: collapse; width: 100%; font-size: var(--t-ui); line-height: 1.5; }
 th { text-align: left; font-size: var(--t-small); font-weight: var(--w-strong); color: var(--muted); background: var(--panel); white-space: nowrap; }
 th, td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid var(--line); }
-tbody tr:last-child td, tbody tr:has(+ .over) td { border-bottom: 0; }
+tbody tr:last-child td { border-bottom: 0; }
+@media screen { tbody tr:has(+ .over) td { border-bottom: 0; } }
 .list td p { color: var(--soft); font-size: var(--t-small); max-width: 52ch; margin-top: 2px; }
 .list td:first-child .ref { font-weight: var(--w-strong); }
 .list td:last-child, .list .model { white-space: nowrap; }
@@ -269,7 +274,8 @@ details[open] > summary .i-chevron, [aria-expanded=true] > .i-chevron { transfor
   .list table, .list tbody, .list tr, .list td { display: block; min-width: 0; }
   .list thead { display: none; }
   .list tr { padding: 10px 14px; border-bottom: 1px solid var(--line); }
-  .list tr:last-child, .list tr:has(+ .over) { border-bottom: 0; }
+  .list tr:last-child { border-bottom: 0; }
+  @media screen { .list tr:has(+ .over) { border-bottom: 0; } }
   .list td { border: 0; padding: 3px 0; }
   .list td:last-child, .list .model { white-space: normal; }
   .legend-row { grid-template-columns: 36px minmax(0, 1fr); }
