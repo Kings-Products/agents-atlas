@@ -20,7 +20,7 @@ from ._options import SiteOptions
 from ._output import prepare_output, publish
 from ._plugin_page import build_plugin_page
 from ._search import write_search_data
-from ._shell import build_shell
+from ._shell import TreeCache, build_shell
 
 
 class _SiteWriter:
@@ -31,6 +31,7 @@ class _SiteWriter:
         self._output = output
         self._stylesheets = stylesheets
         self._env: Environment = create_environment()
+        self._trees = TreeCache(ctx, self._env)
         self.written: list[str] = []
 
     def write(
@@ -43,7 +44,8 @@ class _SiteWriter:
         open_plugin: str | None = None,
     ) -> None:
         """Render one page at the path of `links`."""
-        shell = build_shell(self._ctx, links, self._stylesheets, title, description, open_plugin)
+        tree = self._trees.tree(links, open_plugin)
+        shell = build_shell(self._ctx, links, self._stylesheets, title, description, tree)
         html = self._env.get_template(template).render(shell=shell, page=page)
         target = self._output / links.here
         target.parent.mkdir(parents=True, exist_ok=True)

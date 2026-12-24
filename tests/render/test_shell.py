@@ -1,7 +1,9 @@
 import re
 import unittest
+from unittest import mock
 
-from helpers import MARKETPLACE, marketplace
+from agents_atlas.render import _shell
+from helpers import MARKETPLACE, PLUGIN, manifest, marketplace, skill
 from render.support import (
     COMMAND_FILES,
     FULL_FILES,
@@ -37,6 +39,24 @@ class ShellTests(SiteCase):
 
         self.assertEqual([e.attrs["href"] for e in current], ["cafe.html"])
 
+    def test_every_page_of_the_tree_marks_its_own_link_and_no_other(self):
+        for path in sorted(p for p in self.site.rglob("*.html") if p.parent != self.site):
+            with self.subTest(page=path.name):
+                page = read_page(self.site, str(path.relative_to(self.site)))
+
+                current = page.find("a", aria_current="page")
+
+                self.assertEqual([e.attrs["href"] for e in current], [path.name])
+
+    def test_the_current_page_is_marked_under_a_base_url_that_html_escapes(self):
+        site = self.build(FULL_FILES, base_url="https://example.com/a&b")
+
+        current = read_page(site, "skills/taste.html").find("a", aria_current="page")
+
+        self.assertEqual(
+            [e.attrs["href"] for e in current], ["https://example.com/a&b/skills/taste.html"]
+        )
+
     def test_the_title_and_footer_name_the_site_and_its_repository(self):
         home = read_page(self.site, "index.html")
         page = read_page(self.site, "skills/taste.html")
@@ -58,6 +78,18 @@ class ShellTests(SiteCase):
         links = read_page(self.site, "skills/taste.html").find("link", rel="icon")
 
         self.assertEqual([link.attrs["href"] for link in links], ["../assets/favicon.svg"])
+
+
+class TreeCacheTests(SiteCase):
+    def test_the_tree_is_drawn_once_for_the_pages_of_one_folder_and_plugin(self):
+        files = {PLUGIN: manifest("cafe")}
+        files |= {f"skills/s{n}/SKILL.md": skill(f"s{n}") for n in range(5)}
+
+        with mock.patch.object(_shell, "_tree_plugin", wraps=_shell._tree_plugin) as drawn:
+            self.build(files)
+
+        # The pages of the root, the plugin's page and the pages of its five skills.
+        self.assertEqual(drawn.call_count, 3)
 
 
 class SkillFolderShellTests(SiteCase):

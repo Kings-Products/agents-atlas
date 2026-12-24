@@ -275,7 +275,12 @@ def find_relations(documents: list[Document]) -> list[Relation]:
         sources.append(_Source(document, frozenset(others), slash_names))
     relations = []
     for source in sources:
+        text, name = source.text, source.ref.name
         for target in sources:
+            # Nothing relates two items that do not name each other. Most pairs do not, and there
+            # is one for every two items: asking here costs a fraction of a call of `_relation`.
+            if target.ref.name not in text and name not in target.description:
+                continue
             if source.ref == target.ref:
                 continue
             relation = _relation(source, target)
@@ -291,11 +296,8 @@ def _key(ref: ItemRef) -> tuple[str, str, str]:
 def _relation(source: _Source, target: _Source) -> Relation | None:
     local = source.ref.plugin == target.ref.plugin
     name = target.ref.name
-    # Cheap tests first: most pairs share no name, and the patterns cost much more.
     namespace = target.document.namespace
     if not local and (namespace is None or f"{namespace}:{name}" not in source.text):
-        return None
-    if name not in source.text and source.ref.name not in target.description:
         return None
     mentions = list(_mentions(source, target, local))
     handing = list(_handing(source, target, local))

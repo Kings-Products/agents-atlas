@@ -1,5 +1,10 @@
 """The frame of a page: title, assets, sidebar tree and footer."""
 
+import posixpath
+
+from jinja2 import Environment
+from markupsafe import Markup, escape
+
 from ..model import ItemRef, Plugin
 from ._assets import FAVICON, FLOW_JS, SITE_JS
 from ._context import SiteContext
@@ -27,13 +32,52 @@ from ._views import (
 )
 
 
+class TreeCache:
+    """The list of plugins of the sidebar, drawn once for every folder of pages and open plugin.
+
+    The list of a plugin with many items is most of each of its pages, so drawing it again for
+    each would make the time of a build grow with the square of the number of items. Pages of one
+    folder have the same links, and differ only in the one marked as current. Only the lists of
+    the last open plugin are kept: its pages are written one after the other, and keeping every
+    list would fill the memory on a site with many plugins.
+    """
+
+    def __init__(self, ctx: SiteContext, env: Environment) -> None:
+        self._ctx = ctx
+        self._template = env.get_template("partials/tree.html")
+        self._open: str | None = None
+        self._drawn: dict[str, str] = {}
+        """By folder of the pages."""
+
+    def tree(self, links: PageLinks, open_plugin: str | None) -> Markup:
+        """The list as the page of `links` shows it.
+
+        Args:
+            links: Link builder of the page.
+            open_plugin: Plugin whose items are listed, if the page is one of its own.
+        """
+        plugins = self._ctx.model.plugins
+        if not plugins:
+            return Markup()
+        if open_plugin != self._open:
+            self._open = open_plugin
+            self._drawn.clear()
+        key = posixpath.dirname(links.here)
+        if key not in self._drawn:
+            found = [_tree_plugin(self._ctx, links, plugin, open_plugin) for plugin in plugins]
+            self._drawn[key] = self._template.render(tree=found)
+        # Each page has one link in the list at most, and no text can write an attribute.
+        here = f'href="{escape(links.to(links.here))}"'
+        return Markup(self._drawn[key].replace(f"{here}>", f'{here} aria-current="page">', 1))
+
+
 def build_shell(
     ctx: SiteContext,
     links: PageLinks,
     stylesheets: list[str],
     title: str | None,
     description: str,
-    open_plugin: str | None,
+    tree: Markup,
 ) -> Shell:
     """Build the frame of one page.
 
@@ -43,7 +87,7 @@ def build_shell(
         stylesheets: Names of the sheets in the assets folder.
         title: Name of the page, or None on Home.
         description: For the `description` meta tag.
-        open_plugin: Plugin whose items the sidebar shows, if the page is one of its own.
+        tree: The list of plugins of the sidebar, from `TreeCache`.
     """
     model = ctx.model
     icon = ctx.options.icon
@@ -72,7 +116,7 @@ def build_shell(
         icons=links.to(ICONS_PATH),
         current=links.here,
         tree_label=label,
-        tree=[_tree_plugin(ctx, links, plugin, open_plugin) for plugin in model.plugins],
+        tree=tree,
         footer=", ".join(filter(None, [model.marketplace and model.marketplace.name, count])),
         repository=_repository(ctx),
         guides=links.to(GUIDES_PATH) if ctx.guides else None,
@@ -106,19 +150,16 @@ def _guide_tree(ctx: SiteContext, links: PageLinks) -> list[GuideTree] | None:
 def _tree_plugin(
     ctx: SiteContext, links: PageLinks, plugin: Plugin, open_plugin: str | None
 ) -> TreePlugin:
-    path = ctx.pages.plugin(plugin.name)
     is_open = plugin.name == open_plugin
     groups = []
     for kind, found in plugin.by_kind():
         if not (is_open and found):
             continue
-        refs = [ItemRef(plugin.name, kind, data.name) for data in found]
-        items = [(ref(ctx, links, one), ctx.pages.item(one) == links.here) for one in refs]
+        items = [ref(ctx, links, ItemRef(plugin.name, kind, data.name)) for data in found]
         groups.append(TreeGroup(f"{kind.capitalize()}s", items))
     return TreePlugin(
         ref=plugin_ref(links, plugin),
-        path=path,
-        current=path == links.here,
+        path=ctx.pages.plugin(plugin.name),
         open=is_open,
         has_items=any(found for _, found in plugin.by_kind()),
         groups=groups,
