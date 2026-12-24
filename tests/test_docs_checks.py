@@ -82,6 +82,13 @@ class BuiltSiteTests(RepoCase):
         with self.assertRaisesRegex(DocsError, "features/gone"):
             check_site_links([self.root / "README.md"], "https://site.test/", site)
 
+    def test_a_link_of_the_readme_to_a_missing_heading_is_refused(self):
+        _, site = self.built()
+        self.write({"README.md": "[a](https://site.test/features/evals/#gone)\n"})
+
+        with self.assertRaisesRegex(DocsError, "#gone"):
+            check_site_links([self.root / "README.md"], "https://site.test/", site)
+
 
 URL = "https://site.test/"
 DESCRIBEDBY = '<link rel="describedby" href="../../llms.txt">'
