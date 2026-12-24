@@ -974,6 +974,8 @@ class FlowWithoutOneKindTests(SiteCase):
 
         self.assertIn("There is no skill or agent to draw.", page.text())
         self.assertEqual(page.find("ul", cls="legend"), [])
+        self.assertEqual(page.find("input", data_flow_q=""), [])
+        self.assertNotIn("Click a name", page.text())
 
     def test_a_header_without_agents_counts_the_skills_only(self):
         self.assertIn("solo2 skills", self.header(SKILLS_ONLY_FILES).text)

@@ -409,6 +409,16 @@ MIXED_FILES = {
 }
 
 
+COMMANDS_ONLY_FILES = {
+    MARKETPLACE: marketplace(
+        {"name": "solo", "source": "./solo"}, {"name": "hollow", "source": "./hollow"}, name="shop"
+    ),
+    "solo/.claude-plugin/plugin.json": manifest("solo"),
+    "solo/commands/go.md": "Then run /solo:stop.\n",
+    "solo/commands/stop.md": "Stops.\n",
+    "hollow/.claude-plugin/plugin.json": manifest("hollow"),
+}
+
 COMMAND_FILES = {
     "agents-atlas.yml": "commands:\n  - prefix: kit\n    repository: acme/scripts\n",
     PLUGIN: manifest("cafe"),

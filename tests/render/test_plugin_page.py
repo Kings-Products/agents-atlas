@@ -88,31 +88,40 @@ class SkillFolderPageTests(SiteCase):
         self.assertNotIn("claude plugin", self.page.text())
 
     def test_the_legend_of_its_map_names_an_agent_only_when_one_is_drawn(self):
-        legend = self.page.find("ul", cls="legend")[0].text
-        self.root = self.tmp / "other"
-        self.root.mkdir()
-        site = self.build(
-            {
-                **MIXED_FILES,
-                "skills/brew/SKILL.md": skill("brew", body="Call the `grinder` agent.\n"),
-                "templates/card-grid/SKILL.md": skill(
-                    "card-grid", body="subagent_type: cafe:grinder\n"
-                ),
-            }
-        )
-        calling = read_page(site, "folders/Design-templates.html")
-        plugin = read_page(site, "plugins/cafe.html")
+        def legend(root, files, path):
+            self.root = self.tmp / root
+            self.root.mkdir()
+            return read_page(self.build(files), path).find("ul", cls="legend")[0].text
 
-        self.assertIn("Skill", legend)
-        self.assertNotIn("Agent", legend)
-        self.assertIn("Agent", calling.find("ul", cls="legend")[0].text)
-        self.assertIn("Agent", plugin.find("ul", cls="legend")[0].text)
+        calls = {
+            **MIXED_FILES,
+            "skills/brew/SKILL.md": skill("brew", body="Call the `grinder` agent.\n"),
+            "templates/card-grid/SKILL.md": skill(
+                "card-grid", body="subagent_type: cafe:grinder\n"
+            ),
+        }
+
+        silent = legend("silent", MIXED_FILES, "folders/Design-templates.html")
+        calling = legend("calling", calls, "folders/Design-templates.html")
+        plugin = legend("plugin", calls, "plugins/cafe.html")
+
+        self.assertIn("Skill", silent)
+        self.assertNotIn("Agent", silent)
+        self.assertIn("Agent", calling)
+        self.assertIn("Agent", plugin)
 
     def test_it_points_at_the_folder_on_github_and_at_no_manifest(self):
         hrefs = self.page.hrefs()
 
         self.assertIn("https://github.com/acme/tools/tree/HEAD/templates", hrefs)
         self.assertEqual([href for href in hrefs if ".claude-plugin" in href], [])
+
+
+class MapLegendTests(SiteCase):
+    def test_a_plugin_with_scripts_has_them_in_the_legend_of_its_map(self):
+        page = read_page(self.build(RICH_FILES), "plugins/pack.html")
+
+        self.assertIn("Script", page.find("ul", cls="legend")[0].text)
 
 
 class PluginFactsTests(SiteCase):

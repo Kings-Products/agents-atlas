@@ -6,6 +6,7 @@ from agents_atlas.model import Marketplace, Model, Plugin
 from helpers import MARKETPLACE, PLUGIN, agent, manifest, marketplace, skill
 from render.support import (
     AGENTS_ONLY_FILES,
+    COMMANDS_ONLY_FILES,
     FULL_FILES,
     HOLLOW_FILES,
     LOOSE_FILES,
@@ -258,6 +259,55 @@ class ZeroCountTests(SiteCase):
 
     def test_a_site_with_empty_plugins_shows_no_zero(self):
         self.assert_no_zero(HOLLOW_FILES)
+
+
+class CommandsOnlyTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.site = self.build(COMMANDS_ONLY_FILES)
+
+    def page(self, path):
+        return read_page(self.site, path)
+
+    def text(self, path, tag, cls):
+        return " ".join(" ".join(e.text for e in self.page(path).find(tag, cls=cls)).split())
+
+    def test_home_counts_and_names_only_commands(self):
+        page = self.page("index.html")
+
+        self.assertEqual(self.text("index.html", "ul", "totals"), "2 plugins 2 commands")
+        self.assertEqual(page.find("button", data_pick="kind"), [])
+        self.assertIn("What each command of the shop marketplace does", page.text())
+        self.assertIn("Find a command", page.text())
+        self.assertNotIn("skill", self.text("index.html", "div", "home").lower())
+        self.assertNotIn("agent", self.text("index.html", "div", "home").lower())
+
+    def test_a_plugin_with_only_commands_is_not_empty_and_states_no_zero(self):
+        page = self.page("plugins/solo.html")
+
+        facts = "".join(self.text("plugins/solo.html", "dl", "facts").split())
+        self.assertEqual(facts, "Version1.0.0Commands2Marketplaceshop")
+        self.assertNotIn("has no", page.text())
+        self.assertEqual(page.sections(), ["install", "map", "commands"])
+
+    def test_an_empty_plugin_names_the_kinds_of_the_site(self):
+        self.assertIn("This plugin has no commands.", self.page("plugins/hollow.html").text())
+        self.assertIn("No commands", self.text("index.html", "span", "acc-count"))
+
+    def test_the_legends_and_icons_name_only_commands(self):
+        for path in ("flow.html", "plugins/solo.html"):
+            with self.subTest(path=path):
+                legend = self.text(path, "ul", "legend")
+                self.assertIn("Command", legend)
+                self.assertNotIn("Skill", legend)
+                self.assertNotIn("Agent", legend)
+        rows = [e.text for e in self.page("icons.html").find("li", cls="legend-row")]
+        self.assertEqual(len(rows), 2)
+        self.assertIn("A package of commands that is installed at once.", rows[0])
+
+    def test_flow_counts_only_the_commands(self):
+        self.assertIn("2 commands", self.text("flow.html", "header", "fhead"))
+        self.assertNotIn("skill", self.text("flow.html", "header", "fhead"))
 
 
 if __name__ == "__main__":
