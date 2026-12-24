@@ -295,6 +295,112 @@ class CallTextTests(RepoCase):
         )
 
 
+class SubagentTypeTests(RepoCase):
+    def relations(self, body: str, name: str = "grinder"):
+        self.write(
+            {
+                PLUGIN: manifest(),
+                "skills/brew/SKILL.md": skill(body=body),
+                f"agents/{name}.md": agent(name),
+            }
+        )
+        return self.read().relations
+
+    def kinds(self, body: str, name: str = "grinder") -> list[RelationKind]:
+        return [relation.kind for relation in self.relations(body, name)]
+
+    def across_plugins(self, body: str) -> list[tuple[str, str]]:
+        files = {
+            MARKETPLACE: marketplace(
+                {"name": "a", "source": "./a"}, {"name": "b", "source": "./b"}
+            ),
+            "a/skills/brew/SKILL.md": skill(body=body),
+            "b/agents/grinder.md": agent(),
+        }
+        return [(r.target.plugin, str(r.kind)) for r in self.read(files).relations]
+
+    def test_an_agent_given_as_a_subagent_type_is_a_call(self):
+        for body in (
+            '```\nAgent(subagent_type: "demo:grinder", prompt: "x")\n```\n',
+            '```\n  subagent_type="grinder",\n```\n',
+            '```json\n{"subagent_type": "grinder"}\n```\n',
+            "```yaml\nsubagent_type: grinder\n```\n",
+            "~~~\nsubagent_type = 'grinder'\n~~~\n",
+            'Use it with `subagent_type="grinder"`.\n',
+            '- `subagent_type`: "demo:grinder"\n',
+            "Launch one (subagent_type: `grinder`, model: `opus`).\n",
+            "| `subagent_type` | `demo:grinder` |\n",
+            "Set **subagent_type**: grinder.\n",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(self.kinds(body), [RelationKind.CALLS])
+
+    def test_a_subagent_type_is_evidence_with_its_line_and_step(self):
+        body = "`grinder`\n\n## 2. Grind\n\n```\nsubagent_type: grinder\n```\n"
+
+        found = self.relations(body)[0]
+
+        self.assertEqual(
+            (found.kind, found.line, found.excerpt, found.step.number),
+            (RelationKind.CALLS, 11, "subagent_type: grinder", "2"),
+        )
+
+    def test_a_subagent_type_wrapped_in_prose_points_at_the_line_of_the_name(self):
+        found = self.relations("Set subagent_type:\n`grinder`.\n")[0]
+
+        self.assertEqual((found.kind, found.line), (RelationKind.CALLS, 7))
+
+    def test_a_negated_subagent_type_in_prose_is_no_call(self):
+        for body in (
+            "Never use `subagent_type: grinder`.\n",
+            "Never set `subagent_type`: `grinder`.\n",
+            "Do not:\n- pass `subagent_type: grinder`\n",
+        ):
+            with self.subTest(body=body):
+                self.assertNotIn(RelationKind.CALLS, self.kinds(body))
+
+    def test_another_type_or_key_gives_nothing(self):
+        for body in (
+            "subagent_type: general-purpose\n",
+            "subagent_type: grinder-pro\n",
+            "subagent_type: demo:grinder:fine\n",
+            "subagent_type: other:grinder\n",
+            "subagent_type: grinder.md\n",
+            "subagent_type: the grinder\n",
+            "by_subagent_type: grinder\n",
+        ):
+            with self.subTest(body=body):
+                self.assertEqual(self.relations(f"```\n{body}```\n"), [])
+
+    def test_a_subagent_type_in_another_letter_case_is_no_call(self):
+        kinds = self.kinds("`grinder`\n\n```\nsubagent_type: Grinder\n```\n")
+
+        self.assertEqual(kinds, [RelationKind.MENTIONS])
+
+    def test_a_skill_is_never_the_target_of_a_subagent_type(self):
+        self.write(
+            {
+                PLUGIN: manifest(),
+                "skills/brew/SKILL.md": skill(body="`subagent_type: roast`\n"),
+                "skills/roast/SKILL.md": skill("roast"),
+            }
+        )
+
+        relations = self.read().relations
+
+        self.assertNotIn(RelationKind.CALLS, [r.kind for r in relations])
+
+    def test_another_plugin_is_typed_only_by_its_qualified_name(self):
+        found = self.across_plugins("`b:grinder`\n\n```\nsubagent_type: grinder\n```\n")
+
+        self.assertEqual(found, [("b", "mentions")])
+
+    def test_the_qualified_type_of_another_plugin_is_a_call(self):
+        found = self.across_plugins('```\nsubagent_type: "b:grinder"\n```\n')
+
+        self.assertEqual(found, [("b", "calls")])
+
+
 class ManyNamesTests(RepoCase):
     def test_items_that_all_name_each_other_are_read_in_time(self):
         names = [f"item-{number}" for number in range(200)]
