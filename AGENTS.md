@@ -214,7 +214,7 @@ builds the site from the wiki with Zensical into `build/docs-site` and checks it
 | `docs/assets/`, `docs/config.yml`, `docs/logo.svg` | Theme; `icon.svg` is the product icon at 24 px and up, `favicon.svg` the 16 px one |
 
 A new command, option or config key fails the build until its wiki page lists it. So does a page with
-no paragraph under its title: the first sentence of it describes the page in `llms.txt`. A text change goes
+no paragraph under its title: its first sentence describes the page in `llms.txt`. A text change goes
 in the wiki branch `pr-<number>` of its pull request.
 
 ## Releases

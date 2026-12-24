@@ -18,7 +18,13 @@ def _description(body: str, page: Page) -> str:
 
 
 def write_llms(
-    wiki: Path, site: Path, pages: list[Page], site_url: str, name: str, description: str
+    wiki: Path,
+    site: Path,
+    pages: list[Page],
+    site_url: str,
+    repo_url: str,
+    name: str,
+    description: str,
 ) -> None:
     """Writes the Markdown copy of every page, `llms.txt` and `llms-full.txt` into the site.
 
@@ -27,13 +33,15 @@ def write_llms(
         site: Folder of the built site.
         pages: The pages, in the order of the sidebar.
         site_url: Address of the site, ending in `/`.
+        repo_url: Address of the repository.
         name: Name of the product.
         description: What the product is.
 
     Raises:
         DocsError: If a page does not start with a paragraph under its title.
     """
-    index = [f"# {name}", "", f"> {description}"]
+    more = f"[All pages in one file]({site_url}llms-full.txt), [GitHub repository]({repo_url})."
+    index = [f"# {name}", "", f"> {description}", "", more]
     full = []
     section = None
     for page in pages:

@@ -20,9 +20,7 @@ def prose(text: str) -> str:
 
 def built_file(site: Path, path: str) -> Path:
     """The HTML file the site builds from the Markdown file at `path`."""
-    source = Path(path)
-    folder = source.parent if source.stem == "index" else source.with_suffix("")
-    return site / folder / "index.html"
+    return (site / copy_path(path)).with_suffix(".html")
 
 
 def _read(file: Path) -> str:
@@ -96,6 +94,12 @@ def check_site_links(files: list[Path], site_url: str, site: Path) -> None:
         raise DocsError(f"links to the site that lead nowhere: {', '.join(broken)}")
 
 
+def _has_anchor(file: Path, anchor: str) -> bool:
+    if file.suffix == ".html":
+        return f'id="{anchor}"' in _read(file)
+    return anchor in _github_anchors(_read(file))
+
+
 def check_text_copies(site: Path, site_url: str, pages: list[Page]) -> None:
     """Checks that `llms.txt`, `llms-full.txt` and the Markdown copies hold every page.
 
@@ -123,9 +127,7 @@ def check_text_copies(site: Path, site_url: str, pages: list[Page]) -> None:
                 target = address.removeprefix(site_url)
                 if not target or target.endswith("/"):
                     target += "index.html"
-                if (site / target).is_file() and (
-                    not anchor or anchor in _github_anchors(_read(site / target))
-                ):
+                if (site / target).is_file() and (not anchor or _has_anchor(site / target, anchor)):
                     continue
             elif re.match(r"[a-z][a-z+.-]*:", link):
                 continue

@@ -102,7 +102,8 @@ def _build() -> None:
     config = (_DOCS / "config.yml").read_text(encoding="utf-8")
     site_url = _setting(config, "site_url")
     name, description = _setting(config, "site_name"), _setting(config, "site_description")
-    write_llms(wiki, site, pages, site_url, name, description)
+    repo_url = _setting(config, "repo_url")
+    write_llms(wiki, site, pages, site_url, repo_url, name, description)
     checks.check_text_copies(site, site_url, pages)
     files = [_ROOT / "README.md", _ROOT / "CONTRIBUTING.md"]
     checks.check_site_links(files, site_url, site)

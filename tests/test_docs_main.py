@@ -59,7 +59,12 @@ class MainTests(RepoCase):
             code = main()
 
         self.assertEqual(code, 0)
-        self.assertIn("The keys.", (build / "docs-site" / "llms.txt").read_text(encoding="utf-8"))
+        index = (build / "docs-site" / "llms.txt").read_text(encoding="utf-8")
+        self.assertTrue(
+            index.startswith("# Agents Atlas\n\n> Generates a static reference documentation site")
+        )
+        self.assertIn("(https://github.com/Kings-Products/agents-atlas).", index)
+        self.assertIn("The keys.", index)
         check.assert_called_once()
 
     def test_a_problem_of_the_wiki_fails_with_its_reason(self):
