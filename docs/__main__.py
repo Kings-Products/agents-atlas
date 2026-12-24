@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from . import DocsError, checks
+from .llms import write_llms
 from .wiki import Anchor, Page, convert, navigation, read_sidebar
 
 WIKI_URL = "https://github.com/Kings-Products/agents-atlas.wiki.git"
@@ -81,6 +82,10 @@ def _build_site(build: Path, pages: list[Page]) -> None:
     raise DocsError(f"empty or incomplete pages after {_ATTEMPTS} builds: {', '.join(missing)}")
 
 
+def _setting(config: str, key: str) -> str:
+    return re.search(rf"^{key}: (.+)$", config, re.M)[1]
+
+
 def _build() -> None:
     _BUILD.mkdir(exist_ok=True)
     wiki = _wiki(_BUILD)
@@ -95,7 +100,10 @@ def _build() -> None:
     _build_site(_BUILD, pages)
     checks.check_anchors(anchors, _BUILD / "pages", site)
     config = (_DOCS / "config.yml").read_text(encoding="utf-8")
-    site_url = re.search(r"^site_url: (\S+)$", config, re.M)[1]
+    site_url = _setting(config, "site_url")
+    name, description = _setting(config, "site_name"), _setting(config, "site_description")
+    write_llms(wiki, site, pages, site_url, name, description)
+    checks.check_text_copies(site, site_url, pages)
     files = [_ROOT / "README.md", _ROOT / "CONTRIBUTING.md"]
     checks.check_site_links(files, site_url, site)
     print(f"Built {len(pages)} pages into {site}")

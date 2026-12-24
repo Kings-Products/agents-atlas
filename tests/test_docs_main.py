@@ -36,6 +36,32 @@ class PrepareTests(RepoCase):
 
 
 class MainTests(RepoCase):
+    def test_every_build_writes_the_text_copies_and_checks_them(self):
+        self.write(
+            {
+                "wiki/_Sidebar.md": "- [[CLI]]\n- [[Configuration]]\n",
+                "wiki/CLI.md": "# Command line\n\nThe options.\n",
+                "wiki/Configuration.md": "# Configuration\n\nThe keys.\n",
+            }
+        )
+        build = self.root / "build"
+
+        with (
+            mock.patch.dict(os.environ, {"DOCS_WIKI": str(self.root / "wiki")}),
+            mock.patch("docs.__main__._BUILD", build),
+            mock.patch("docs.__main__._build_site"),
+            mock.patch("docs.__main__.checks.check_command_options"),
+            mock.patch("docs.__main__.checks.check_config_keys"),
+            mock.patch("docs.__main__.checks.check_site_links"),
+            mock.patch("docs.__main__.checks.check_text_copies") as check,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            code = main()
+
+        self.assertEqual(code, 0)
+        self.assertIn("The keys.", (build / "docs-site" / "llms.txt").read_text(encoding="utf-8"))
+        check.assert_called_once()
+
     def test_a_problem_of_the_wiki_fails_with_its_reason(self):
         errors = io.StringIO()
 

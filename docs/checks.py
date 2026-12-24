@@ -8,7 +8,7 @@ from agents_atlas._config import FILE_KEYS, FOLDER_KEYS, GUIDES_KEYS, RULE_KEYS
 from agents_atlas.cli import build_parser
 
 from . import DocsError
-from .wiki import Anchor, Page
+from .wiki import Anchor, Page, copy_path
 
 _FENCE = re.compile(r"^( *)(`{3,}).*?^\1\2 *$", re.M | re.S)
 
@@ -94,6 +94,44 @@ def check_site_links(files: list[Path], site_url: str, site: Path) -> None:
                 broken.append(f"{file.name}: {match[0]}")
     if broken:
         raise DocsError(f"links to the site that lead nowhere: {', '.join(broken)}")
+
+
+def check_text_copies(site: Path, site_url: str, pages: list[Page]) -> None:
+    """Checks that `llms.txt`, `llms-full.txt` and the Markdown copies hold every page.
+
+    Raises:
+        DocsError: If a page is missing from one of them, or a link of theirs is relative or
+            points to a file or a heading of the site that does not exist.
+    """
+    index, full = _read(site / "llms.txt"), _read(site / "llms-full.txt")
+    broken = []
+    files = ["llms.txt", "llms-full.txt"]
+    for page in pages:
+        path = copy_path(page.path)
+        if not _read(site / path):
+            broken.append(f"{path} is missing")
+        if f"]({site_url}{path})" not in index:
+            broken.append(f"llms.txt misses {page.name}")
+        if f"\nAddress: {site_url}{path}\n" not in full:
+            broken.append(f"llms-full.txt misses {page.name}")
+        files.append(path)
+    for name in files:
+        text = re.sub(r"`[^`\n]*`", "", prose(_read(site / name)))
+        for link in re.findall(r"\]\(([^)\s]+)\)", text):
+            address, _, anchor = link.partition("#")
+            if address.startswith(site_url):
+                target = address.removeprefix(site_url)
+                if not target or target.endswith("/"):
+                    target += "index.html"
+                if (site / target).is_file() and (
+                    not anchor or anchor in _github_anchors(_read(site / target))
+                ):
+                    continue
+            elif re.match(r"[a-z][a-z+.-]*:", link):
+                continue
+            broken.append(f"{name}: {link}")
+    if broken:
+        raise DocsError(f"broken text copies: {', '.join(broken)}")
 
 
 def _section(markdown: str, heading: str, page: str) -> str:
