@@ -437,6 +437,24 @@ class StateBrowserTests(unittest.TestCase):
 
         self.assertGreaterEqual(out["gap"], 12)
 
+    def test_the_address_shows_the_mentions_of_a_page_that_starts_without_them(self):
+        pressed = (
+            "out.pressed = document.querySelector('[data-mentions]').getAttribute('aria-pressed');"
+        )
+        for site, asked, expected in (
+            (self.bare, "1", "true"),
+            (self.bare, "constructor", "false"),
+            (self.bare, "2", "false"),
+            (self.crowd, "constructor", "true"),
+            (self.crowd, "2", "true"),
+        ):
+            with self.subTest(asked=asked, starts=site is self.crowd):
+                address = f"history.replaceState(null, '', '#mentions={asked}')"
+
+                out = self.run_on(site, pressed, first_script=address)
+
+                self.assertEqual(out["pressed"], expected)
+
     def test_without_a_repository_the_script_makes_the_lines_buttons(self):
         out = self.run_on(self.bare, WITHOUT_REPOSITORY, width=1440)
 
@@ -607,6 +625,7 @@ def quiet() -> dict[str, str]:
             {"name": "lab", "source": "./lab"},
             {"name": "calm", "source": "./calm"},
             {"name": "far", "source": "./far"},
+            {"name": "big", "source": "./big"},
         ),
         "lab/.claude-plugin/plugin.json": manifest("lab"),
         "lab/skills/brew/SKILL.md": skill("brew", body="See `taste` and `far:roaster`.\n"),
@@ -618,6 +637,8 @@ def quiet() -> dict[str, str]:
         "calm/agents/napper.md": agent("napper"),
         "far/.claude-plugin/plugin.json": manifest("far"),
         "far/agents/roaster.md": agent("roaster"),
+        "big/.claude-plugin/plugin.json": manifest("big"),
+        **{f"big/agents/big-{n}.md": agent(f"big-{n}") for n in range(6)},
     }
 
 
@@ -668,6 +689,7 @@ const count = () => [...document.querySelectorAll('.lone [data-count]')].map((e)
 const state = () => ({
   folds: folds(), names: names(), count: count(), shownFolds: shown('.lone'), graphs: shown('[data-graph]'),
 });
+const click = (i) => document.querySelectorAll('.lone summary')[i].click();
 out.start = state();
 type('steam');
 out.file = state();
@@ -676,17 +698,25 @@ out.toggled = state();
 press('[data-mentions]');
 type('brew');
 out.row = state();
-type('napper');
-out.alone = state();
+type('big-3');
+out.closedFold = state();
 type('nothing at all');
 out.empty = [shown('[data-flow-empty]'), shown('.lone')];
 type('');
 out.cleared = state();
-document.querySelector('.lone summary').click();
-await wait(100);
 type('idle');
+click(0);
+press('[data-mentions]');
+out.shut = folds();
+type('idl');
+out.typed = folds();
+click(0);
 type('');
-out.kept = folds();
+out.keptShut = folds();
+click(2);
+type('big-2');
+type('');
+out.keptOpen = folds();
 """
 )
 
@@ -715,31 +745,40 @@ class QuietBrowserTests(unittest.TestCase):
         out = self.run_on(ROWS, width=1440, height=900)
 
         # The drawing view lists only the two plugins that have no line.
-        self.assertEqual(out["drawing"], [0, 2, 1])
-        self.assertEqual(out["withMentions"], [0, 3, 0])
-        self.assertEqual(out["without"], [1, 3, 0])
+        self.assertEqual(out["drawing"], [0, 3, 1])
+        self.assertEqual(out["withMentions"], [0, 4, 0])
+        self.assertEqual(out["without"], [1, 4, 0])
         self.assertEqual(out["noScript"], 0)
 
     def test_the_filter_finds_and_opens_the_items_with_no_link(self):
         out = self.run_on(LONE, width=1440, height=900)
 
         start = {
-            "folds": [False, False],
-            "names": [],
-            "count": ["2", "1"],
-            "shownFolds": 2,
-            "graphs": 3,
+            "folds": [True, True, False],
+            "names": ["idle", "sleeper", "napper"],
+            "count": ["2", "1", "6"],
+            "shownFolds": 3,
+            "graphs": 4,
         }
         self.assertEqual(out["start"], start)
-        found = {"folds": [True, False], "names": ["idle"], "count": ["1", "0"]}
-        self.assertEqual(out["file"], {**found, "shownFolds": 1, "graphs": 1})
+        self.assertEqual(out["file"]["names"], ["idle"])
+        self.assertEqual((out["file"]["shownFolds"], out["file"]["graphs"]), (1, 1))
+        self.assertEqual(out["file"]["count"][0], "1")
         self.assertEqual(out["toggled"], out["file"])
         self.assertEqual(out["row"]["shownFolds"], 0)
-        self.assertEqual(out["alone"]["names"], ["napper"])
-        self.assertEqual((out["alone"]["shownFolds"], out["alone"]["graphs"]), (1, 1))
+        self.assertEqual(out["closedFold"]["names"], ["big-3"])
+        self.assertEqual(out["closedFold"]["folds"], [True, True, True])
         self.assertEqual(out["empty"], [1, 0])
         self.assertEqual(out["cleared"], start)
-        self.assertEqual(out["kept"], [True, False])
+
+    def test_a_fold_the_person_closed_or_opened_stays_so(self):
+        out = self.run_on(LONE, width=1440, height=900)
+
+        # Toggling the mentions does not open it again, a new filter does.
+        self.assertEqual((out["shut"][0], out["typed"][0]), (False, True))
+        # Closed, opened and closed by the last click before the filter was cleared.
+        self.assertEqual(out["keptShut"], [False, True, False])
+        self.assertEqual(out["keptOpen"], [False, True, True])
 
 
 @needs_chrome

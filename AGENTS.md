@@ -103,8 +103,9 @@ icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the produ
   the page says so. Above `MAX_PLUGIN_CHIPS` plugins the filter is a `<select>`.
 - Where calls are few (`FEW_CALLS`) the Flow page, or the Map of a plugin, starts with its mentions
   shown; the server renders that state and `flow.js` reads it from the button.
-- An item with no call, mention or script, from it or to it, is named in a closed fold of its plugin
-  instead of having a row. The toggle of the mentions never moves an item in or out of it.
+- An item with no call, mention or script, from it or to it, is named in a fold of its plugin instead
+  of having a row; the fold starts open up to `MAX_OPEN_UNLINKED` names. The toggle of the mentions
+  never moves an item in or out of it, nor opens it: only a new filter does, and the person.
 - A row never states that an item calls nothing while something else in it says more: who reaches
   the item, or the mentions it lists. A plugin with no line at all has no drawing, only its list.
 - Every line of a drawing has an entry in the list with the same information, and can be reached by

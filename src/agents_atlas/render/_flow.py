@@ -37,6 +37,9 @@ MAX_COLUMN = 60
 MAX_LINES = 250
 """A block with a longer column or more lines is only listed: its drawing could not be followed."""
 MAX_PLUGIN_CHIPS = 12
+MAX_OPEN_UNLINKED = 5
+"""A fold of the items with no link starts open up to this many names: so few are not worth a
+click."""
 FEW_CALLS = 5
 """A page starts with its mentions shown when its calls are fewer than one in this many of the calls
 and mentions between items: a drawing of the calls alone would look empty."""
@@ -209,6 +212,11 @@ class Graph:
         """Whether there is no line to draw, so that the plugin is only listed."""
         return not self.columns and self.too_big is None
 
+    @property
+    def unlinked_open(self) -> bool:
+        """Whether the fold of the items with no link starts open."""
+        return len(self.unlinked) <= MAX_OPEN_UNLINKED
+
 
 @dataclass(frozen=True, slots=True)
 class Block:
@@ -324,8 +332,8 @@ def _starts_with_mentions(ctx: SiteContext, sources: list[ItemRef]) -> bool:
     """Whether the calls of those items are too few to be shown without their mentions."""
     calls = mentions = 0
     for source in sources:
-        calls += len({r.target for r in ctx.calls(source)})
-        mentions += len({r.target for r in ctx.mentions(source)})
+        calls += len(ctx.calls(source))
+        mentions += len(ctx.mentions(source))
     return calls * FEW_CALLS < calls + mentions
 
 
@@ -763,11 +771,9 @@ def _rows(
 def _reached(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Reached | None:
     """How many call an item, or mention it when none does."""
     verb, relations = "Called by", ctx.callers(target)
-    section = SectionId.CALLED_BY if target.kind == ItemKind.AGENT else SectionId.USED_BY
     if not relations:
         verb, relations = "Mentioned by", ctx.mentioned_by(target)
-        section = SectionId.USED_BY
     if not relations:
         return None
     count = len({relation.source for relation in relations})
-    return Reached(f"{verb} {count}", f"{links.item(target)}#{section}")
+    return Reached(f"{verb} {count}", f"{links.item(target)}#{SectionId.USED_BY}")

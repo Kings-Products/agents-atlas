@@ -226,6 +226,12 @@ class MentionStartTests(SiteCase):
             (button,) = [b for b in page.find("button") if "data-mentions" in b.attrs]
             self.assertEqual(button.attrs["aria-pressed"], "false")
 
+    def test_every_call_of_an_item_counts(self):
+        flow, _ = self.pages(mentioning(mentions=8, calls=2))
+
+        (body,) = flow.find("body")
+        self.assertNotIn("flow-mentions", body.classes)
+
     def test_a_script_does_not_count_as_a_call(self):
         files = {
             "agents-atlas.yml": CONFIG,
@@ -358,15 +364,23 @@ class UnlinkedTests(SiteCase):
         self.assertEqual(page.find("li", cls="lrow"), [])
         self.assertEqual(len(page.find("li", cls="lone")), 1)
 
-    def test_the_fold_is_closed_and_links_each_name(self):
+    def test_the_fold_counts_and_links_each_name(self):
         site = self.site()
         page = read_page(site, "plugins/lab.html")
 
         (lone,) = page.find("li", cls="lone")
         self.assertIn("2 with no links", " ".join(lone.text.split()))
-        self.assertNotIn("open", page.find("details")[-1].attrs)
         self.assertEqual(broken_links(site), [])
         self.assertIn("../agents/idle.html", page.hrefs())
+
+    def test_a_fold_starts_open_only_up_to_a_few_names(self):
+        for count, starts_open in ((5, True), (6, False)):
+            with self.subTest(count=count):
+                page = read_page(self.build(many(skills=count)), "plugins/solo.html")
+
+                self.assertIn(f"{count} with no links", page.text())
+                (details,) = page.find("details")
+                self.assertEqual("open" in details.attrs, starts_open)
 
     def test_the_files_of_a_folded_skill_are_still_found_and_opened(self):
         page = read_page(self.site(), "flow.html")
@@ -383,7 +397,7 @@ class RowSentenceTests(SiteCase):
             {
                 PLUGIN: manifest("solo"),
                 "skills/brew/SKILL.md": skill("brew", body="Call the `busy` agent. See `told`.\n"),
-                "skills/pour/SKILL.md": skill("pour", body="See `told` and `heard`.\n"),
+                "skills/pour/SKILL.md": skill("pour", body="See `told`, `heard` and `both`.\n"),
                 "skills/heard/SKILL.md": skill("heard"),
                 "skills/asked/SKILL.md": skill("asked", "Called by the brew skill."),
                 "agents/busy.md": agent("busy"),
@@ -403,6 +417,10 @@ class RowSentenceTests(SiteCase):
         self.assertIn("agents/told.html#used-by", self.hrefs)
         self.assertIn("skills/heard.html#used-by", self.hrefs)
 
+    def test_a_row_that_mentions_and_is_mentioned_says_it_calls_nothing(self):
+        self.assertTrue(self.rows["both"].startswith("both Calls nothing Only mentions"))
+        self.assertNotIn("Mentioned by", self.rows["both"])
+
     def test_a_skill_only_called_says_by_how_many(self):
         self.assertEqual(self.rows["asked"], "asked Called by 1")
         self.assertIn("skills/asked.html#used-by", self.hrefs)
@@ -418,21 +436,6 @@ class RowSentenceTests(SiteCase):
         self.assertEqual(
             sorted(p.text for p in marked), ["Calls no agent or script", "Calls nothing"]
         )
-
-    def test_an_agent_only_called_by_count_links_the_callers_of_its_page(self):
-        context = self.context(
-            {
-                PLUGIN: manifest("solo"),
-                "skills/brew/SKILL.md": skill("brew", body="Call the `busy` agent.\n"),
-                "agents/busy.md": agent("busy"),
-            }
-        )
-        links = context.links("flow.html")
-        (busy,) = [r for r in context.items if r.name == "busy"]
-
-        found = _flow._reached(context, links, busy)
-
-        self.assertEqual((found.text, found.href), ("Called by 1", "agents/busy.html#called-by"))
 
 
 class LinelessTests(SiteCase):

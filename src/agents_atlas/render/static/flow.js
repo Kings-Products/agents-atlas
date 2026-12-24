@@ -198,9 +198,13 @@
     why.hidden = !names.length;
     why.textContent = names.length ? `Matches ${names.join(', ')}, which it only mentions` : '';
   }
-  /* The fold of the items with no link opens when the filter finds one in it, and closes again when
-     the filter is cleared, unless it was already open. Says whether any of them is left. */
-  function filterUnlinked(graph, query, named) {
+  /* The state a fold of items with no link goes back to: how the page starts it, until the person
+     opens or closes it. */
+  $$('.lone details').forEach((details) => { details.dataset.rest = String(details.open); });
+  let searched = '';
+  /* A new filter opens the fold it finds an item in, and clearing the filter puts it back. Anything
+     else that filters again leaves it alone. Says whether any of its items is left. */
+  function filterUnlinked(graph, query, named, changed) {
     const lone = $('.lone', graph);
     if (!lone) return false;
     const details = $('details', lone), items = $$('li', lone);
@@ -208,17 +212,14 @@
     const left = items.filter((item) => !item.hidden).length;
     lone.hidden = !left;
     $('[data-count]', lone).textContent = left;
-    if (query && left && !details.open) {
-      details.open = true;
-      details.dataset.found = '';
-    } else if (!query && 'found' in details.dataset) {
-      details.open = false;
-      details.removeAttribute('data-found');
-    }
+    if (changed && !query) details.open = details.dataset.rest === 'true';
+    else if (changed && left) details.open = true;
     return left > 0;
   }
   function filter() {
     const query = fold(state.q.trim());
+    const changed = query !== searched;
+    searched = query;
     let any = false;
     graphs.forEach((graph) => {
       const name = graph.dataset.graph;
@@ -240,7 +241,7 @@
         row.hidden = !own && !mentioned.length;
         showWhy(row, state.mentions ? [] : mentioned);
       });
-      const unlinked = filterUnlinked(graph, query, named);
+      const unlinked = filterUnlinked(graph, query, named, changed);
       const drawing = $('.fscroll', graph);
       const drawn = drawing && getComputedStyle(drawing).display !== 'none';
       const left = drawn ? keep.size > 0 : unlinked || rows.some((row) => !row.hidden);
@@ -270,8 +271,9 @@
     state.q = search ? (found.get('q') || '').slice(0, 200) : '';
     state.plugin = names.includes(plugin) && (select || $('[data-flow-plugin]')) ? plugin : '';
     state.list = found.get('view') === 'list' && Boolean($('[data-view]'));
-    const asked = { 0: false, 1: true }[found.get('mentions')] ?? mentionsFirst;
-    state.mentions = asked && Boolean($('[data-mentions]'));
+    const asked = found.get('mentions');
+    const mentions = asked === '1' || (asked !== '0' && mentionsFirst);
+    state.mentions = mentions && Boolean($('[data-mentions]'));
     apply();
   }
   /* a change made with the controls */
@@ -291,6 +293,9 @@
   }
 
   document.addEventListener('click', (event) => {
+    const summary = event.target.closest('.lone summary');
+    /* the click comes before the fold moves */
+    if (summary) summary.parentElement.dataset.rest = String(!summary.parentElement.open);
     const button = event.target.closest('button');
     if (button && button.dataset.view) {
       change({ list: button.dataset.view === 'list' });
