@@ -17,7 +17,7 @@
 <div class="chips" role="group" aria-label="{{ page.filter_name }}"><button type="button" class="chip" data-flow-plugin="" aria-pressed="true">All</button>{% for plugin in page.plugins %}<button type="button" class="chip" data-flow-plugin="{{ plugin.name }}" aria-pressed="false">{{ icon(plugin.kind) }}{{ plugin.name }}</button>{% endfor %}</div>
 {% endif %}
 </div>
-{{ legend(page.has_scripts) }}
+{{ legend(shell.kinds, page.has_scripts) }}
 {% if page.note %}
 <p class="note muted">{{ page.note }}</p>
 {% endif %}

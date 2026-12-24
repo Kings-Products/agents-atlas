@@ -190,6 +190,8 @@ class Shell:
     """Takes the place of the plugins in the sidebar; only on the pages of Guides."""
     icon: str | None = None
     """Image beside the site name; None for the drawing of the product."""
+    kinds: list[ItemKind] = field(default_factory=list)
+    """The kinds of item the site has at least one of."""
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:

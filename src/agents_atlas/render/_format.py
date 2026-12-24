@@ -1,9 +1,10 @@
 """Small texts shown on several pages: counts, dates, models and services."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import TypeVar
 
 from ..model import Model, Plugin, PluginKind, Step
 
@@ -28,6 +29,7 @@ LOCAL_SERVICES = frozenset({"Files", "Terminal", "Web", "Other"})
 """Services of the machine the session runs on: the others are access to somewhere else."""
 _ASIDE = re.compile(r"\s+\([^()]*\)")
 _SHORTEST = 20
+_Counted = TypeVar("_Counted")
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,10 +70,17 @@ def skill_folders(entries: Sequence[Plugin]) -> list[Plugin]:
 def contents(entries: Sequence[Plugin]) -> str:
     """How many plugins and skill folders there are: `2 plugins, 1 skill folder`."""
     plugins, folders = len(installable(entries)), len(skill_folders(entries))
-    if not folders:
-        return plural(plugins, "plugin")
-    found = [plural(plugins, "plugin")] if plugins else []
-    return ", ".join([*found, plural(folders, "skill folder")])
+    return ", ".join(counted([(plugins, "plugin"), (folders, "skill folder")]))
+
+
+def nonzero(counts: Iterable[tuple[int, _Counted]]) -> list[tuple[int, _Counted]]:
+    """The (number, what) pairs a page may show: the site never shows a count of zero."""
+    return [(number, what) for number, what in counts if number]
+
+
+def counted(counts: Iterable[tuple[int, str]]) -> list[str]:
+    """`2 skills`, `1 agent`, from (number, word) pairs; a count of zero is left out."""
+    return [plural(number, word) for number, word in nonzero(counts)]
 
 
 def plural(number: int, word: str) -> str:

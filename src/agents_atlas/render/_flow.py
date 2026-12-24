@@ -12,10 +12,11 @@ from math import ceil
 
 from markupsafe import Markup
 
-from ..model import Agent, Command, ItemKind, ItemRef, Plugin, PluginKind, Relation, Skill
+from ..model import Agent, Command, ItemKind, ItemRef, Plugin, Relation, Skill
 from . import _markdown
 from ._context import Item, SiteContext
 from ._format import (
+    counted,
     headline,
     installable,
     plural,
@@ -315,10 +316,7 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
 
 
 def _counts(plugin: Plugin) -> str:
-    skills = plural(len(plugin.skills), "skill")
-    if plugin.kind is PluginKind.FOLDER:
-        return skills
-    return f"{skills}, {plural(len(plugin.agents), 'agent')}"
+    return ", ".join(counted([(len(plugin.skills), "skill"), (len(plugin.agents), "agent")]))
 
 
 def _filter_words(entries: list[Plugin]) -> tuple[str, str, str]:

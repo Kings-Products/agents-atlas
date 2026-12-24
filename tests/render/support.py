@@ -367,6 +367,29 @@ RICH_FILES = {
 }
 
 
+SKILLS_ONLY_FILES = {
+    PLUGIN: manifest("solo"),
+    "skills/brew/SKILL.md": skill("brew", "Brews.", "See `taste`.\n"),
+    "skills/taste/SKILL.md": skill("taste", "Tastes."),
+}
+AGENTS_ONLY_FILES = {
+    PLUGIN: manifest("solo"),
+    "agents/grinder.md": agent(
+        "grinder", "Grinds.", extra="tools: mcp__claude_ai_Gmail__search_threads\n"
+    ),
+}
+HOLLOW_FILES = {
+    MARKETPLACE: marketplace(
+        {"name": "solo", "source": "./solo"},
+        {"name": "hollow", "source": "./hollow"},
+        {"name": "far", "source": {"source": "github", "repo": "acme/far"}},
+        name="shop",
+    ),
+    "solo/.claude-plugin/plugin.json": manifest("solo"),
+    "solo/skills/brew/SKILL.md": skill("brew"),
+    "hollow/.claude-plugin/plugin.json": manifest("hollow"),
+}
+
 LOOSE_FILES = {
     "agents-atlas.yml": (
         "skills:\n"

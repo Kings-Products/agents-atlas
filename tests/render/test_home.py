@@ -4,10 +4,13 @@ import unittest
 from agents_atlas.render._home import short_description
 from helpers import MARKETPLACE, marketplace
 from render.support import (
+    AGENTS_ONLY_FILES,
     FULL_FILES,
+    HOLLOW_FILES,
     LOOSE_FILES,
     MIXED_FILES,
     RICH_FILES,
+    SKILLS_ONLY_FILES,
     SiteCase,
     read_page,
 )
@@ -70,6 +73,53 @@ class SkillFolderHomeTests(SiteCase):
         self.assertNotIn("plugin", page.find("div", cls="side-body")[0].text.lower())
         self.assertEqual(page.find("div", cls="install"), [])
         self.assertIn("2 skill folders", page.find("footer")[0].text)
+
+
+class HomeWithoutOneKindTests(SiteCase):
+    def home(self, files):
+        return read_page(self.build(files), "index.html")
+
+    def picks(self, page):
+        return [e.attrs["data-value"] for e in page.find("button", data_pick="kind")]
+
+    def totals(self, files):
+        return " ".join(self.home(files).find("ul", cls="totals")[0].text.split())
+
+    def test_the_totals_of_a_site_without_agents_leave_them_out(self):
+        self.assertEqual(self.totals(SKILLS_ONLY_FILES), "1 plugin 2 skills")
+
+    def test_the_totals_of_a_site_without_skills_leave_them_out(self):
+        self.assertEqual(self.totals(AGENTS_ONLY_FILES), "1 plugin 1 agent")
+
+    def test_a_plugin_counts_only_what_it_has(self):
+        counts = self.home(SKILLS_ONLY_FILES).find("span", cls="acc-count")[0]
+
+        self.assertEqual(counts.text, "2 skills")
+
+    def test_one_kind_has_no_type_filter(self):
+        page = self.home(AGENTS_ONLY_FILES)
+
+        self.assertEqual(self.picks(page), [])
+        self.assertNotIn("On a skill", page.text())
+        self.assertNotIn("hidden", page.find("button", cls="filter-toggle")[0].attrs)
+
+    def test_a_filter_with_no_choice_is_hidden(self):
+        page = self.home(SKILLS_ONLY_FILES)
+
+        self.assertIn("hidden", page.find("button", cls="filter-toggle")[0].attrs)
+
+    def test_two_kinds_keep_the_type_filter(self):
+        self.assertEqual(self.picks(self.home(RICH_FILES)), ["", "skill", "agent"])
+
+    def test_an_empty_plugin_is_told_apart_from_one_not_read(self):
+        counts = [e.text for e in self.home(HOLLOW_FILES).find("span", cls="acc-count")]
+
+        self.assertEqual(counts, ["1 skill", "No skills or agents", ""])
+
+    def test_a_marketplace_with_no_plugin_has_no_totals(self):
+        page = self.home({MARKETPLACE: marketplace(name="bare")})
+
+        self.assertEqual(page.find("ul", cls="totals"), [])
 
 
 if __name__ == "__main__":

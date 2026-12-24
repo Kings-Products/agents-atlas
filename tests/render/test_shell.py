@@ -1,6 +1,7 @@
 import re
 import unittest
 
+from helpers import MARKETPLACE, marketplace
 from render.support import (
     FULL_FILES,
     LOOSE_FILES,
@@ -79,6 +80,17 @@ class SkillFolderShellTests(SiteCase):
         site = self.build(FULL_FILES)
 
         self.assertNotIn("i-folder", (site / "index.html").read_text(encoding="utf-8"))
+
+
+class EmptyFooterTests(SiteCase):
+    def test_the_footer_of_an_empty_marketplace_counts_nothing(self):
+        site = self.build({MARKETPLACE: marketplace(name="bare")})
+
+        footer = read_page(site, "index.html").find("footer")[0]
+
+        self.assertTrue(footer.text.startswith("bare"))
+        self.assertNotIn("bare,", footer.text)
+        self.assertNotIn("plugin", footer.text)
 
 
 if __name__ == "__main__":

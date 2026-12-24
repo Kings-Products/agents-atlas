@@ -48,11 +48,12 @@
 {%- endmacro %}
 
 {% macro facts(items) -%}
+{% if items %}
 <dl class="facts">
 {% for fact in items %}
 <div><dt>{{ fact.label }}</dt><dd>{% if fact.ref %}{{ ref(fact.ref) }}{% elif fact.day %}{{ day(fact.day) }}{% elif fact.model %}{{ model(fact.model) }}{% else %}{{ fact.text }}{% endif %}</dd></div>
 {% endfor %}
-</dl>
+</dl>{% endif %}
 {%- endmacro %}
 
 {# A section of a page; a folded one starts closed, with its total beside the title. #}
