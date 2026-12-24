@@ -21,7 +21,7 @@ class PluginKind(StrEnum):
 
     PLUGIN = "plugin"
     FOLDER = "folder"
-    """A folder of skills outside any plugin, named by the config: it cannot be installed."""
+    """A group of folders of items outside any plugin: it cannot be installed."""
 
 
 class ItemKind(StrEnum):
@@ -196,7 +196,7 @@ class Agent:
 
 @dataclass(slots=True)
 class Plugin:
-    """A plugin, read from a folder or only listed by the marketplace, or a folder of skills."""
+    """A plugin, read from a folder or only listed by the marketplace, or a group of folders."""
 
     name: str
     """The name of the marketplace entry, which installs it, or the name of the folder."""

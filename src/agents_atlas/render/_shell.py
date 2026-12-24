@@ -8,7 +8,7 @@ from markupsafe import Markup, escape
 from ..model import ItemRef, Plugin
 from ._assets import FAVICON, FLOW_JS, SITE_JS
 from ._context import SiteContext
-from ._format import contents, installable, skill_folders
+from ._format import contents, folder_groups, folder_noun, installable
 from ._links import (
     FLOW_PATH,
     GUIDES_DIR,
@@ -92,12 +92,13 @@ def build_shell(
     model = ctx.model
     icon = ctx.options.icon
     count = contents(model.plugins)
-    folders = bool(skill_folders(model.plugins))
+    folders = bool(folder_groups(model.plugins))
+    several = f"{folder_noun(model.plugins)}s"
     label, tree_name = "Plugin", "Plugins"
     if folders:
         has_plugins = bool(installable(model.plugins))
-        label = "Contents" if has_plugins else "Skill folders"
-        tree_name = "Plugins and skill folders" if has_plugins else "Skill folders"
+        label = "Contents" if has_plugins else several.capitalize()
+        tree_name = f"Plugins and {several}" if has_plugins else several.capitalize()
     elif model.marketplace:
         label = model.marketplace.name
     return Shell(

@@ -116,3 +116,24 @@ class ReaderTests(RepoCase):
 
         self.assertEqual([case.name for case in plugin.evals], ["a", "b", "c"])
         self.assertEqual([grader.name for grader in plugin.evals[0].graders], ["a", "b", "c"])
+
+
+class GroupDateTests(RepoCase):
+    def test_a_group_changed_when_the_last_of_its_folders_did(self):
+        def git(*args, date="2026-01-02T12:00:00"):
+            env = {**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
+            identity = ["-c", "user.name=a", "-c", "user.email=a@b.c", "-c", "commit.gpgsign=false"]
+            command = ["git", "-C", str(self.root), *identity, *args]
+            subprocess.run(command, check=True, capture_output=True, env=env)
+
+        git("init", "-q")
+        self.write({"skills/brew/SKILL.md": skill()})
+        git("add", "-A")
+        git("commit", "-qm", "one")
+        self.write({"agents/grinder.md": agent()})
+        git("add", "-A")
+        git("commit", "-qm", "two", date="2026-03-04T12:00:00")
+
+        (group,) = self.read().plugins
+
+        self.assertEqual(group.updated, "2026-03-04")

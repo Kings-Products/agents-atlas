@@ -17,7 +17,7 @@ from ..model import (
     Skill,
 )
 from . import _markdown
-from ._format import LOCAL_SERVICES, installable
+from ._format import LOCAL_SERVICES, folder_groups, installable, named_kinds
 from ._images import GuideImages
 from ._links import PageIndex, PageLinks
 from ._options import SiteOptions
@@ -108,6 +108,15 @@ class SiteContext:
     def kinds(self) -> list[ItemKind]:
         """The kinds of item the site has at least one of."""
         return [kind for kind in ItemKind if self.of_kind(kind)]
+
+    def named(self, *kinds: str, joiner: str = "or") -> str:
+        """The kinds of item as a sentence of this site names them, as `named_kinds` does.
+
+        A site of folders alone names only the kinds it has.
+        """
+        plugins = self.model.plugins
+        only = bool(folder_groups(plugins)) and not installable(plugins)
+        return named_kinds(self.kinds, *kinds, joiner=joiner, only_present=only)
 
     def links(self, here: str) -> PageLinks:
         """Link builder of the page at `here`."""

@@ -11,7 +11,7 @@ A **mention** is the target's name in a line of the source's body:
 
 A name inside a longer word, path or command does not count. `plugin` is the name in the plugin's
 manifest, and a target of another plugin is only recognised qualified, as `plugin:name`. The skills
-of a skill folder have no qualified name: only one of the same folder can name them.
+of a group outside plugins have no qualified name: only one of the same group can name them.
 
 When a command of a plugin has the name of one of its skills or agents, a slash says which one is
 meant: `/name` and `/plugin:name` are the command, which is what Claude Code runs, and every other
@@ -439,19 +439,25 @@ def _typed(source: _Source, target: _Source, local: bool) -> Iterator[_markdown.
                 yield block.line_at(found.start("name"))
 
 
-def _typed_pattern(name: str, namespace: str, local: bool) -> re.Pattern[str]:
-    name, plugin = re.escape(name), re.escape(namespace)
-    prefix = rf"(?:{plugin}:)?" if local else rf"{plugin}:"
+def _prefix(namespace: str | None, local: bool) -> str:
+    """What may or must stand before the name of an agent: its plugin, if it has one."""
+    if not namespace:
+        return ""
+    plugin = re.escape(namespace)
+    return rf"(?:{plugin}:)?" if local else rf"{plugin}:"
+
+
+def _typed_pattern(name: str, namespace: str | None, local: bool) -> re.Pattern[str]:
+    name, prefix = re.escape(name), _prefix(namespace, local)
     return re.compile(rf"{_TYPE_KEY}(?P<name>{prefix}{name})(?![\w/-]|[.:]\w)")
 
 
 def _handing_patterns(
-    name: str, namespace: str, local: bool, slash_is_taken: bool
+    name: str, namespace: str | None, local: bool, slash_is_taken: bool
 ) -> list[re.Pattern[str]]:
     # A bare single word, such as "reader", must be followed by "agent" to count.
     needs_agent = local and not _distinctive(name)
-    name, plugin = re.escape(name), re.escape(namespace)
-    prefix = rf"(?:{plugin}:)?" if local else rf"{plugin}:"
+    name, prefix = re.escape(name), _prefix(namespace, local)
     slash, not_command = _slash_forms(slash_is_taken)
     code = rf"`{slash}{prefix}{name}`{not_command}"
     word = rf"(?<![\w:/.`-]){prefix}{name}(?![\w/`-]|[.:]\w){not_command}"

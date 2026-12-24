@@ -453,3 +453,69 @@ class SkillFolderReadTests(RepoCase):
         self.assertEqual(
             self.problems(model), [("loose", "no skill to list, so the folder is left out")]
         )
+
+
+class GroupReadTests(RepoCase):
+    def test_an_agent_is_called_what_its_front_matter_says_in_any_subfolder(self):
+        model = self.read(
+            {
+                ".claude/agents/review/deep/x.md": agent("taster"),
+                ".claude/agents/README.md": agent("readme"),
+                ".claude/agents/notes.md": "# Notes\n",
+                ".claude/agents/half.md": "---\ndescription: d\n---\nx\n",
+            }
+        )
+
+        self.assertEqual([item.name for item in model.plugins[0].agents], ["taster"])
+        reason = "no name in its front matter, so it is not listed as an agent"
+        self.assertEqual(
+            self.problems(model),
+            [(".claude/agents/half.md", reason), (".claude/agents/notes.md", reason)],
+        )
+
+    def test_a_skill_wins_over_a_command_of_its_name(self):
+        model = self.read(
+            {
+                ".claude/skills/brew/SKILL.md": skill("brew"),
+                ".claude/commands/brew.md": "Old.\n",
+                ".claude/commands/db/migrate.md": "Migrate.\n",
+            }
+        )
+
+        group = model.plugins[0]
+        self.assertEqual([item.name for item in group.slash_commands], ["db:migrate"])
+        self.assertEqual(
+            self.problems(model),
+            [
+                (
+                    ".claude/commands/brew.md",
+                    "not listed: a skill is also named brew, and Claude Code runs the skill",
+                )
+            ],
+        )
+
+    def test_a_group_leaves_out_the_agents_and_commands_of_the_plugins(self):
+        config = (
+            "agents: [{path: agents, name: loose}]\nslash_commands: [{path: commands, name: loose}]"
+        )
+        model = self.read(
+            {
+                PLUGIN: manifest(),
+                "agents-atlas.yml": config,
+                "agents/grinder.md": agent(),
+                "commands/serve.md": "Serve.\n",
+            }
+        )
+
+        self.assertEqual([entry.name for entry in model.plugins], ["demo"])
+        self.assertEqual(
+            self.problems(model),
+            [
+                (".", "no agent or command to list, so the folder is left out"),
+                ("agents", "agents already listed by a plugin or another folder: 1 not repeated"),
+                (
+                    "commands",
+                    "commands already listed by a plugin or another folder: 1 not repeated",
+                ),
+            ],
+        )

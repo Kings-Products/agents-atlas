@@ -8,9 +8,6 @@ from typing import TypeVar
 
 from ..model import ItemKind, Model, Plugin, PluginKind, Step
 
-ENTRY_TITLES = {PluginKind.PLUGIN: "Plugin", PluginKind.FOLDER: "Skill folder"}
-"""What a page calls each kind of entry of the model."""
-
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _LOGOS = (
     ("claude", re.compile(r"claude|haiku|sonnet|opus|fable", re.IGNORECASE)),
@@ -48,8 +45,8 @@ def relative_to_plugin(plugin: Plugin, path: str) -> str:
 
 def subject(model: Model) -> str:
     """What the site documents, as named inside a sentence."""
-    # Skill folders belong to the repository, not to its marketplace or plugin.
-    if model.marketplace and not skill_folders(model.plugins):
+    # Folders outside plugins belong to the repository, not to its marketplace or plugin.
+    if model.marketplace and not folder_groups(model.plugins):
         return f"the {model.marketplace.name} marketplace"
     plugins = model.plugins
     if len(plugins) == 1 and plugins[0].kind is PluginKind.PLUGIN:
@@ -62,15 +59,27 @@ def installable(entries: Sequence[Plugin]) -> list[Plugin]:
     return [entry for entry in entries if entry.kind is PluginKind.PLUGIN]
 
 
-def skill_folders(entries: Sequence[Plugin]) -> list[Plugin]:
-    """The entries that are folders of skills outside plugins."""
+def folder_groups(entries: Sequence[Plugin]) -> list[Plugin]:
+    """The entries that are groups of folders outside plugins."""
     return [entry for entry in entries if entry.kind is PluginKind.FOLDER]
 
 
+def folder_noun(entries: Sequence[Plugin]) -> str:
+    """What a site calls its groups of folders: `skill folder` when they hold nothing else."""
+    groups = folder_groups(entries)
+    mixed = any(group.agents or group.slash_commands for group in groups)
+    return "folder" if mixed else "skill folder"
+
+
+def entry_title(entries: Sequence[Plugin], kind: PluginKind) -> str:
+    """What a page calls an entry of a kind, on the site that has these entries."""
+    return "Plugin" if kind is PluginKind.PLUGIN else folder_noun(entries).capitalize()
+
+
 def contents(entries: Sequence[Plugin]) -> str:
-    """How many plugins and skill folders there are: `2 plugins, 1 skill folder`."""
-    plugins, folders = len(installable(entries)), len(skill_folders(entries))
-    return ", ".join(counted([(plugins, "plugin"), (folders, "skill folder")]))
+    """How many plugins and groups of folders there are: `2 plugins, 1 skill folder`."""
+    plugins, folders = len(installable(entries)), len(folder_groups(entries))
+    return ", ".join(counted([(plugins, "plugin"), (folders, folder_noun(entries))]))
 
 
 def nonzero(counts: Iterable[tuple[int, _Counted]]) -> list[tuple[int, _Counted]]:
@@ -83,7 +92,9 @@ def counted(counts: Iterable[tuple[int, str]]) -> list[str]:
     return [plural(number, word) for number, word in nonzero(counts)]
 
 
-def named_kinds(present: Sequence[ItemKind], *kinds: str, joiner: str = "or") -> str:
+def named_kinds(
+    present: Sequence[ItemKind], *kinds: str, joiner: str = "or", only_present: bool = False
+) -> str:
     """The kinds of item as a sentence names them: `command, skill or agent`.
 
     Args:
@@ -91,12 +102,18 @@ def named_kinds(present: Sequence[ItemKind], *kinds: str, joiner: str = "or") ->
         kinds: The other kinds the sentence names. On a site with slash commands, only those it
             has are kept, after the commands.
         joiner: The word before the last one.
+        only_present: Keep only the kinds the site has, also with no slash command.
+
+    Returns:
+        The words; empty when `only_present` leaves none.
     """
     found = list(kinds)
     if ItemKind.COMMAND in present:
         found = [ItemKind.COMMAND.value, *(kind for kind in kinds if kind in present)]
-    if len(found) == 1:
-        return found[0]
+    elif only_present:
+        found = [kind for kind in kinds if kind in present]
+    if len(found) < 2:
+        return "".join(found)
     return f"{', '.join(found[:-1])} {joiner} {found[-1]}"
 
 

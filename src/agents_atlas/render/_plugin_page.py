@@ -10,12 +10,11 @@ from ._context import SiteContext
 from ._evals import eval_rows
 from ._flow import plugin_map
 from ._format import (
-    ENTRY_TITLES,
     LOCAL_SERVICES,
     Day,
     day,
+    entry_title,
     headline,
-    named_kinds,
     nonzero,
     plural_kinds,
     service_use,
@@ -83,6 +82,8 @@ class PluginPage:
     """Everything the plugin template draws."""
 
     kind: str
+    kinds: list[str]
+    """The kinds of item it holds."""
     kind_title: str
     name: str
     lead: str
@@ -103,10 +104,11 @@ def build_plugin_page(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Plu
     if not plugin.read:
         note = "Its files were not read, so its items are not listed."
     elif not any(found for _, found in plugin.by_kind()):
-        note = f"This plugin has no {plural_kinds(named_kinds(ctx.kinds, 'skill', 'agent'))}."
+        note = f"This plugin has no {plural_kinds(ctx.named('skill', 'agent'))}."
     return PluginPage(
         kind=str(plugin.kind),
-        kind_title=ENTRY_TITLES[plugin.kind],
+        kinds=[str(kind) for kind, found in plugin.by_kind() if found],
+        kind_title=entry_title(ctx.model.plugins, plugin.kind),
         name=plugin.name,
         lead=description,
         crumbs=[Crumb(plugin.name)],

@@ -1,8 +1,8 @@
 # Agents Atlas
 
 Python CLI (`agents-atlas`) that reads a Claude Code plugin repository (a marketplace, or a single
-plugin, plus the folders of skills its config names; those folders alone are enough) and generates a
-static reference site. Package `agents_atlas` under `src/`; `build` writes
+plugin, plus the folders of skills, agents and slash commands its config names; with no plugin, those
+folders or the usual ones are enough) and generates a static reference site. Package `agents_atlas` under `src/`; `build` writes
 the site and `inspect` prints the JSON model. It never calls a model nor the network: everything
 comes from the files and from git.
 
@@ -14,8 +14,8 @@ comes from the files and from git.
 | `cli.py` | Argument parsing, the `build` and `inspect` commands and their output |
 | `reader.py` | `read_repository`: runs the steps below and returns a `Model` |
 | `model.py` | Dataclasses and `StrEnum`s behind the JSON |
-| `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included), where their manifest and entry put the items, and the skill folders of the config |
-| `_plugin.py` | Reads the slash commands, skills, agents and evals of one plugin, and the owner of each eval; or the skills of a skill folder |
+| `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included), where their manifest and entry put the items, and the groups of folders outside plugins |
+| `_plugin.py` | Reads the slash commands, skills, agents and evals of one plugin, and the owner of each eval; or the items of a group of folders |
 | `_relations.py` | Mentions and calls between slash commands, skills and agents; the rules are its docstring |
 | `_markdown.py` | Code blocks, headings, numbered steps, sections, quoted phrases and the summary sentence |
 | `_tools.py` | Splits the tools a command allows, and groups the tools of an agent by service |
@@ -77,18 +77,32 @@ guides:
   path: wiki                       # folder of Markdown, relative to the config file
   home: 4                          # guides on Home: true (all), false (none) or the first N
 icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the product icon; same path rules
-skills:                            # folders of skills outside plugins; each is a group of the site
+skills:                            # folders of skills outside plugins
   - path: design-templates         # relative to the repository root, also with --config
     name: Design templates         # optional: default is the folder's name
     description: ...               # optional
+agents:                            # the same entries, for folders of agents
+slash_commands:                    # and of slash commands (`commands` is taken by the scripts)
 ```
 
-A group is a `Plugin` of the model with `kind: folder` (left out of the JSON of a plugin): no
-namespace, version, install command nor manifest. Its skills are its direct subfolders with a
-`SKILL.md`, minus those a plugin or an earlier group has. A path that is not a real folder of the
-repository, a path listed twice and a name already used are a `ConfigError`; a group with nothing
-left to list is a problem and is not shown; with no plugin and no group left, the run ends with a
-`RepositoryError` (exit 2).
+## Folders outside plugins
+
+The entries of `skills`, `agents` and `slash_commands` that have one name make a group, a `Plugin`
+of the model with `kind: folder` (left out of the JSON of a plugin): no namespace, version, install
+command nor manifest. Its `folder` is the one above its folders. The keys are named as the lists of
+the model they fill.
+
+- Skills are the direct subfolders with a `SKILL.md`; agents are the `.md` files at any depth, each
+  needing a `name` in its front matter, which is all that names it; commands are read as those of a
+  plugin. What a plugin or an earlier group has is not repeated. A skill wins over a command of its
+  name, which is not listed.
+- With no marketplace, no `plugin.json` and none of the three keys, `.claude/{skills,agents,commands}`
+  make the group `.claude` and the same folders at the root a group named after the repository. A
+  repository with either file never looks for them.
+- A path that is not a real folder of the repository, a path listed twice in a key, a name already
+  used by a plugin or twice in a key, and two descriptions for one group are a `ConfigError`. A group
+  with nothing to list is a problem and is not shown; with no plugin and no group left, or nothing
+  found, the run ends with a `RepositoryError` (exit 2).
 
 ## Slash commands
 
@@ -104,7 +118,7 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
   no sibling is one of its files, and it has an argument hint, allowed tools and a model.
 - Listed `commands` replace the default folder. An inline `content` of the object form has no file:
   its lines all point at its entry in the manifest.
-- Skill folders of the config have no commands.
+- A group of folders has commands like a plugin, with no qualified name: `/name` only.
 - A command is the target of a call only when a description declares it, as a skill is: in the
   text, "run `/x`" is mostly advice to the reader. Where a command shares its name with a skill or
   an agent, only the slash form (or "`x` command") is the command.
@@ -115,9 +129,11 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
   `render/_markdown.py` (no raw HTML, web and mail links only; the only images are raster files of
   the guides folder, copied into the site). A `guides.path` or `icon` of the repository's own config
   stays inside the repository. The icon is embedded, never a file of the site, because it may be SVG.
-- A site without skill folders is byte for byte what it was without the feature: their words and
-  icon only show when the model holds one.
-- With slash commands, a sentence names only the kinds the site has (`named_kinds`).
+- A site without groups of folders is byte for byte what it was without the feature: their words and
+  icon only show when the model holds one. A group is a "skill folder" while every group of the site
+  holds only skills, and a "folder" otherwise (`folder_noun`).
+- With slash commands, or on a site of folders alone, a sentence names only the kinds the site has
+  (`SiteContext.named`).
 - A site without slash commands shows nothing of them: their words and icon only show when the
   model holds one, and the JSON leaves `slash_commands` out when empty. `site.css` and `site.js`
   carry the support for every site.

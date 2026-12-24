@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..model import ItemKind, Plugin, PluginKind, Skill
 from ._context import SiteContext
-from ._format import ENTRY_TITLES, headline
+from ._format import entry_title, headline
 from ._links import ASSETS_DIR
 from ._markdown import heading_titles, render_inline
 
@@ -82,7 +82,7 @@ def _entry(ctx: SiteContext, plugin: Plugin) -> dict[str, str]:
         "t": plugin.description or "",
     }
     if plugin.kind is PluginKind.FOLDER:
-        entry["p"] = ENTRY_TITLES[plugin.kind]
+        entry["p"] = entry_title(ctx.model.plugins, plugin.kind)
     return entry
 
 
