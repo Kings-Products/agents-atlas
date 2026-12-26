@@ -1,7 +1,7 @@
 """The `agents-atlas.yml` config of a repository."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -20,7 +20,7 @@ FILE_KEYS = ("commands", "exclude", "guides", "icon", "llms", *FOLDER_LISTS)
 """The keys of the config file."""
 RULE_KEYS = ("prefix", "repository", "folders", "ignore")
 """The keys of one rule of `commands`."""
-GUIDES_KEYS = ("path", "home")
+GUIDES_KEYS = ("path", "home", "attach")
 """The keys of `guides`."""
 FOLDER_KEYS = ("path", "name", "description")
 """The keys of one entry of `skills`, `agents` or `slash_commands`."""
@@ -48,10 +48,12 @@ class CommandRule:
 class GuideSettings:
     """Where the hand-written guides are and how many of them Home shows."""
 
-    path: str
-    """Folder of Markdown, relative to the folder of the config file."""
+    path: str | None = None
+    """Folder of Markdown, relative to the folder of the config file; None takes `--guides`."""
     home: bool | int = HOME_GUIDES
     """True for every guide, False for none, a number for the first ones."""
+    attach: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    """Skill, agent or command (`name` or `plugin/name`) to the pages that its own page shows."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,13 +196,27 @@ def _guides(entry: Any) -> GuideSettings | None:
     if entry is None:
         return None
     _check_keys(entry, GUIDES_KEYS, "guides")
-    path = _text(entry.get("path"), "guides.path")
+    # An empty mapping says nothing, so it is taken as a missing path.
+    path = _text(entry.get("path"), "guides.path") if "path" in entry or not entry else None
     home = entry.get("home")
     home = HOME_GUIDES if home is None else home
     # `bool` is a subclass of `int`: it is told apart before the range is checked.
     if not isinstance(home, bool) and not (isinstance(home, int) and home > 0):
         raise ConfigError("guides.home must be true, false or a number from 1")
-    return GuideSettings(path, home)
+    return GuideSettings(path, home, _attach(entry.get("attach")))
+
+
+def _attach(value: Any) -> dict[str, tuple[str, ...]]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ConfigError("guides.attach must be a mapping of item name to page or pages")
+    found = {}
+    for key, pages in value.items():
+        name = _text(key, "a key of guides.attach")
+        pages = pages if isinstance(pages, list) else [pages]
+        found[name] = tuple(_text(page, f"guides.attach.{name}") for page in pages)
+    return found
 
 
 def _rule(entry: Any, where: str) -> CommandRule:

@@ -23,6 +23,8 @@ class SectionId(StrEnum):
     CALLED_BY = "called-by"
     COMMANDS = "commands"
     """The slash commands of a plugin; `SCRIPTS` are the commands of other repositories."""
+    DOCUMENT = "document"
+    """A page of the guides folder attached to the item; an item may have several."""
     EVALS = "evals"
     FILES = "files"
     FLOW = "flow"
@@ -106,6 +108,8 @@ class Section:
     data: object
     count: int | None = None
     folded: bool = False
+    anchor: str = ""
+    """Its id on the page, when `id` alone would not be unique."""
 
 
 @dataclass(frozen=True, slots=True)

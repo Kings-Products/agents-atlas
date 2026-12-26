@@ -316,6 +316,8 @@ def _item_section(section: Section) -> list[str]:
         case SectionId.INSTRUCTIONS:
             file = _path(data.path, data.href)
             return [f"File: {file}", data.html]
+        case SectionId.DOCUMENT:
+            return [data]
     raise ValueError(f"no Markdown for the section {section.id}")
 
 
@@ -448,7 +450,7 @@ def _page(parts: Iterable[str]) -> str:
 
 def _heading(section: Section) -> str:
     count = f" ({section.count})" if section.count is not None else ""
-    return f"## {section.title}{count}"
+    return f"## {plain(section.title)}{count}"
 
 
 def _facts(facts: list[Fact], href: str | None, source: Source | None) -> str:

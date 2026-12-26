@@ -78,7 +78,12 @@ class Resolver:
 
 
 def render_blocks(
-    text: str, resolver: Resolver, id_prefix: str = "", top_level: int = 3, title: str = ""
+    text: str,
+    resolver: Resolver,
+    id_prefix: str = "",
+    top_level: int = 3,
+    title: str = "",
+    top: str = _TOP,
 ) -> Rendered:
     """Render a text of several blocks.
 
@@ -88,14 +93,15 @@ def render_blocks(
         id_prefix: Gives headings the ids `<prefix><slug>`; empty gives them none.
         top_level: The HTML level of the highest heading of the text.
         title: Heading taken from the top of the text: its anchor stays taken, and a link to it
-            goes to the top of the page.
+            goes to the top of the text.
+        top: Where that link goes; by default the top of the page.
     """
     parser = _parser(resolver.wiki)
     tokens = parser.parse(text)
     headings = _headings(tokens, id_prefix, top_level, title)
     anchors = {heading.ident: f"#{heading.ident}" for heading in headings}
     if title:
-        anchors.setdefault(f"{id_prefix}{heading_slug(title)}", _TOP)
+        anchors.setdefault(f"{id_prefix}{heading_slug(title)}", top)
     _walk(tokens, resolver, anchors, id_prefix)
     html = parser.renderer.render(tokens, parser.options, {})
     return Rendered(Markup(html), _index(headings))
