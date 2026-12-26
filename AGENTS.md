@@ -42,6 +42,7 @@ Inside `render/`:
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |
 | `_markdown.py`, `_text.py` | Safe Markdown, and the links of a repository's text |
 | `_evals.py`, `_sources.py` | The rules of the evals table, and the raw sections of a body |
+| `_llms.py`, `_rewrite.py` | The Markdown copy of each page, `llms.txt` and `llms-full.txt`; Markdown of a repository parsed and written again |
 | `_search.py`, `_assets.py`, `_output.py`, `_options.py`, `_environment.py` | Search index, static files, output folder safety, options, Jinja |
 | `templates/`, `static/`, `licenses/` | Pages, `site.css` (tokens first: what `--style` overrides), `site.js`, `flow.js` (drawings only), fonts, licence texts |
 
@@ -140,6 +141,11 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
 - A site without slash commands shows nothing of them: their words and icon only show when the
   model holds one, and the JSON leaves `slash_commands` out when empty. `site.css` and `site.js`
   carry the support for every site.
+- Unless `llms` is false, every page but Icons is also written as Markdown, from the data its template
+  draws, built a second time with `PageLinks.markdown`: `texts_for` then gives Markdown where a
+  template gets `Markup`, and any other text of that data is plain and `_llms.py` escapes it. A new
+  section needs its template and its case in `_llms.py`; a section without one fails the build. Turned
+  off, the site has no text file, line, head link nor `llms.css`.
 - A site without guides is byte for byte what it was without the feature: what only guides need,
   `static/guides.css` included, is written only when there are guides.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.

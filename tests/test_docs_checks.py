@@ -182,7 +182,7 @@ class CodeReferenceTests(unittest.TestCase):
 
     def test_the_tables_with_every_key_of_the_config_are_accepted(self):
         page = config_page(
-            ["exclude", "icon", "skills", "agents", "slash_commands", "guides", "commands"],
+            ["exclude", "icon", "llms", "skills", "agents", "slash_commands", "guides", "commands"],
             ["prefix", "repository", "folders", "ignore"],
         )
 
@@ -195,6 +195,7 @@ class CodeReferenceTests(unittest.TestCase):
                 "exclude",
                 "guides",
                 "icon",
+                "llms",
                 "skills",
                 "agents",
                 "slash_commands",
@@ -208,7 +209,7 @@ class CodeReferenceTests(unittest.TestCase):
 
     def test_a_key_of_a_rule_that_is_not_listed_is_refused(self):
         page = config_page(
-            ["commands", "exclude", "guides", "icon", "skills", "agents", "slash_commands"],
+            ["commands", "exclude", "guides", "icon", "llms", "skills", "agents", "slash_commands"],
             ["prefix", "repository", "folders"],
         )
 
@@ -217,7 +218,7 @@ class CodeReferenceTests(unittest.TestCase):
 
     def test_a_key_of_a_skill_folder_that_is_not_listed_is_refused(self):
         page = config_page(
-            ["commands", "exclude", "guides", "icon", "skills", "agents", "slash_commands"],
+            ["commands", "exclude", "guides", "icon", "llms", "skills", "agents", "slash_commands"],
             ["prefix", "repository", "folders", "ignore"],
             folder_keys=("path", "name"),
         )

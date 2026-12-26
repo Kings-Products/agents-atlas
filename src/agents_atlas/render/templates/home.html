@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import icon, ref, copy, day, model, source %}
+{% from "partials/macros.html" import icon, ref, copy, day, model, source, ai_line %}
 {% from "partials/guides.html" import cards %}
 
 {% macro chips(group, title, options) %}
@@ -12,7 +12,7 @@
 
 {% block main %}
 <div class="wide home">
-<header class="hero"><h1>{{ page.title }}</h1><p class="lead">{{ page.lead }}</p>
+<header class="hero"><h1>{{ page.title }}</h1>{{ ai_line(shell.llms) }}<p class="lead">{{ page.lead }}</p>
 {% if page.totals %}
 <ul class="totals">
 {% for total in page.totals %}

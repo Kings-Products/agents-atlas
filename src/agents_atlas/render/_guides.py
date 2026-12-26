@@ -10,11 +10,19 @@ from markupsafe import Markup
 from .._files import Tree, is_ignored
 from .._unicode import clean
 from ..model import ItemKind, ItemRef, Plugin
+from . import _rewrite
 from ._context import SiteContext
 from ._format import subject
 from ._images import is_absolute
 from ._links import GUIDES_PATH, PageLinks, github_url
-from ._markdown import Heading, Resolver, heading_ids, heading_slug, render_blocks
+from ._markdown import (
+    Heading,
+    Rendered,
+    Resolver,
+    heading_ids,
+    heading_slug,
+    render_blocks,
+)
 from ._text import TEXT_PREFIX
 from ._views import Crumb, GuideCard, GuideGroup
 from ._wiki import Guide, page_key
@@ -84,13 +92,13 @@ def build_guide_page(ctx: SiteContext, links: PageLinks, guide: Guide) -> GuideP
     """Build the page of one guide."""
     order = ctx.guides.pages
     index = order.index(guide)
-    rendered = render_blocks(
-        guide.body,
-        _GuideLinks(ctx, links, guide).resolver(),
-        id_prefix=TEXT_PREFIX,
-        top_level=2,
-        title=guide.heading,
-    )
+    resolver = _GuideLinks(ctx, links, guide).resolver()
+    if links.markdown:
+        rendered = Rendered(_rewrite.blocks(guide.body, resolver, top_level=2))
+    else:
+        rendered = render_blocks(
+            guide.body, resolver, id_prefix=TEXT_PREFIX, top_level=2, title=guide.heading
+        )
     return GuidePage(
         name=guide.title,
         crumbs=[Crumb("Guides", links.to(GUIDES_PATH)), Crumb(guide.title)],
@@ -146,7 +154,7 @@ class _GuideLinks:
     def _to_guide(self, guide: Guide, fragment: str) -> str:
         page = self.links.guide(guide.name)
         # The title is not in the body: a link to it is a link to the top of the page.
-        if not fragment or fragment.lower() == heading_slug(guide.heading):
+        if self.links.markdown or not fragment or fragment.lower() == heading_slug(guide.heading):
             return page
         if guide.name not in self.ctx.guide_anchors:
             found = heading_ids(guide.body, TEXT_PREFIX, wiki=True, title=guide.heading)

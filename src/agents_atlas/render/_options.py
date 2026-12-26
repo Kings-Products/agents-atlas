@@ -32,6 +32,7 @@ class SiteOptions:
         base_url: Prefix for every internal link and asset, for hosts serving the site elsewhere.
         guides: Hand-written pages that become part of the site.
         icon: Image that replaces the icon of the product.
+        llms: Whether every page is also published as Markdown, with `llms.txt`.
     """
 
     style: str | Path = Style.DEFAULT
@@ -39,3 +40,4 @@ class SiteOptions:
     base_url: str | None = None
     guides: Guides | None = None
     icon: Icon | None = None
+    llms: bool = True

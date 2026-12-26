@@ -101,6 +101,17 @@ class CliTests(RepoCase):
         self.assertEqual(code, 0)
         self.assertNotIn("guides", json.loads(out))
 
+    def test_build_publishes_the_text_of_the_site_unless_the_config_turns_it_off(self):
+        for config, published in (("", True), ("llms: false\n", False)):
+            with self.subTest(config=config):
+                self.write({PLUGIN: manifest(), "agents-atlas.yml": config})
+                site = self.tmp / f"site-{published}"
+
+                code, _, _ = self.run_cli("build", str(self.root), "-o", str(site))
+
+                self.assertEqual(code, 0)
+                self.assertEqual((site / "llms.txt").is_file(), published)
+
     def test_build_uses_the_icon_of_the_config(self):
         self.write({PLUGIN: manifest(), "agents-atlas.yml": "icon: icon.png\n"})
         (self.root / "icon.png").write_bytes(b"\x89PNG\r\n\x1a\nrest")

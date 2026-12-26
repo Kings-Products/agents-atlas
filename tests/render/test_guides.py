@@ -515,7 +515,8 @@ class NoGuidesTests(GuidesSiteCase):
         sheets = [
             e.attrs["href"] for e in read_page(site, "index.html").find("link", rel="stylesheet")
         ]
-        self.assertEqual(sheets, ["assets/site.css", "assets/guides.css", "assets/style.css"])
+        own = ["assets/site.css", "assets/guides.css", "assets/llms.css"]
+        self.assertEqual(sheets, [*own, "assets/style.css"])
 
 
 class SearchTests(GuidesSiteCase):

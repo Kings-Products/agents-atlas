@@ -125,7 +125,7 @@ class LoadIconTests(IconCase):
 class IconSiteTests(IconCase):
     def build_with_icon(self) -> Path:
         self.configure("docs/icon.svg", SVG.encode())
-        model = self.read(FILES)
+        model = self.read(FILES, repository="acme/tools")
         return self.build_model(model, icon=load_icon(self.root, None))
 
     def test_every_page_shows_the_icon_in_the_tab_and_the_sidebar(self):

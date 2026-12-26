@@ -23,8 +23,8 @@ from ._format import (
     typed_name,
 )
 from ._links import PageLinks, github_url
-from ._markdown import Heading, split_task
-from ._text import Texts, source_of
+from ._markdown import Heading
+from ._text import Texts, source_of, texts_for
 from ._views import (
     KIND_TITLES,
     Copy,
@@ -181,7 +181,7 @@ class ItemPage:
 def build_item_page(ctx: SiteContext, links: PageLinks, target: ItemRef) -> ItemPage:
     """Build the data of the page of a skill, agent or command."""
     item = ctx.items[target]
-    texts = Texts(ctx, links, item.plugin, item)
+    texts = texts_for(ctx, links, item.plugin, item)
     instructions = _instructions(texts, item)
     if isinstance(item.data, Agent):
         build = _agent_sections
@@ -346,9 +346,9 @@ def _scripts(texts: Texts, item: Item) -> list[Script]:
 def _never(texts: Texts, item: Item) -> Section | None:
     entries = []
     for entry in _sources.limits(item.data.body):
-        box, rest = split_task(entry)
+        box, rest = texts.task(entry)
         entries.append(Limit(texts.blocks(rest), box))
-    entries = entries or [Limit(Markup.escape(limit), None) for limit in item.data.limits]
+    entries = entries or [Limit(texts.plain(limit), None) for limit in item.data.limits]
     return _section(SectionId.NEVER, "What it never does", entries)
 
 
@@ -381,7 +381,7 @@ def _evidence(
     ctx: SiteContext, links: PageLinks, relation: Relation, who: ItemRef, verb: str
 ) -> Evidence:
     source = ctx.written_in(relation)
-    texts = Texts(ctx, links, source.plugin, source)
+    texts = texts_for(ctx, links, source.plugin, source)
     return Evidence(
         ref=ref(ctx, links, who),
         verb=verb,
@@ -442,7 +442,7 @@ def _impact(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Impact | Non
 def _inputs(texts: Texts, item: Item) -> list[InputRow]:
     rows = []
     for entry in _sources.inputs(item.data.body):
-        box, entry = split_task(entry)
+        box, entry = texts.task(entry)
         found = _INPUT.match(entry)
         if not found:
             rows.append(InputRow(None, texts.blocks(entry), box))
@@ -451,7 +451,7 @@ def _inputs(texts: Texts, item: Item) -> list[InputRow]:
         if "`" not in name:
             name = re.sub(r"^[^(]+?(?= ?\(|$)", lambda m: f"`{m[0]}`", name)
         rows.append(InputRow(texts.inline(name), texts.blocks(found[2]), box))
-    return rows or [InputRow(None, Markup.escape(text), None) for text in item.data.inputs]
+    return rows or [InputRow(None, texts.plain(text), None) for text in item.data.inputs]
 
 
 def _tools(data: Agent) -> Tools:

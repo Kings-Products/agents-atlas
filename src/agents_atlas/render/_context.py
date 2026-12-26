@@ -118,9 +118,9 @@ class SiteContext:
         only = bool(folder_groups(plugins)) and not installable(plugins)
         return named_kinds(self.kinds, *kinds, joiner=joiner, only_present=only)
 
-    def links(self, here: str) -> PageLinks:
-        """Link builder of the page at `here`."""
-        return PageLinks(self.pages, here, self.options.base_url)
+    def links(self, here: str, markdown: bool = False) -> PageLinks:
+        """Link builder of the page at `here`, or of its Markdown copy."""
+        return PageLinks(self.pages, here, self.options.base_url, markdown)
 
     def of_kind(self, kind: ItemKind) -> list[Item]:
         """Every item of one kind, in the order of the plugins."""

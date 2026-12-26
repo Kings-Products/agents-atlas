@@ -15,7 +15,6 @@ from math import ceil
 from markupsafe import Markup
 
 from ..model import Agent, Command, ItemKind, ItemRef, Plugin, Relation, Skill
-from . import _markdown
 from ._context import Item, SiteContext
 from ._format import (
     at_line,
@@ -29,7 +28,7 @@ from ._format import (
     step_label,
 )
 from ._links import PageLinks, github_url
-from ._text import Texts, source_of
+from ._text import source_of, summary_of, texts_for
 from ._views import (
     Crumb,
     Model,
@@ -372,7 +371,7 @@ def skill_flow(ctx: SiteContext, links: PageLinks, item: Item) -> SkillFlow | No
                 model=model_view(data.model) if isinstance(data, Agent) else None,
                 owner=target.plugin if target.plugin != item.ref.plugin else None,
                 steps=[f"S{label[1:]}" for label in dict.fromkeys(steps)],
-                summary=_markdown.render_inline(headline(data.summary), links=False),
+                summary=summary_of(links, headline(data.summary)),
             )
         )
     called += [Called(None, _script(command), None, None, [], None) for command in _run_by(item)]
@@ -433,7 +432,7 @@ def _edges(ctx: SiteContext, links: PageLinks, own: list[ItemRef]) -> list[_Edge
     edges: list[_Edge] = []
     for source in own:
         item = ctx.items[source]
-        texts = Texts(ctx, links, item.plugin, item)
+        texts = texts_for(ctx, links, item.plugin, item)
         for kind, relations in (("calls", ctx.calls(source)), ("mentions", ctx.mentions(source))):
             grouped: dict[ItemRef, list[Relation]] = {}
             for relation in relations:
@@ -458,7 +457,7 @@ def _edges(ctx: SiteContext, links: PageLinks, own: list[ItemRef]) -> list[_Edge
 def _place(ctx: SiteContext, links: PageLinks, relation: Relation) -> Place:
     item = ctx.written_in(relation)
     return Place(
-        Texts(ctx, links, item.plugin, item).excerpt(relation.excerpt),
+        texts_for(ctx, links, item.plugin, item).excerpt(relation.excerpt),
         at_line(relative_to_plugin(item.plugin, relation.file), relation.line),
         github_url(item.plugin, relation.file, relation.line),
         step_label(relation.step),

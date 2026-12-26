@@ -23,7 +23,7 @@ from ._format import (
 )
 from ._guides import HomeGuides, home_guides
 from ._links import PageLinks
-from ._text import source_of
+from ._text import source_of, summary_of
 from ._views import Copy, Model, Ref, Source, model_view, plugin_ref, ref
 
 
@@ -200,7 +200,7 @@ def _row(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Row:
     return Row(
         ref=ref(ctx, links, target),
         path=ctx.pages.item(target),
-        summary=_markdown.render_inline(headline(item.data.summary), links=False),
+        summary=summary_of(links, headline(item.data.summary)),
         access=list(ctx.access(target)),
         counts=counts,
         model=model,

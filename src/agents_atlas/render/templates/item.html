@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import icon, ref, source, crumbs, facts, section_head %}
+{% from "partials/macros.html" import icon, ref, source, crumbs, facts, section_head, ai_line %}
 
 {% block main %}
 <div class="doc">
 {{ crumbs(page.crumbs, shell.home) }}
-<header class="head {{ page.kind }}"><p class="kind">{{ icon(page.kind) }}{{ page.kind_title }}</p><h1>{{ page.name }}</h1>{% if page.lead %}<p class="lead">{{ page.lead }}</p>{% endif %}
+<header class="head {{ page.kind }}"><p class="kind">{{ icon(page.kind) }}{{ page.kind_title }}</p><h1>{{ page.name }}</h1>{{ ai_line(shell.llms) }}{% if page.lead %}<p class="lead">{{ page.lead }}</p>{% endif %}
 <p class="actions"><a class="btn primary" href="#instructions">Read the instructions</a>{% if page.href %}<a class="btn" href="{{ page.href }}">Open on GitHub</a>{% endif %}{{ source(page.source) }}</p></header>
 <div class="doc-body">
 {{ facts(page.facts) }}
