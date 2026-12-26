@@ -53,7 +53,10 @@ class GuideSettings:
     home: bool | int = HOME_GUIDES
     """True for every guide, False for none, a number for the first ones."""
     attach: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    """Skill, agent or command (`name` or `plugin/name`) to the pages that its own page shows."""
+    """Skill, agent or command to the pages that its own page shows.
+
+    A key is `name`, `plugin/name` or `plugin/<skills|agents|commands>/name`.
+    """
 
 
 @dataclass(frozen=True, slots=True)

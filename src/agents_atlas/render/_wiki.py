@@ -212,26 +212,31 @@ def _owners(
 
 
 def _item_named(tree: Tree, key: str, items: Sequence[ItemRef], config_name: str) -> ItemRef | None:
-    """The only item a key of `guides.attach` names, as `name` or `plugin/name`."""
-    plugin, slash, name = key.rpartition("/")
-    found = [
-        ref
-        for ref in items
-        if page_key(ref.name) == page_key(name)
-        and (not slash or page_key(ref.plugin) == page_key(plugin))
-    ]
+    """The only item a key of `guides.attach` names, in any of the forms of `_keys`."""
+    found = _matching(key, items)
     if len(found) == 1:
         return found[0]
     if not found:
         reason = "names no skill, agent or command; not attached, use the name of one"
         reason += " or plugin/name"
     else:
-        which = ", ".join(f"{ref.kind} {ref.plugin}/{ref.name}" for ref in found)
-        several = not slash and len({ref.plugin for ref in found}) > 1
-        remedy = "write it as plugin/name" if several else "rename all but one of them"
-        reason = f"names {len(found)} items ({which}); not attached, {remedy}"
+        unique = [next((k for k in _keys(r) if _matching(k, items) == [r]), None) for r in found]
+        remedy = [f"write one of: {', '.join(filter(None, unique))}"] if any(unique) else []
+        if None in unique:
+            remedy.append("rename what differs only by case or spaces")
+        reason = f"names {len(found)} items; not attached, {' or '.join(remedy)}"
     tree.report(config_name, f"guides.attach: {key!r} {reason}")
     return None
+
+
+def _keys(ref: ItemRef) -> tuple[str, str, str]:
+    """The ways to write an item in `guides.attach`, the shortest first."""
+    return ref.name, f"{ref.plugin}/{ref.name}", f"{ref.plugin}/{ref.kind}s/{ref.name}"
+
+
+def _matching(key: str, items: Sequence[ItemRef]) -> list[ItemRef]:
+    wanted = page_key(key)
+    return [ref for ref in items if wanted in map(page_key, _keys(ref))]
 
 
 def _configured_folder(root: Path, config: Path | None, path: str) -> Path:

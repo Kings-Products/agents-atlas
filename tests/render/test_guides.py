@@ -792,18 +792,22 @@ class AttachNameTests(AttachCase):
         "Loose.md": "O.\n",
     }
 
-    def test_a_name_in_two_plugins_needs_the_plugin_before_it(self):
-        site = self.attached(self.WIKI, "{brew: Listed}")
+    def refused(self, key, files=FULL_FILES):
+        """The warnings of a build that attaches a page to `key`."""
+        self.attached(self.WIKI, f"{{{key}: Loose}}", files)
+        return [reason for path, reason in self.reported() if path == "agents-atlas.yml"]
 
-        self.assertTrue((site / "guides" / "Listed.html").is_file())
-        self.assertIn(
-            (
-                "agents-atlas.yml",
-                "guides.attach: 'brew' names 2 items (skill cafe/brew, skill bar/brew); "
-                "not attached, write it as plugin/name",
-            ),
-            self.reported(),
+    def test_a_name_in_two_plugins_is_answered_with_the_keys_to_write(self):
+        found = self.refused("brew")
+
+        self.assertEqual(
+            found,
+            [
+                "guides.attach: 'brew' names 2 items; not attached, "
+                "write one of: cafe/brew, bar/brew"
+            ],
         )
+        self.assertEqual([g.name for g in self.guides.pages], ["Listed"])
 
     def test_the_plugin_before_the_name_picks_one(self):
         site = self.attached(self.WIKI, "{Bar/Brew.md: Loose}")
@@ -812,22 +816,87 @@ class AttachNameTests(AttachCase):
         self.assertNotIn("doc-loose", read_page(site, "skills/cafe.brew.html").sections())
         self.assertEqual(self.reported(), [])
 
-    def test_a_skill_and_an_agent_of_one_name_are_not_told_apart(self):
-        files = {**FULL_FILES, "cafe/agents/taste.md": agent("taste")}
+    KINDS: ClassVar = {
+        **COMMAND_FILES,
+        "agents/brew.md": agent("brew"),
+        "commands/brew.md": "Brews.\n",
+    }
 
-        self.attached(self.WIKI, "{cafe/taste: Listed}", files)
+    def test_each_kind_of_one_name_gets_its_own_page(self):
+        wiki = {"S.md": "S.\n", "A.md": "A.\n", "C.md": "C.\n"}
+        attach = "{cafe/skills/brew: S, cafe/agents/brew: A, Cafe/Commands/Brew.md: C}"
 
-        self.assertIn("rename all but one of them", self.reported()[0][1])
-        self.assertEqual([g.name for g in self.guides.pages], ["Listed"])
+        site = self.attached(wiki, attach, self.KINDS)
 
-    def test_a_plain_name_shared_inside_one_plugin_asks_for_a_rename(self):
-        files = {**FULL_FILES, "cafe/agents/taste.md": agent("taste")}
+        self.assertEqual(self.reported(), [])
+        for path, page in (("skills", "s"), ("agents", "a"), ("commands", "c")):
+            found = read_page(site, f"{path}/brew.html").sections()
+            self.assertEqual([i for i in found if i.startswith("doc-")], [f"doc-{page}"], path)
 
-        self.attached(self.WIKI, "{taste: Listed}", files)
+    def test_a_name_of_several_kinds_is_answered_with_a_key_for_each(self):
+        for key in ("brew", "cafe/brew"):
+            with self.subTest(key=key):
+                self.assertEqual(
+                    self.refused(key, self.KINDS),
+                    [
+                        f"guides.attach: {key!r} names 3 items; not attached, "
+                        "write one of: cafe/commands/brew, cafe/skills/brew, cafe/agents/brew"
+                    ],
+                )
 
-        self.assertIn("not attached, rename all but one of them", self.reported()[0][1])
+    def test_each_item_is_offered_its_shortest_key(self):
+        files = {**FULL_FILES, "cafe/agents/brew.md": agent("brew")}
 
-    def test_a_plugin_and_name_that_still_match_two_items_ask_for_a_rename(self):
+        found = self.refused("brew", files)
+
+        self.assertEqual(
+            found[0].partition("write one of: ")[2],
+            "cafe/skills/brew, cafe/agents/brew, bar/brew",
+        )
+
+    def test_a_kind_that_is_unknown_or_has_no_such_item_names_nothing(self):
+        for key in ("cafe/skill/brew", "cafe/hooks/brew", "cafe/agents/taste"):
+            with self.subTest(key=key):
+                self.assertEqual(
+                    self.refused(key),
+                    [
+                        f"guides.attach: {key!r} names no skill, agent or command; "
+                        "not attached, use the name of one or plugin/name"
+                    ],
+                )
+
+    def test_a_folder_outside_plugins_takes_the_three_forms(self):
+        files = {
+            "agents-atlas.yml": (
+                "skills: [{path: kit, name: Kit}]\nagents: [{path: a, name: Kit}]\n"
+            ),
+            "kit/tone/SKILL.md": skill("tone"),
+            "a/tone.md": agent("tone"),
+        }
+        wiki = {"S.md": "S.\n", "A.md": "A.\n"}
+
+        site = self.attached(wiki, "{Kit/skills/tone: S, Kit/agents/tone: A}", files)
+
+        self.assertEqual(self.reported(), [])
+        self.assertIn("doc-s", read_page(site, "skills/tone.html").sections())
+        self.assertIn("doc-a", read_page(site, "agents/tone.html").sections())
+
+    def test_two_parts_are_a_plugin_and_a_name_even_for_a_plugin_called_skills(self):
+        files = {
+            MARKETPLACE: marketplace(
+                {"name": "skills", "source": "./a"}, {"name": "bar", "source": "./b"}
+            ),
+            "a/skills/brew/SKILL.md": skill(),
+            "b/skills/brew/SKILL.md": skill(),
+        }
+
+        site = self.attached(self.WIKI, "{skills/brew: Loose}", files)
+
+        self.assertEqual(self.reported(), [])
+        self.assertIn("doc-loose", read_page(site, "skills/skills.brew.html").sections())
+        self.assertNotIn("doc-loose", read_page(site, "skills/bar.brew.html").sections())
+
+    def test_names_that_differ_only_by_case_ask_for_a_rename(self):
         files = {
             MARKETPLACE: marketplace(
                 {"name": "cafe", "source": "./a"}, {"name": "Cafe", "source": "./b"}
@@ -836,9 +905,21 @@ class AttachNameTests(AttachCase):
             "b/skills/brew/SKILL.md": skill(),
         }
 
-        self.attached(self.WIKI, "{cafe/brew: Listed}", files)
-
-        self.assertIn("not attached, rename all but one of them", self.reported()[0][1])
+        self.assertEqual(
+            self.refused("cafe/brew", files),
+            [
+                "guides.attach: 'cafe/brew' names 2 items; not attached, "
+                "rename what differs only by case or spaces"
+            ],
+        )
+        files["a/agents/brew.md"] = agent("brew")
+        self.assertEqual(
+            self.refused("brew", files),
+            [
+                "guides.attach: 'brew' names 3 items; not attached, "
+                "write one of: cafe/agents/brew or rename what differs only by case or spaces"
+            ],
+        )
 
     def test_warnings_name_the_config_file_that_was_chosen(self):
         config = self.tmp / "atlas.yml"
