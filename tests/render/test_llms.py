@@ -313,6 +313,33 @@ class CopiesTests(SiteCase):
         self.assertIn("## Guides\n\n- [Guides](guides/index.md)", text_of(site, "llms.txt"))
         self.assertEqual(missing(site), [])
 
+    def test_an_attached_page_is_in_the_copy_of_the_item_where_the_page_shows_it(self):
+        wiki = self.tmp / "wiki"
+        self.write(
+            {
+                "Cups.md": "# Cups *here*\n\n## Sizes\n\n[home](Home) [me](Cups#sizes)\n",
+                "Home.md": "[cups](Cups#sizes)\n",
+            },
+            wiki,
+        )
+        self.write({"agents-atlas.yml": "guides: {path: unused, attach: {taste: Cups}}\n"})
+        model = self.read(FULL_FILES)
+        guides = load_guides(self.root, None, wiki, model.plugins)
+
+        site = self.build_model(model, guides=guides)
+
+        copy = text_of(site, "skills/taste.md")
+        section = "## Cups here\n\n### Sizes\n\n[home](../guides/Home.md) [me](../skills/taste.md)"
+        self.assertIn(section, copy)
+        self.assertLess(copy.index(section), copy.index("## Instructions"))
+        self.assertIn("[cups](../skills/taste.md)", text_of(site, "guides/Home.md"))
+        self.assertIn("### Sizes", text_of(site, "llms-full.txt"))
+        self.assertEqual(missing(site), [])
+
+        site = self.build_model(model, guides=guides, llms=False)
+
+        self.assertEqual(list(site.rglob("*.md")), [])
+
 
 class EverySectionTests(SiteCase):
     def test_each_section_is_written_in_the_copy(self):

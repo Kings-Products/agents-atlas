@@ -122,7 +122,8 @@ def build_site(
     inputs = [*read_files, *([custom_style] if custom_style else [])]
     inputs += [root / path for root in roots for path in _source_paths(model)]
     if options.guides:
-        inputs += [options.guides.tree.root / guide.source for guide in options.guides.pages]
+        shown = [*options.guides.pages, *options.guides.attachments]
+        inputs += [options.guides.tree.root / guide.source for guide in shown]
     previous = prepare_output(output, None, inputs)
     for root in roots:
         prepare_output(output, root, inputs)
@@ -147,7 +148,7 @@ def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[s
     """Write the pages and assets into `staged`; return the page paths."""
     (staged / ".nojekyll").write_text("", encoding="utf-8")
     llms = ctx.options.llms
-    sheets = write_assets(staged, custom_style, guides=ctx.guides is not None, llms=llms)
+    sheets = write_assets(staged, custom_style, guides=ctx.documents is not None, llms=llms)
     writer = _SiteWriter(ctx, staged, sheets)
     write_search_data(ctx, staged)
     links = ctx.links(INDEX_PATH)
@@ -175,6 +176,7 @@ def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[s
         writer.copy(path, _llms.item_page, build_item_page, target)
     if ctx.guides:
         _render_guides(ctx, writer)
+    if ctx.images:
         ctx.images.write(staged)
     if llms:
         _write_indexes(ctx, writer, staged)

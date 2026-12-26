@@ -24,7 +24,10 @@ BUILT = (
 
 
 def config_page(
-    keys, rule_keys, guide_keys=("path", "home"), folder_keys=("path", "name", "description")
+    keys,
+    rule_keys,
+    guide_keys=("path", "home", "attach"),
+    folder_keys=("path", "name", "description"),
 ):
     def table(found):
         return "\n| Key | What |\n|---|---|\n" + "".join(f"| `{key}` | x |\n" for key in found)

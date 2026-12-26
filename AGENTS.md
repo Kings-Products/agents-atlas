@@ -77,6 +77,9 @@ exclude:                           # paths from the root; `*` also matches `/`
 guides:
   path: wiki                       # folder of Markdown, relative to the config file
   home: 4                          # guides on Home: true (all), false (none) or the first N
+  attach:                          # pages shown on the page of an item instead of in Guides
+    brew: Brewing                  # name, plugin/name or plugin/skills|agents|commands/name
+                                   # to a page or a list of pages
 icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the product icon; same path rules
 skills:                            # folders of skills outside plugins
   - path: design-templates         # relative to the repository root, also with --config

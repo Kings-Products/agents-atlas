@@ -12,7 +12,7 @@
 <p class="description">{{ page.description }}</p>
 {% endif %}
 {% for section in page.sections %}
-<section id="{{ section.id }}"{% if section.folded %} class="folded"{% endif %}>
+<section id="{{ section.anchor or section.id }}"{% if section.folded %} class="folded"{% endif %}>
 {% if section.folded %}
 <details class="fold"><summary>{{ icon('chevron') }}{{ section_head(section) }}</summary><div class="fold-body">
 {% include "sections/" ~ section.id ~ ".html" %}
@@ -26,7 +26,7 @@
 </div>
 <aside class="rail">{{ facts(page.facts) }}<nav class="toc" aria-label="On this page"><p class="label">On this page</p><ol>
 {% for section in page.sections %}
-<li><a href="#{{ section.id }}">{{ section.title }}</a>
+<li><a href="#{{ section.anchor or section.id }}">{{ section.title }}</a>
 {%- if section.id == 'instructions' and page.toc %}<ol>{% for heading in page.toc %}<li class="l{{ heading.level }}"><a href="#{{ heading.ident }}">{{ heading.title }}</a></li>{% endfor %}</ol>{% endif %}</li>
 {% endfor %}
 </ol></nav></aside>

@@ -22,6 +22,7 @@ from ._format import (
     step_label,
     typed_name,
 )
+from ._guides import document_sections
 from ._links import PageLinks, github_url
 from ._markdown import Heading
 from ._text import Texts, source_of, texts_for
@@ -258,6 +259,7 @@ def _skill_sections(
     ]
     return [
         _section(SectionId.ASK, "Ask for it like this", phrases),
+        *document_sections(ctx, links, item.ref),
         _section(SectionId.FLOW, "Flow", skill_flow(ctx, links, item)),
         _section(SectionId.STEPS, "Steps", _steps(ctx, links, texts, item)),
         _section(SectionId.TOUCHES, "What it touches", _access(ctx, links, item.ref)),
@@ -291,6 +293,7 @@ def _agent_sections(
     title = "Called by" if ctx.callers(item.ref) else "Used by"
     output = _sources.outputs(data.body)
     return [
+        *document_sections(ctx, links, item.ref),
         _used_by(ctx, links, item.ref, title, folded=not ctx.callers(item.ref)),
         _section(SectionId.IMPACT, "If you change this agent", _impact(ctx, links, item.ref)),
         _section(SectionId.RECEIVES, "What it receives", _inputs(texts, item)),

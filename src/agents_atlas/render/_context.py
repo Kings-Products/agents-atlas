@@ -21,7 +21,7 @@ from ._format import LOCAL_SERVICES, folder_groups, installable, named_kinds
 from ._images import GuideImages
 from ._links import PageIndex, PageLinks
 from ._options import SiteOptions
-from ._wiki import Guides
+from ._wiki import Guide, Guides
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +53,12 @@ class SiteContext:
     """Commands of other repositories, by name, with the items that run each."""
     guides: Guides | None = None
     """None when the site has no guide."""
+    documents: Guides | None = None
+    """The guides folder, when some page of it is a guide or is attached to an item."""
+    attached_to: dict[str, list[ItemRef]] = field(default_factory=dict)
+    """The items that show each attached page, by page name, in the order of the config."""
+    anchors: dict[str, str] = field(default_factory=dict)
+    """The id of the section of each attached page, by page name."""
     images: GuideImages | None = None
     guide_anchors: dict[str, frozenset[str]] = field(default_factory=dict)
     heading_cache: dict[ItemRef, frozenset[str]] = field(default_factory=dict)
@@ -89,7 +95,17 @@ class SiteContext:
         plugins = installable(model.plugins)
         only = plugins[0].name if len(plugins) == 1 else None
         name = model.marketplace.name if model.marketplace else only
-        guides = options.guides if options.guides and options.guides.pages else None
+        found_guides = options.guides
+        documents = (
+            found_guides
+            if found_guides and (found_guides.pages or found_guides.attachments)
+            else None
+        )
+        guides = documents if documents and documents.pages else None
+        attached_to: dict[str, list[ItemRef]] = {}
+        for ref, attached in (documents.attached if documents else {}).items():
+            for guide in attached:
+                attached_to.setdefault(guide.name, []).append(ref)
         guide_names = [guide.name for guide in guides.pages] if guides else []
         return cls(
             model=model,
@@ -101,7 +117,10 @@ class SiteContext:
             incoming=incoming,
             scripts=scripts,
             guides=guides,
-            images=GuideImages(guides.tree) if guides else None,
+            documents=documents,
+            attached_to=attached_to,
+            anchors=_anchors(documents.attachments if documents else []),
+            images=GuideImages(documents.tree) if documents else None,
         )
 
     @cached_property
@@ -262,6 +281,19 @@ class SiteContext:
             for kind in ItemKind
             if (ref := ItemRef(plugin.name, kind, name)) in self.items
         ]
+
+
+def _anchors(pages: list[Guide]) -> dict[str, str]:
+    """An id for each page. A slug holds no `.`, which sets the ids of its headings apart."""
+    found: dict[str, str] = {}
+    for page in pages:
+        base = anchor = f"doc-{_markdown.heading_slug(page.name)}"
+        number = 1
+        while anchor in found.values():
+            number += 1
+            anchor = f"{base}-{number}"
+        found[page.name] = anchor
+    return found
 
 
 def _items(plugin: Plugin) -> Iterable[Item]:

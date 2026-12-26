@@ -10,7 +10,7 @@ from ..model import ItemKind, Plugin, PluginKind, Skill
 from ._context import SiteContext
 from ._format import entry_title, headline, typed_name
 from ._links import ASSETS_DIR
-from ._markdown import heading_titles, render_inline
+from ._markdown import first_paragraph, heading_titles, render_inline
 
 DATA_JS = "data.js"
 
@@ -18,7 +18,7 @@ DATA_JS = "data.js"
 def write_search_data(ctx: SiteContext, output: Path) -> None:
     """Write the entries of every plugin, skill folder, skill, agent, command, script and guide.
 
-    They go into the assets folder.
+    They go into the assets folder, with one more entry for each page attached to an item.
 
     Each entry has its name (`n`), kind (`k`), address from the root of the site (`u`), summary
     (`s`) and searched text (`t`); skills, agents and commands also name their plugin (`p`) and its
@@ -63,6 +63,18 @@ def write_search_data(ctx: SiteContext, output: Path) -> None:
                 "p": "Guide",
                 "u": pages.guide(guide.name),
                 "s": ctx.guide_summaries[guide.name],
+                "t": " ".join(heading_titles(guide.body, wiki=True)),
+            }
+        )
+    for guide in ctx.documents.attachments if ctx.documents else []:
+        owner = ctx.attached_to[guide.name][0]
+        entries.append(
+            {
+                "n": guide.title,
+                "k": str(owner.kind),
+                "p": owner.name,
+                "u": f"{pages.item(owner)}#{ctx.anchors[guide.name]}",
+                "s": first_paragraph(guide.body, wiki=True),
                 "t": " ".join(heading_titles(guide.body, wiki=True)),
             }
         )

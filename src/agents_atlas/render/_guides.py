@@ -1,4 +1,4 @@
-"""The pages of Guides: their home, one page per guide and the block of Home."""
+"""The pages of Guides and the block of Home, and the pages attached to an item."""
 
 import posixpath
 import stat
@@ -24,7 +24,7 @@ from ._markdown import (
     render_blocks,
 )
 from ._text import TEXT_PREFIX
-from ._views import Crumb, GuideCard, GuideGroup
+from ._views import Crumb, GuideCard, GuideGroup, Section, SectionId
 from ._wiki import Guide, page_key
 
 
@@ -109,6 +109,26 @@ def build_guide_page(ctx: SiteContext, links: PageLinks, guide: Guide) -> GuideP
     )
 
 
+def document_sections(ctx: SiteContext, links: PageLinks, owner: ItemRef) -> list[Section]:
+    """One section for each page attached to an item, for the page of that item."""
+    found = []
+    for guide in ctx.documents.attached.get(owner, ()) if ctx.documents else ():
+        anchor = ctx.anchors[guide.name]
+        resolver = _GuideLinks(ctx, links, guide, owner).resolver()
+        if links.markdown:
+            text = _rewrite.blocks(guide.body, resolver)
+        else:
+            text = render_blocks(
+                guide.body,
+                resolver,
+                id_prefix=f"{anchor}.",
+                title=guide.heading,
+                top=f"#{anchor}",
+            ).html
+        found.append(Section(SectionId.DOCUMENT, guide.title, text, anchor=anchor))
+    return found
+
+
 def _card(ctx: SiteContext, links: PageLinks, guide: Guide) -> GuideCard:
     return GuideCard(guide.title, links.guide(guide.name), ctx.guide_summaries[guide.name])
 
@@ -118,13 +138,18 @@ def _neighbour(links: PageLinks, guide: Guide) -> Neighbour:
 
 
 class _GuideLinks:
-    """Where the relative links and images of one guide go."""
+    """Where the relative links and images of one guide or attached page go."""
 
-    def __init__(self, ctx: SiteContext, links: PageLinks, guide: Guide) -> None:
+    def __init__(
+        self, ctx: SiteContext, links: PageLinks, guide: Guide, owner: ItemRef | None = None
+    ) -> None:
         self.ctx = ctx
         self.links = links
         self.guide = guide
-        self._guides = {page_key(other.name): other for other in ctx.guides.pages}
+        self.owner = owner
+        """The item whose page shows the text; None for a guide."""
+        self._guides = {page_key(other.name): other for other in ctx.documents.pages}
+        self._attached = {page_key(other.name): other for other in ctx.documents.attachments}
 
     def resolver(self) -> Resolver:
         return Resolver(link=self._link, image=self._image, wiki=True)
@@ -146,6 +171,9 @@ class _GuideLinks:
             other = self._guides.get(page_key(normal))
             if other:
                 return self._to_guide(other, fragment)
+            attached = self._attached.get(page_key(normal))
+            if attached:
+                return self._to_section(attached, fragment)
             page = self._named(normal)
             if page:
                 return page
@@ -153,17 +181,31 @@ class _GuideLinks:
 
     def _to_guide(self, guide: Guide, fragment: str) -> str:
         page = self.links.guide(guide.name)
-        # The title is not in the body: a link to it is a link to the top of the page.
-        if self.links.markdown or not fragment or fragment.lower() == heading_slug(guide.heading):
+        ident = self._heading(guide, TEXT_PREFIX, fragment)
+        return f"{page}#{ident}" if ident else page
+
+    def _to_section(self, guide: Guide, fragment: str) -> str:
+        """The section of an attached page: on this item's page when it has it."""
+        owners = self.ctx.attached_to[guide.name]
+        page = self.links.item(self.owner if self.owner in owners else owners[0])
+        if self.links.markdown:
             return page
+        anchor = self.ctx.anchors[guide.name]
+        return f"{page}#{self._heading(guide, f'{anchor}.', fragment) or anchor}"
+
+    def _heading(self, guide: Guide, prefix: str, fragment: str) -> str | None:
+        """The id of the heading a fragment names; None for the top of the text."""
+        # The title is not in the body: a link to it is a link to the top.
+        if self.links.markdown or not fragment or fragment.lower() == heading_slug(guide.heading):
+            return None
         if guide.name not in self.ctx.guide_anchors:
-            found = heading_ids(guide.body, TEXT_PREFIX, wiki=True, title=guide.heading)
+            found = heading_ids(guide.body, prefix, wiki=True, title=guide.heading)
             self.ctx.guide_anchors[guide.name] = found
         ids = self.ctx.guide_anchors[guide.name]
         for anchor in (fragment, fragment.lower()):
-            if f"{TEXT_PREFIX}{anchor}" in ids:
-                return f"{page}#{TEXT_PREFIX}{anchor}"
-        return page
+            if f"{prefix}{anchor}" in ids:
+                return f"{prefix}{anchor}"
+        return None
 
     def _named(self, name: str) -> str | None:
         """The page of the plugin, skill or agent with this name, when only one has it."""
@@ -179,10 +221,10 @@ class _GuideLinks:
 
     def _in_repository(self, path: str, fragment: str, folder: bool) -> str | None:
         """A link to a file of the repository, when the guides folder belongs to it."""
-        root, model = self.ctx.guides.repository_root, self.ctx.model
+        root, model = self.ctx.documents.repository_root, self.ctx.model
         if root is None:
             return None
-        inside = self.ctx.guides.tree.root.relative_to(root).as_posix()
+        inside = self.ctx.documents.tree.root.relative_to(root).as_posix()
         if is_absolute(path):
             return None
         full = posixpath.normpath(posixpath.join(inside, path))

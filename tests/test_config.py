@@ -44,6 +44,39 @@ class ConfigTests(RepoCase):
                 self.assertEqual((found.path, found.home), ("wiki", home))
                 self.assertIs(type(found.home), type(home))
 
+    def test_guides_may_leave_the_path_to_the_command_line(self):
+        for text in ("guides: {home: 2}", "guides: {attach: {brew: Page}}"):
+            with self.subTest(text=text):
+                self.assertIsNone(self.load(text).guides.path)
+
+    def test_attached_pages_are_read_as_a_tuple_for_each_item(self):
+        text = "guides: {path: w, attach: {brew: Brewing, cafe/taste: [Cups.md, Brewing]}}"
+
+        found = self.load(text).guides.attach
+
+        self.assertEqual(found, {"brew": ("Brewing",), "cafe/taste": ("Cups.md", "Brewing")})
+
+    def test_no_page_is_attached_unless_the_config_says_so(self):
+        for text in ("guides: {path: w}", "guides: {path: w, attach: null}"):
+            with self.subTest(text=text):
+                self.assertEqual(self.load(text).guides.attach, {})
+
+    def test_bad_attached_pages_are_refused(self):
+        for text, message in (
+            ("attach: [brew]", "guides.attach must be a mapping"),
+            ("attach: []", "guides.attach must be a mapping"),
+            ("attach: false", "guides.attach must be a mapping"),
+            ("attach: brew", "guides.attach must be a mapping"),
+            ("attach: {3: Page}", "a key of guides.attach must be a non-empty text"),
+            ("attach: {brew: 3}", "guides.attach.brew must be a non-empty text"),
+            ("attach: {brew: null}", "guides.attach.brew must be a non-empty text"),
+            ("attach: {brew: [Page, '']}", "guides.attach.brew must be a non-empty text"),
+            ("attach: {brew: {page: x}}", "guides.attach.brew must be a non-empty text"),
+            ("attached: {brew: Page}", "guides has unknown keys: attached"),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
+                self.load(f"guides: {{path: wiki, {text}}}")
+
     def test_the_text_of_the_site_is_on_unless_the_config_turns_it_off(self):
         for text, expected in (
             ("exclude: []", True),
@@ -67,6 +100,8 @@ class ConfigTests(RepoCase):
             ("guides: wiki", "guides must be a mapping"),
             ("guides: {}", "guides.path must be a non-empty text"),
             ("guides: {path: 3}", "guides.path must be a non-empty text"),
+            ("guides: {path: ''}", "guides.path must be a non-empty text"),
+            ("guides: {path: null, home: 2}", "guides.path must be a non-empty text"),
             ("guides: {path: wiki, title: x}", "guides has unknown keys: title"),
             ("guides: {path: wiki, home: 0}", "guides.home must be true, false or a number"),
             ("guides: {path: wiki, home: -1}", "guides.home must be"),

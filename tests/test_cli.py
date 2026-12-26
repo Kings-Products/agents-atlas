@@ -85,6 +85,42 @@ class CliTests(RepoCase):
         self.assertIn("7 pages written", err)
         self.assertTrue((output / "guides" / "A.html").is_file())
 
+    def test_build_attaches_pages_of_the_guides_option_to_items(self):
+        self.write(
+            {
+                PLUGIN: manifest(),
+                "skills/brew/SKILL.md": skill(),
+                "agents-atlas.yml": "guides: {path: unused, attach: {brew: A, tea: A}}\n",
+            }
+        )
+        self.write({"A.md": "A.\n"}, self.tmp / "wiki")
+        output = self.tmp / "site"
+
+        code, _, err = self.run_cli(
+            "build", str(self.root), "-o", str(output), "--guides", str(self.tmp / "wiki")
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn("guides: agents-atlas.yml: guides.attach: 'tea' names no skill", err)
+        page = (output / "skills" / "brew.html").read_text(encoding="utf-8")
+        self.assertIn('<section id="doc-a">', page)
+
+    def test_guides_without_a_path_come_from_the_option_or_stop_the_build(self):
+        self.write({PLUGIN: manifest(), "agents-atlas.yml": "guides: {home: false}\n"})
+        self.write({"A.md": "A.\n"}, self.tmp / "wiki")
+        build = ("build", str(self.root), "-o", str(self.tmp / "site"))
+
+        code, _, err = self.run_cli(*build)
+
+        self.assertEqual(code, 2)
+        self.assertIn("guides has no path; set guides.path or pass --guides", err)
+
+        code, _, _ = self.run_cli(*build, "--guides", str(self.tmp / "wiki"))
+
+        self.assertEqual(code, 0)
+        self.assertTrue((self.tmp / "site" / "guides" / "A.html").is_file())
+        self.assertEqual(self.run_cli("inspect", str(self.root))[0], 0)
+
     def test_a_missing_guides_folder_is_a_usage_error(self):
         self.write({PLUGIN: manifest(), "agents-atlas.yml": "guides: {path: nowhere}\n"})
 

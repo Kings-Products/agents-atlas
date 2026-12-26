@@ -128,7 +128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         model = read_repository(args.repo, args.repository, args.config, dict(args.plugin_path))
         guides, icon, llms = None, None, True
         if args.command == "build":
-            guides = load_guides(args.repo, args.config, args.guides)
+            guides = load_guides(args.repo, args.config, args.guides, model.plugins)
             icon = load_icon(args.repo, args.config)
             llms = read_config(args.repo, args.config).llms
     except (ConfigError, RepositoryError) as error:
