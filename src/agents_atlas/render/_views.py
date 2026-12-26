@@ -162,6 +162,15 @@ class GuideTree:
 
 
 @dataclass(frozen=True, slots=True)
+class TextLinks:
+    """Links to the site as Markdown; `page` is None on a page without a copy."""
+
+    index: str
+    full: str
+    page: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Shell:
     """What surrounds the content of every page."""
 
@@ -197,6 +206,8 @@ class Shell:
     """Image beside the site name; None for the drawing of the product."""
     kinds: list[ItemKind] = field(default_factory=list)
     """The kinds of item the site has at least one of."""
+    llms: TextLinks | None = None
+    """None when the site is not published as text."""
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:

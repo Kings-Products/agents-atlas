@@ -60,3 +60,7 @@
 {% macro section_head(section) -%}
 <h2>{{ section.title }}{% if section.count is not none %} <span class="count">{{ section.count }}</span>{% endif %}</h2>
 {%- endmacro %}
+
+{% macro ai_line(llms) -%}
+{% if llms %}<p class="ai-line">Reading with an AI? <a href="{{ llms.page }}">This page as Markdown</a> · <a href="{{ llms.full }}">All pages in one file</a></p>{% endif %}
+{%- endmacro %}

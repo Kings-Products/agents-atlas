@@ -1,12 +1,13 @@
 """Writes the whole site: Home, one page per plugin, skill, agent and guide, and the assets."""
 
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from jinja2 import Environment
 
 from ..model import Model
+from . import _llms
 from ._assets import resolve_style, write_assets
 from ._context import SiteContext
 from ._environment import create_environment
@@ -15,7 +16,16 @@ from ._guides import build_guide_page, build_guides_page
 from ._home import build_home
 from ._item import build_item_page
 from ._legend import build_icons_page
-from ._links import FLOW_PATH, GUIDES_PATH, ICONS_PATH, INDEX_PATH, PageLinks
+from ._links import (
+    FLOW_PATH,
+    GUIDES_PATH,
+    ICONS_PATH,
+    INDEX_PATH,
+    LLMS_FULL_PATH,
+    LLMS_PATH,
+    PageLinks,
+    markdown_path,
+)
 from ._options import SiteOptions
 from ._output import prepare_output, publish
 from ._plugin_page import build_plugin_page
@@ -33,6 +43,8 @@ class _SiteWriter:
         self._env: Environment = create_environment()
         self._trees = TreeCache(ctx, self._env)
         self.written: list[str] = []
+        self.texts: dict[str, str] = {}
+        """The Markdown of the pages, by the path of the page."""
 
     def write(
         self,
@@ -51,6 +63,27 @@ class _SiteWriter:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(html, encoding="utf-8", newline="\n")
         self.written.append(links.here)
+
+    def copy(self, path: str, markdown: Callable, build: Callable, *args: object) -> None:
+        """Write the Markdown copy of the page at `path`, unless the site has none.
+
+        Args:
+            path: Path of the page.
+            markdown: Writes the data of the page as Markdown.
+            build: Builds that data from the site, the link builder of the copy and `args`.
+            args: What else `build` takes.
+        """
+        if not self._ctx.options.llms:
+            return
+        text = markdown(build(self._ctx, self._ctx.links(path, markdown=True), *args))
+        self.texts[path] = text
+        here = self._ctx.links(path)
+        _write_text(self._output / markdown_path(path), _llms.rooted(text, here))
+
+
+def _write_text(target: Path, text: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8", newline="\n")
 
 
 def build_site(
@@ -113,38 +146,60 @@ def _source_paths(model: Model) -> list[str]:
 def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[str]:
     """Write the pages and assets into `staged`; return the page paths."""
     (staged / ".nojekyll").write_text("", encoding="utf-8")
-    sheets = write_assets(staged, custom_style, guides=ctx.guides is not None)
+    llms = ctx.options.llms
+    sheets = write_assets(staged, custom_style, guides=ctx.guides is not None, llms=llms)
     writer = _SiteWriter(ctx, staged, sheets)
     write_search_data(ctx, staged)
     links = ctx.links(INDEX_PATH)
     home = build_home(ctx, links)
     writer.write(links, "home.html", home, None, home.lead)
+    writer.copy(INDEX_PATH, _llms.home_page, build_home)
     links = ctx.links(FLOW_PATH)
     flow = build_flow_page(ctx, links)
     writer.write(links, "flow.html", flow, "Flow", flow.lead)
+    writer.copy(FLOW_PATH, _llms.flow_page, build_flow_page)
     links = ctx.links(ICONS_PATH)
     legend = "Legend of icons, colours and borders."
     writer.write(links, "icons.html", build_icons_page(ctx, links), "Icons", legend)
     for plugin in ctx.model.plugins:
-        links = ctx.links(ctx.pages.plugin(plugin.name))
+        path = ctx.pages.plugin(plugin.name)
+        links = ctx.links(path)
         page = build_plugin_page(ctx, links, plugin)
         writer.write(links, "plugin.html", page, plugin.name, page.lead, plugin.name)
+        writer.copy(path, _llms.plugin_page, build_plugin_page, plugin)
     for target, item in ctx.items.items():
-        links = ctx.links(ctx.pages.item(target))
+        path = ctx.pages.item(target)
+        links = ctx.links(path)
         page = build_item_page(ctx, links, target)
         writer.write(links, "item.html", page, target.name, item.data.summary, target.plugin)
+        writer.copy(path, _llms.item_page, build_item_page, target)
     if ctx.guides:
         _render_guides(ctx, writer)
         ctx.images.write(staged)
+    if llms:
+        _write_indexes(ctx, writer, staged)
     return writer.written
+
+
+def _write_indexes(ctx: SiteContext, writer: _SiteWriter, staged: Path) -> None:
+    """Write `llms.txt` and the file of all pages, in the same order."""
+    links = ctx.links(LLMS_PATH)
+    sections = _llms.index_sections(ctx, ctx.links(LLMS_PATH, markdown=True))
+    index = _llms.index_file(ctx, sections)
+    _write_text(staged / LLMS_PATH, _llms.rooted(index, links))
+    full = _llms.full_file(writer.texts, sections)
+    _write_text(staged / LLMS_FULL_PATH, _llms.rooted(full, links))
 
 
 def _render_guides(ctx: SiteContext, writer: _SiteWriter) -> None:
     links = ctx.links(GUIDES_PATH)
     home = build_guides_page(ctx, links)
     writer.write(links, "guides.html", home, "Guides", home.lead)
+    writer.copy(GUIDES_PATH, _llms.guides_page, build_guides_page)
     for guide in ctx.guides.pages:
-        links = ctx.links(ctx.pages.guide(guide.name))
+        path = ctx.pages.guide(guide.name)
+        links = ctx.links(path)
         page = build_guide_page(ctx, links, guide)
         description = ctx.guide_summaries[guide.name] or guide.title
         writer.write(links, "guide.html", page, guide.title, description)
+        writer.copy(path, _llms.guide_page, build_guide_page, guide)

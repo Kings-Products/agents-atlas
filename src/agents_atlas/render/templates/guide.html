@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import icon, crumbs %}
+{% from "partials/macros.html" import icon, crumbs, ai_line %}
 
 {% block main %}
 <div class="doc guide">
 {{ crumbs(page.crumbs, shell.home) }}
-<header class="head"><h1>{{ page.name }}</h1></header>
+<header class="head"><h1>{{ page.name }}</h1>{{ ai_line(shell.llms) }}</header>
 <div class="doc-body">
 {% if page.toc %}
 <details class="text-toc"><summary>{{ icon('chevron') }}On this page <span class="count">{{ page.toc|length }}</span></summary><ol>{% for heading in page.toc %}<li class="l{{ heading.level }}"><a href="#{{ heading.ident }}">{{ heading.title }}</a></li>{% endfor %}</ol></details>

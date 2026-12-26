@@ -62,17 +62,17 @@ def _rule(texts: Texts, grader: Grader) -> Markup:
         return _criterion(texts, grader.text)
     sentence = None
     if grader.type == GraderType.TOOL_USED:
-        sentence = _tool_used(grader)
+        sentence = _tool_used(texts, grader)
     elif grader.type == GraderType.REGEX:
-        sentence = _regex(grader)
+        sentence = _regex(texts, grader)
     if sentence:
         return sentence
     if grader.text.strip():
         return _criterion(texts, grader.text)
-    return _settings(grader)
+    return _settings(texts, grader)
 
 
-def _tool_used(grader: Grader) -> Markup | None:
+def _tool_used(texts: Texts, grader: Grader) -> Markup | None:
     settings = grader.settings
     tool = settings.get("tool")
     if not isinstance(tool, str):
@@ -89,54 +89,54 @@ def _tool_used(grader: Grader) -> Markup | None:
         names = (found[1] or found[2]).split("|") if found else []
         if pattern is None or names:
             if never:
-                target = _either(names) if names else Markup("any {}").format(kind)
-                return Markup("<p>Claude does not call {}</p>").format(target)
-            target = Markup("the {} {}").format(_either(names), kind) if names else None
-            return Markup("<p>Claude calls {}</p>").format(target or f"a{_n(kind)} {kind}")
+                target = _either(texts, names) if names else texts.phrase("any {}", kind)
+                return texts.paragraph(texts.phrase("Claude does not call {}", target))
+            target = texts.phrase("the {} {}", _either(texts, names), kind) if names else None
+            called = target or f"a{_n(kind)} {kind}"
+            return texts.paragraph(texts.phrase("Claude calls {}", called))
     verb = "does not call" if never else "calls"
-    matching = Markup("")
+    matching = texts.phrase("")
     if pattern is not None:
-        matching = Markup(" with an input that matches <code>{}</code>").format(pattern)
-    return Markup("<p>Claude {} <code>{}</code>{}</p>").format(verb, tool, matching)
+        matching = texts.phrase(" with an input that matches {}", texts.code(pattern))
+    return texts.paragraph(texts.phrase("Claude {} {}{}", verb, texts.code(tool), matching))
 
 
 def _n(word: str) -> str:
     return "n" if word.startswith("a") else ""
 
 
-def _either(names: list[str]) -> Markup:
+def _either(texts: Texts, names: list[str]) -> Markup:
     """`a, b or c`, each as code."""
     if not names:
-        return Markup("")
-    *first, last = [Markup("<code>{}</code>").format(name) for name in names]
-    return Markup("{} or {}").format(Markup(", ").join(first), last) if first else last
+        return texts.phrase("")
+    *first, last = [texts.code(name) for name in names]
+    if not first:
+        return last
+    return texts.phrase("{} or {}", texts.phrase(", ").join(first), last)
 
 
-def _regex(grader: Grader) -> Markup | None:
+def _regex(texts: Texts, grader: Grader) -> Markup | None:
     settings = grader.settings
     pattern, match = settings.get("pattern"), settings.get("match", "contains")
     if not isinstance(pattern, str) or match not in _CONTAINS:
         return None
     if settings.get("target", "last_message") != "last_message":
         return None
-    return Markup("<p>The final message {} a pattern</p><p><code>{}</code></p>").format(
-        _CONTAINS[match], pattern
-    )
+    said = texts.phrase("The final message {} a pattern", _CONTAINS[match])
+    return texts.paragraph(said) + texts.paragraph(texts.code(pattern))
 
 
-def _settings(grader: Grader) -> Markup:
+def _settings(texts: Texts, grader: Grader) -> Markup:
     """A check with no sentence of its own, as it is written."""
-    head = Markup("<p><code>{}</code> check</p>").format(grader.type or grader.name)
-    entries = Markup("").join(
-        Markup("<li><code>{}: {}</code></li>").format(str(key), str(value))
-        for key, value in grader.settings.items()
-    )
-    return head + Markup("<ul>{}</ul>").format(entries) if entries else head
+    name = texts.code(grader.type or grader.name)
+    head = texts.paragraph(texts.phrase("{} check", name))
+    entries = [texts.code(f"{key}: {value}") for key, value in grader.settings.items()]
+    return head + texts.entries(entries) if entries else head
 
 
 def _criterion(texts: Texts, text: str) -> Markup:
     """The words of a judged grader: its lists stay lists, `PASS` and `FAIL` start a block."""
-    html = Markup("")
+    html = texts.phrase("")
     entries: list[tuple[str | None, str]] = []
     for line in [*text.strip().split("\n"), ""]:
         entry = _ENTRY.match(line.strip())
@@ -152,19 +152,13 @@ def _criterion(texts: Texts, text: str) -> Markup:
 
 
 def _list(texts: Texts, entries: list[tuple[str | None, str]]) -> Markup:
-    items = Markup("").join(
-        Markup("<li>{}</li>").format(texts.inline(text, icons=False, links=False))
-        for _, text in entries
-    )
-    wrapper = "<ol>{}</ol>" if entries[0][0] else "<ul>{}</ul>"
-    return Markup(wrapper).format(items)
+    items = [texts.inline(text, icons=False, links=False) for _, text in entries]
+    return texts.entries(items, ordered=bool(entries[0][0]))
 
 
 def _paragraph(texts: Texts, line: str) -> Markup:
     verdict = _VERDICT.match(line)
     if not verdict:
-        return Markup("<p>{}</p>").format(texts.inline(line, icons=False, links=False))
+        return texts.paragraph(texts.inline(line, icons=False, links=False))
     rest = texts.inline(line[verdict.end() :].lstrip(), icons=False, links=False)
-    return Markup('<p class="{}"><strong>{}</strong> {}</p>').format(
-        verdict[1].lower(), verdict[1], rest
-    )
+    return texts.paragraph(rest, verdict[1])

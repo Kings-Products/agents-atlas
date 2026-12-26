@@ -12,7 +12,7 @@ from . import __version__
 from ._config import ConfigError, is_repository_name
 from ._discovery import RepositoryError
 from .model import Model
-from .reader import read_repository
+from .reader import read_config, read_repository
 from .render import OptionsError, SiteOptions, build_site
 from .render._icon import Icon, load_icon
 from .render._wiki import Guides, load_guides
@@ -126,13 +126,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _usage_error(f"{args.repo} is not a folder")
     try:
         model = read_repository(args.repo, args.repository, args.config, dict(args.plugin_path))
-        guides, icon = None, None
+        guides, icon, llms = None, None, True
         if args.command == "build":
             guides = load_guides(args.repo, args.config, args.guides)
             icon = load_icon(args.repo, args.config)
+            llms = read_config(args.repo, args.config).llms
     except (ConfigError, RepositoryError) as error:
         return _usage_error(str(error))
-    return _build(model, guides, icon, args) if args.command == "build" else _inspect(model, args)
+    if args.command == "inspect":
+        return _inspect(model, args)
+    return _build(model, guides, icon, llms, args)
 
 
 def _inspect(model: Model, args: argparse.Namespace) -> int:
@@ -141,7 +144,9 @@ def _inspect(model: Model, args: argparse.Namespace) -> int:
     return _write_text(text, args.output)
 
 
-def _build(model: Model, guides: Guides | None, icon: Icon | None, args: argparse.Namespace) -> int:
+def _build(
+    model: Model, guides: Guides | None, icon: Icon | None, llms: bool, args: argparse.Namespace
+) -> int:
     """Write the site of the repository and report what could not be read."""
     options = SiteOptions(
         style=args.style,
@@ -149,6 +154,7 @@ def _build(model: Model, guides: Guides | None, icon: Icon | None, args: argpars
         base_url=args.base_url,
         guides=guides,
         icon=icon,
+        llms=llms,
     )
     copies = [path for _, path in args.plugin_path]
     try:

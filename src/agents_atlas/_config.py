@@ -16,7 +16,7 @@ COMMAND_NAME = r"[a-z][\w-]*"
 """The word after a prefix that names a command."""
 FOLDER_LISTS = ("skills", "agents", "slash_commands")
 """The keys that list folders outside plugins, each named as the items it holds."""
-FILE_KEYS = ("commands", "exclude", "guides", "icon", *FOLDER_LISTS)
+FILE_KEYS = ("commands", "exclude", "guides", "icon", "llms", *FOLDER_LISTS)
 """The keys of the config file."""
 RULE_KEYS = ("prefix", "repository", "folders", "ignore")
 """The keys of one rule of `commands`."""
@@ -77,6 +77,8 @@ class Config:
     skills: tuple[ItemFolder, ...] = ()
     agents: tuple[ItemFolder, ...] = ()
     slash_commands: tuple[ItemFolder, ...] = ()
+    llms: bool = True
+    """Whether the site is also published as Markdown, with `llms.txt`."""
 
     @property
     def lists_folders(self) -> bool:
@@ -155,7 +157,17 @@ def _config(data: Any) -> Config:
     icon = data.get("icon")
     icon = None if icon is None else _text(icon, "icon")
     folders = (_item_folders(data.get(key), key) for key in FOLDER_LISTS)
-    return Config(rules, exclude, _guides(data.get("guides")), icon, *folders)
+    guides = _guides(data.get("guides"))
+    return Config(rules, exclude, guides, icon, *folders, llms=_switch(data.get("llms"), "llms"))
+
+
+def _switch(value: Any, where: str) -> bool:
+    """A feature that is on unless the config turns it off."""
+    if value is None:
+        return True
+    if not isinstance(value, bool):
+        raise ConfigError(f"{where} must be true or false")
+    return value
 
 
 def _item_folders(value: Any, key: str) -> tuple[ItemFolder, ...]:

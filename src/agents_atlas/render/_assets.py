@@ -8,6 +8,7 @@ from ._options import OptionsError, Style
 
 SITE_CSS = "site.css"
 GUIDES_CSS = "guides.css"
+LLMS_CSS = "llms.css"
 SITE_JS = "site.js"
 FLOW_JS = "flow.js"
 FAVICON = "favicon.svg"
@@ -33,13 +34,16 @@ def resolve_style(style: str | Path) -> Path | None:
     return path
 
 
-def write_assets(output: Path, custom_style: Path | None, guides: bool = False) -> list[str]:
+def write_assets(
+    output: Path, custom_style: Path | None, guides: bool = False, llms: bool = False
+) -> list[str]:
     """Write the assets folder.
 
     Args:
         output: Site folder.
         custom_style: CSS file copied next to `site.css`, or None.
         guides: Whether the site has guides, which bring their own sheet.
+        llms: Whether the pages point at their Markdown, which brings its own sheet.
 
     Returns:
         The names of the stylesheets to load, in order.
@@ -48,7 +52,7 @@ def write_assets(output: Path, custom_style: Path | None, guides: bool = False) 
     target.mkdir(parents=True, exist_ok=True)
     package = files(__package__)
     static = package.joinpath("static")
-    extra = (GUIDES_CSS,) if guides else ()
+    extra = (*((GUIDES_CSS,) if guides else ()), *((LLMS_CSS,) if llms else ()))
     for name in (SITE_CSS, *extra, SITE_JS, FLOW_JS, FAVICON):
         (target / name).write_bytes(static.joinpath(name).read_bytes())
     for folder, source in (

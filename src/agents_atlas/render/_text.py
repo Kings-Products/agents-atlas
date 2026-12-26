@@ -7,10 +7,10 @@ from urllib.parse import quote, unquote
 from markupsafe import Markup
 
 from ..model import Command, Plugin, PluginKind, Skill
-from . import _markdown
+from . import _markdown, _rewrite
 from ._context import Item, SiteContext
 from ._links import PageLinks, github_url
-from ._markdown import Link, Resolver
+from ._markdown import Link, Resolver, split_task
 from ._views import Source
 
 TEXT_PREFIX = "text-"
@@ -132,7 +132,101 @@ class Texts:
         if text.count("`") % 2:
             text = text.replace("`", "")
         end = "" if re.search(r"[.!?|:]$", line.strip()) else "…"
-        return _markdown.render_inline(text, links=False) + end
+        return self.inline(text, links=False) + end
+
+    def plain(self, text: str) -> Markup:
+        """A text that is not Markdown."""
+        return Markup.escape(text)
+
+    def task(self, entry: str) -> tuple[Markup | None, str]:
+        """The box of a task list entry, and the entry without it."""
+        return split_task(entry)
+
+    def phrase(self, template: str, *parts: str) -> Markup:
+        """Words of the site, with `{}` for each part that was already rendered."""
+        return Markup(template).format(*parts)
+
+    def code(self, text: str) -> Markup:
+        """A code span."""
+        return Markup("<code>{}</code>").format(text)
+
+    def paragraph(self, content: str, verdict: str | None = None) -> Markup:
+        """A paragraph; one that opens with a verdict, `PASS` or `FAIL`, shows it first."""
+        if not verdict:
+            return Markup("<p>{}</p>").format(content)
+        return Markup('<p class="{}"><strong>{}</strong> {}</p>').format(
+            verdict.lower(), verdict, content
+        )
+
+    def entries(self, entries: list[str], ordered: bool = False) -> Markup:
+        """A list."""
+        items = Markup("").join(Markup("<li>{}</li>").format(entry) for entry in entries)
+        wrapper = "<ol>{}</ol>" if ordered else "<ul>{}</ul>"
+        return Markup(wrapper).format(items)
+
+
+class MarkdownTexts(Texts):
+    """The same texts for the Markdown copy of a page: every method gives Markdown."""
+
+    def inline(self, text: str, icons: bool = True, links: bool = True) -> str:
+        """One line or paragraph."""
+        return _rewrite.inline(text, self.resolver(icons), links=links)
+
+    def blocks(self, text: str, icons: bool = True) -> str:
+        """A text of several blocks."""
+        return _rewrite.blocks(text, self.resolver(icons))
+
+    def instructions(self, text: str) -> _markdown.Rendered:
+        """The body of the file; a Markdown page has no index of its headings."""
+        return _markdown.Rendered(_rewrite.blocks(text, self.resolver(icons=False)))
+
+    def plain(self, text: str) -> str:
+        """A text that is not Markdown."""
+        return _rewrite.paragraph(text)
+
+    def task(self, entry: str) -> tuple[str | None, str]:
+        """The box of a task list entry, and the entry without it."""
+        box, rest = split_task(entry)
+        return (entry[: len(entry) - len(rest)].strip() if box else None), rest
+
+    def phrase(self, template: str, *parts: str) -> str:
+        """Words of the site, with `{}` for each part that was already rendered."""
+        return template.format(*parts)
+
+    def code(self, text: str) -> str:
+        """A code span."""
+        return _rewrite.code(text)
+
+    def paragraph(self, content: str, verdict: str | None = None) -> str:
+        """A paragraph, with the blank line that ends it."""
+        return f"**{verdict}** {content}\n\n" if verdict else f"{content}\n\n"
+
+    def entries(self, entries: list[str], ordered: bool = False) -> str:
+        """A list, with the blank line that ends it."""
+        rows = (
+            _rewrite.item(f"{number}. " if ordered else "- ", entry)
+            for number, entry in enumerate(entries, 1)
+        )
+        return "\n".join(rows) + "\n\n"
+
+    def _ids(self, target) -> frozenset[str]:
+        # A Markdown page has no ids to point at.
+        return frozenset()
+
+
+def texts_for(
+    ctx: SiteContext, links: PageLinks, plugin: Plugin, item: Item | None = None
+) -> Texts:
+    """The renderer of the texts of a plugin for the page of `links`."""
+    kind = MarkdownTexts if links.markdown else Texts
+    return kind(ctx, links, plugin, item)
+
+
+def summary_of(links: PageLinks, text: str) -> Markup | str:
+    """A summary as a list shows it: its code as written and no link."""
+    if links.markdown:
+        return _rewrite.inline(text, links=False)
+    return _markdown.render_inline(text, links=False)
 
 
 def _inline_ref(kind: str, name: str, href: str) -> Markup:

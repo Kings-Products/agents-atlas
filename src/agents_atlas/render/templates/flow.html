@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import icon, ref, source, crumbs %}
+{% from "partials/macros.html" import icon, ref, source, crumbs, ai_line %}
 {% from "partials/graph.html" import graph, legend, views %}
 
 {% block scripts %}<script src="{{ shell.flow_script }}"></script>{% endblock %}
@@ -9,7 +9,7 @@
 {% block main %}
 <div class="wide">
 {{ crumbs(page.crumbs, shell.home) }}
-<header class="head"><h1>Flow</h1><p class="lead">{{ page.lead }}{% if page.blocks %} Click a name to open its page<span class="wide-only">, or a line to see where it was written</span>.{% endif %}</p></header>
+<header class="head"><h1>Flow</h1>{{ ai_line(shell.llms) }}<p class="lead">{{ page.lead }}{% if page.blocks %} Click a name to open its page<span class="wide-only">, or a line to see where it was written</span>.{% endif %}</p></header>
 {% if page.blocks %}
 <div class="flow-tools js-only" data-flow-tools><div class="flow-row"><label class="field">{{ icon('search') }}<span class="sr">Filter the drawing</span><input type="search" data-flow-q placeholder="Filter by name, script or file" autocomplete="off"></label>{% if page.blocks|map(attribute='graph')|rejectattr('lineless')|list %}{{ views() }}{% endif %}{% if page.mention_count %}<button type="button" class="chip" data-mentions aria-pressed="{{ 'true' if page.mentions_shown else 'false' }}">Show mentions <span>{{ page.mention_count }}</span></button>{% endif %}{% if page.has_files %}<button type="button" class="chip" data-files aria-pressed="false">Open all files</button>{% endif %}</div>
 {% if page.many_plugins %}

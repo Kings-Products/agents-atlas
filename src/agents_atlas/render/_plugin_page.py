@@ -21,7 +21,7 @@ from ._format import (
     uncalled,
 )
 from ._links import PageLinks, github_url
-from ._text import Texts, source_of
+from ._text import source_of, summary_of, texts_for
 from ._views import Copy, Crumb, Fact, Model, Ref, Section, SectionId, Source, model_view, ref
 
 _LOCAL_ORDER = ("Terminal", "Web", "Files", "Other")
@@ -137,7 +137,7 @@ def _facts(ctx: SiteContext, plugin: Plugin) -> list[Fact]:
 
 
 def _sections(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> list[Section | None]:
-    texts = Texts(ctx, links, plugin)
+    texts = texts_for(ctx, links, plugin)
     commands = [
         _skill(ctx, links, ItemRef(plugin.name, ItemKind.COMMAND, data.name))
         for data in plugin.slash_commands
@@ -180,7 +180,7 @@ def _skill(ctx: SiteContext, links: PageLinks, target: ItemRef) -> SkillLine:
     called = dict.fromkeys(relation.target for relation in ctx.calls(target))
     return SkillLine(
         ref=ref(ctx, links, target),
-        summary=_markdown.render_inline(headline(data.summary), links=False),
+        summary=summary_of(links, headline(data.summary)),
         agents=[ref(ctx, links, other) for other in called],
         scripts=[ScriptRef(c.command, c.repository, c.url) for c in data.commands],
         day=day(data.updated),
@@ -193,7 +193,7 @@ def _agent(ctx: SiteContext, links: PageLinks, plugin: Plugin, name: str) -> Age
     callers = dict.fromkeys(relation.source for relation in ctx.callers(target))
     return AgentLine(
         ref=ref(ctx, links, target),
-        summary=_markdown.render_inline(headline(data.summary), links=False),
+        summary=summary_of(links, headline(data.summary)),
         model=model_view(data.model),
         callers=[ref(ctx, links, other) for other in callers],
         uncalled=uncalled(ctx.kinds),

@@ -115,6 +115,21 @@ def render_inline(text: str, resolver: Resolver | None = None, links: bool = Tru
     return Markup(parser.renderer.render(tokens, parser.options, {}))
 
 
+def parse(text: str, wiki: bool = False) -> list[Token]:
+    """The blocks of a text, as the parser of the pages reads them."""
+    return _parser(wiki).parse(text)
+
+
+def parse_inline(text: str, wiki: bool = False) -> list[Token]:
+    """One line or paragraph, as the parser of the pages reads it."""
+    return _parser(wiki).parseInline(text)
+
+
+def resolve_inline(children: list[Token], resolver: Resolver, links: bool = True) -> list[Token]:
+    """Apply the rules of links, images and code spans; a link to a heading is left as its label."""
+    return _inline(children, resolver, {}, "", links)
+
+
 def heading_ids(text: str, id_prefix: str, wiki: bool = False, title: str = "") -> frozenset[str]:
     """The ids `render_blocks` gives the headings of a text."""
     return frozenset(h.ident for h in _headings(_parser(wiki).parse(text), id_prefix, 3, title))

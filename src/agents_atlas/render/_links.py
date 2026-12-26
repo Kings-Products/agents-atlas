@@ -16,12 +16,17 @@ FLOW_PATH = "flow.html"
 GUIDES_PATH = "guides/index.html"
 GUIDES_DIR = "guides"
 ASSETS_DIR = "assets"
+LLMS_PATH = "llms.txt"
+LLMS_FULL_PATH = "llms-full.txt"
 _PLUGINS_DIR = "plugins"
 _FOLDERS_DIR = "folders"
 _UNSAFE = re.compile(r"[^\w.-]+")
 # Names that some file systems keep for devices, whatever the extension.
 _RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.IGNORECASE)
 _MAX_NAME_BYTES = 80
+TEXT_ROOT = "\x00"
+"""Stands for the way to the root of the site in the links of a Markdown page, which also goes,
+with another way there, into the file of all pages. No text of a repository holds it."""
 
 
 class PageIndex:
@@ -73,6 +78,11 @@ class PageIndex:
         return path
 
 
+def markdown_path(path: str) -> str:
+    """The path of the Markdown copy of a page; any other path is kept."""
+    return f"{path.removesuffix('.html')}.md" if path.endswith(".html") else path
+
+
 def safe_name(name: str) -> str:
     """A file name that every file system takes, extension kept."""
     stem, dot, extension = name.rpartition(".")
@@ -98,22 +108,28 @@ class PageLinks:
     """Builds links as seen from one page.
 
     Links are relative to the page, so the site works from a folder, `file://` or any sub-path;
-    with a base URL they are absolute instead.
+    with a base URL they are absolute instead. Those of a Markdown page point at the Markdown
+    copies and start with `TEXT_ROOT`, to be replaced when the page is written.
     """
 
     pages: PageIndex
     here: str
     base_url: str | None = None
+    markdown: bool = False
 
     @property
     def root(self) -> str:
         """What goes before a site path to make a link from this page."""
+        if self.markdown:
+            return TEXT_ROOT
         if self.base_url is not None:
             return f"{self.base_url.rstrip('/')}/"
         return "../" * self.here.count("/")
 
     def to(self, path: str) -> str:
         """Link to a path inside the site."""
+        if self.markdown:
+            return TEXT_ROOT + quote(markdown_path(path))
         if self.base_url is not None:
             return self.root + quote(path)
         return quote(_relative(path, self.here))

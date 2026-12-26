@@ -44,6 +44,24 @@ class ConfigTests(RepoCase):
                 self.assertEqual((found.path, found.home), ("wiki", home))
                 self.assertIs(type(found.home), type(home))
 
+    def test_the_text_of_the_site_is_on_unless_the_config_turns_it_off(self):
+        for text, expected in (
+            ("exclude: []", True),
+            ("llms: null", True),
+            ("llms: true", True),
+            ("llms: false", False),
+        ):
+            with self.subTest(text=text):
+                self.assertIs(self.load(text).llms, expected)
+
+    def test_a_switch_that_is_not_true_nor_false_is_refused(self):
+        for text in ("llms: off", "llms: 0", "llms: {}"):
+            with (
+                self.subTest(text=text),
+                self.assertRaisesRegex(ConfigError, "llms must be true or false"),
+            ):
+                self.load(text)
+
     def test_bad_guides_are_refused(self):
         for text, message in (
             ("guides: wiki", "guides must be a mapping"),

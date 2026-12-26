@@ -15,8 +15,11 @@ from ._links import (
     GUIDES_PATH,
     ICONS_PATH,
     INDEX_PATH,
+    LLMS_FULL_PATH,
+    LLMS_PATH,
     PageLinks,
     github_url,
+    markdown_path,
 )
 from ._options import PRODUCT_NAME
 from ._search import DATA_JS
@@ -25,6 +28,7 @@ from ._views import (
     GuideTree,
     Shell,
     Source,
+    TextLinks,
     TreeGroup,
     TreePlugin,
     plugin_ref,
@@ -126,7 +130,16 @@ def build_shell(
         tree_name=tree_name,
         guide_tree=_guide_tree(ctx, links),
         icon=icon.uri if icon else None,
+        llms=_text_links(ctx, links),
     )
+
+
+def _text_links(ctx: SiteContext, links: PageLinks) -> TextLinks | None:
+    if not ctx.options.llms:
+        return None
+    # The legend of icons says nothing without its drawings, so it has no copy.
+    page = None if links.here == ICONS_PATH else links.to(markdown_path(links.here))
+    return TextLinks(links.to(LLMS_PATH), links.to(LLMS_FULL_PATH), page)
 
 
 def _guide_tree(ctx: SiteContext, links: PageLinks) -> list[GuideTree] | None:

@@ -1,0 +1,2 @@
+/* The line under a title that points an AI to the Markdown of the page. */
+.ai-line { margin-top: var(--s2); font-size: var(--t-small); color: var(--muted); }
