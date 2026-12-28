@@ -123,6 +123,14 @@ def _types(ctx: SiteContext, links: PageLinks, script: ScriptRef | None) -> list
         if not caller:
             what = "A separate worker that does one job."
         rows.append(TypeRow("agent", "Agent", what, ref(ctx, links, agents[0].ref)))
+    for entry in ctx.model.plugins:
+        hooks = ctx.hooks_of(entry)
+        if hooks:
+            what = "A command that Claude Code runs by itself when something happens."
+            event = hooks[0][0].event
+            page = f"{links.plugin(entry.name)}#hooks"
+            rows.append(TypeRow("hook", "Hook", what, Ref("hook", event, page)))
+            break
     if script:
         what = f"A command of {script.repository} that a skill runs."
         rows.append(TypeRow("script", "Script", what, script=script))

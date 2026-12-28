@@ -9,5 +9,8 @@
 <li>{{ ref(item) }}</li>
 {% endfor %}
 {% endfor %}
+{% if plugin.open and plugin.hooks %}
+<li class="tree-label tree-hooks"><a class="ref hook" href="{{ plugin.ref.href }}#hooks">{{ icon('hook') }}<span>Hooks <span class="count">{{ plugin.hooks }}</span></span></a></li>
+{% endif %}
 </ul></li>
 {% endfor %}

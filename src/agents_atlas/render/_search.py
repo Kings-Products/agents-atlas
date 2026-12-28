@@ -9,7 +9,8 @@ from pathlib import Path
 from ..model import ItemKind, Plugin, PluginKind, Skill
 from ._context import SiteContext
 from ._format import entry_title, headline, typed_name
-from ._links import ASSETS_DIR
+from ._hooks import hook_rows
+from ._links import ASSETS_DIR, INDEX_PATH
 from ._markdown import first_paragraph, heading_titles, render_inline
 
 DATA_JS = "data.js"
@@ -26,6 +27,7 @@ def write_search_data(ctx: SiteContext, output: Path) -> None:
     """
     pages = ctx.pages
     entries = [_entry(ctx, plugin) for plugin in ctx.model.plugins]
+    entries += _hook_entries(ctx)
     for ref, item in ctx.items.items():
         data = item.data
         phrases = data.phrases if isinstance(data, Skill) else ()
@@ -95,7 +97,30 @@ def _entry(ctx: SiteContext, plugin: Plugin) -> dict[str, str]:
     }
     if plugin.kind is PluginKind.FOLDER:
         entry["p"] = entry_title(ctx.model.plugins, plugin.kind)
+    if plugin.name in ctx.hook_counts:
+        entry["h"] = ctx.hook_counts[plugin.name]
     return entry
+
+
+def _hook_entries(ctx: SiteContext) -> list[dict[str, str]]:
+    # The addresses of this file are from the root of the site, as seen from Home.
+    links = ctx.links(INDEX_PATH)
+    found = []
+    for plugin in ctx.model.plugins:
+        for row in hook_rows(ctx, links, plugin, ctx.hooks_of(plugin)):
+            page = f"{ctx.pages.plugin(plugin.name)}#hooks"
+            words = [row.event, row.matcher or "", *row.conditions, row.code or ""]
+            found.append(
+                {
+                    "n": row.event,
+                    "k": "hook",
+                    "p": plugin.name,
+                    "u": page,
+                    "s": f"{row.phrase}: {row.run.text}",
+                    "t": " ".join(filter(None, words)),
+                }
+            )
+    return found
 
 
 def _plain(text: str) -> str:

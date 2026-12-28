@@ -16,6 +16,8 @@ comes from the files and from git.
 | `model.py` | Dataclasses and `StrEnum`s behind the JSON |
 | `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included), where their manifest and entry put the items, and the groups of folders outside plugins |
 | `_plugin.py` | Reads the slash commands, skills, agents and evals of one plugin, and the owner of each eval; or the items of a group of folders |
+| `_hooks.py` | Reads the hooks of a plugin (`hooks/hooks.json`, manifest, marketplace entry) and of the front matter of skills and commands |
+| `_address.py` | Takes user, password and query out of addresses |
 | `_relations.py` | Mentions and calls between slash commands, skills and agents; the rules are its docstring |
 | `_markdown.py` | Code blocks, headings, numbered steps, sections, quoted phrases and the summary sentence |
 | `_tools.py` | Splits the tools a command allows, and groups the tools of an agent by service |
@@ -39,6 +41,9 @@ Inside `render/`:
 | `_images.py` | The images of the guides, copied into the site |
 | `_icon.py` | Reads the icon of the config and turns it into a `data:` URI |
 | `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a command or skill |
+| `_hooks.py` | Hooks in words and rows, for the sections, the search and the drawing |
+| `_hook_flow.py` | The drawing of the hooks of a plugin, on the Flow page |
+| `_geometry.py` | The measures and the line shared by the drawings |
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |
 | `_markdown.py`, `_text.py` | Safe Markdown, and the links of a repository's text |
 | `_evals.py`, `_sources.py` | The rules of the evals table, and the raw sections of a body |
@@ -162,6 +167,25 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
   tokens is tested in both themes.
 - Third-party files shipped in the package keep their licence text in `render/licenses/` and are
   cited in `NOTICE`.
+
+## Hooks
+
+- Every handler type is kept, and an unknown event or type is shown with its raw name. A JSON file
+  of another shape has no hooks; a bad part is a problem and the rest is read. Agent front matter
+  hooks are ignored.
+- The manifest adds to `hooks/hooks.json`; for an event the marketplace entry declares, its entries
+  replace the manifest's.
+- The values of HTTP headers and environment variables, and the user, password and query of an
+  address, never reach the model: only names are kept. An address that does not read as a scheme
+  and a host is left out whole. The command and the prompt are shown as written.
+- Pages say only what the file says: no default and no invented description. A matcher that is a
+  pattern is shown as written. Nothing calls a hook, so it has its own drawing and no calls.
+- A site without hooks shows nothing of them and the JSON leaves `hooks` out when empty. Only
+  `site.css`, `site.js` and `flow.js` carry the support for every site.
+- What runs is told by the command only when it is sure: else the command is shown. A file is linked
+  only when it is written below the plugin's root, since a hook runs in the user's folder.
+- One file is read up to `_MAX_HOOKS` hooks and `_MAX_FILE_CHARS` characters; what is cut or left
+  out is a problem, never silent.
 
 ## Drawings
 

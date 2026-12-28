@@ -7,6 +7,7 @@ be dumped by any serialiser and changed freely. Every `source` and `path` is rel
 the repository the plugin was read from.
 """
 
+from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
@@ -108,6 +109,52 @@ class ToolGroup:
 
 
 @dataclass(frozen=True, slots=True)
+class Hook:
+    """One handler that Claude Code runs by itself on an event.
+
+    Event and type are kept as written, so one that this version does not know is still shown. The
+    values of HTTP headers and environment variables may be secrets and are never kept: only their
+    names are.
+    """
+
+    event: str
+    matcher: str | None
+    """What filters the event, as written; `None` for everything."""
+    type: str
+    """`command`, `http`, `mcp_tool`, `prompt`, `agent` or what the file says."""
+    condition: str | None = None
+    """The `if` of the handler."""
+    command: str | None = None
+    args: tuple[str, ...] = ()
+    url: str | None = None
+    """Without its user, password and query."""
+    server: str | None = None
+    tool: str | None = None
+    prompt: str | None = None
+    model: str | None = None
+    timeout: float | None = None
+    """Seconds, as written."""
+    background: bool = False
+    """Whether it says `async`."""
+    rewakes: bool = False
+    """Whether it says `asyncRewake`."""
+    settings: tuple[tuple[str, str], ...] = ()
+    """Every other key with its value as text."""
+    script: str | None = None
+    """Name of the file that its command runs, when one can be told."""
+    script_path: str | None = None
+    """Path of that file in the repository, when it is there."""
+    source: str = ""
+    """The file that declares it."""
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the JSON-ready form."""
+        data = _jsonable(asdict(self))
+        data["settings"] = dict(self.settings)
+        return data
+
+
+@dataclass(frozen=True, slots=True)
 class Grader:
     """One check of an eval."""
 
@@ -155,6 +202,8 @@ class Skill:
     evals: tuple[str, ...] = ()
     """Names of the plugin's evals that this skill owns."""
     commands: tuple[Command, ...] = ()
+    hooks: tuple[Hook, ...] = ()
+    """Hooks of its front matter; left out of the JSON form when there is none."""
 
 
 @dataclass(slots=True)
@@ -222,6 +271,9 @@ class Plugin:
     """Left out of the JSON form of a plugin."""
     slash_commands: list[SlashCommand] = field(default_factory=list)
     """Left out of the JSON form when there is none."""
+    hooks: list[Hook] = field(default_factory=list)
+    """Hooks of its files and manifest, not those of its skills; left out of the JSON form when
+    there is none."""
 
     def by_kind(
         self,
@@ -286,7 +338,19 @@ def _plugin_dict(plugin: Plugin) -> dict[str, Any]:
         del data["kind"]
     if not plugin.slash_commands:
         del data["slash_commands"]
+    _hooks_to_dict(data, plugin.hooks)
+    for kind, items in (("skills", plugin.skills), ("slash_commands", plugin.slash_commands)):
+        for entry, item in zip(data.get(kind, []), items, strict=True):
+            _hooks_to_dict(entry, item.hooks)
     return data
+
+
+def _hooks_to_dict(data: dict[str, Any], hooks: Sequence[Hook]) -> None:
+    """Write the hooks of a plugin or skill in their JSON form, or no key without any."""
+    if hooks:
+        data["hooks"] = [hook.to_dict() for hook in hooks]
+    else:
+        del data["hooks"]
 
 
 def _jsonable(value: Any) -> Any:

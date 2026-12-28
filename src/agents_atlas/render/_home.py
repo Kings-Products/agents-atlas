@@ -22,6 +22,7 @@ from ._format import (
     uncalled,
 )
 from ._guides import HomeGuides, home_guides
+from ._hooks import hook_count
 from ._links import PageLinks
 from ._text import source_of, summary_of
 from ._views import Copy, Model, Ref, Source, model_view, plugin_ref, ref
@@ -61,11 +62,14 @@ class Accordion:
     source: Source | None
     note: str | None
     groups: list[Group]
+    hooks_href: str | None
+    """The section of hooks of its page, or None without hooks."""
+    hooks_link: str | None
 
 
 @dataclass(frozen=True, slots=True)
 class Total:
-    """How many plugins, skill folders, commands, skills, agents or scripts there are."""
+    """How many plugins, skill folders, commands, skills, agents, hooks or scripts there are."""
 
     kind: str
     number: int
@@ -113,6 +117,7 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
         (len(commands), ("command", "command")),
         (len(skills), ("skill", "skill")),
         (len(agents), ("agent", "agent")),
+        (sum(ctx.hook_counts.values()), ("hook", "hook")),
         (len(ctx.scripts), ("script", "script")),
     ]
     totals = [Total(kind, number, _word(number, word)) for number, (kind, word) in nonzero(found)]
@@ -177,6 +182,9 @@ def _accordion(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Accordion:
         missing = plural_kinds(ctx.named("skill", "agent"))
         note = f"This plugin has no {missing}."
         counts = [f"No {missing}"]
+    hooks = ctx.hook_counts.get(plugin.name, 0)
+    if hooks:
+        counts = [*(counts if groups else []), hook_count(hooks)]
     return Accordion(
         ref=plugin_ref(links, plugin),
         key=ctx.pages.plugin(plugin.name),
@@ -186,6 +194,8 @@ def _accordion(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> Accordion:
         source=source_of(plugin),
         note=note,
         groups=groups,
+        hooks_href=f"{links.plugin(plugin.name)}#hooks" if hooks else None,
+        hooks_link=("See its hook" if hooks == 1 else f"See its {hooks} hooks") if hooks else None,
     )
 
 

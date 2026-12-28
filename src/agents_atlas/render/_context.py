@@ -8,6 +8,7 @@ from functools import cached_property
 from ..model import (
     Agent,
     Command,
+    Hook,
     ItemKind,
     ItemRef,
     Model,
@@ -136,6 +137,22 @@ class SiteContext:
         plugins = self.model.plugins
         only = bool(folder_groups(plugins)) and not installable(plugins)
         return named_kinds(self.kinds, *kinds, joiner=joiner, only_present=only)
+
+    def hooks_of(self, plugin: Plugin) -> list[tuple[Hook, ItemRef | None]]:
+        """Every hook of a plugin: its own, then those of its commands and skills with each."""
+        found: list[tuple[Hook, ItemRef | None]] = [(hook, None) for hook in plugin.hooks]
+        for kind, items in plugin.by_kind():
+            for data in items:
+                if isinstance(data, Skill):
+                    ref = ItemRef(plugin.name, kind, data.name)
+                    found += [(hook, ref) for hook in data.hooks]
+        return found
+
+    @cached_property
+    def hook_counts(self) -> dict[str, int]:
+        """How many hooks each plugin with any has, by name."""
+        counts = {plugin.name: len(self.hooks_of(plugin)) for plugin in self.model.plugins}
+        return {name: number for name, number in counts.items() if number}
 
     def links(self, here: str, markdown: bool = False) -> PageLinks:
         """Link builder of the page at `here`, or of its Markdown copy."""

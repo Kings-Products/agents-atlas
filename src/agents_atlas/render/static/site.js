@@ -101,6 +101,9 @@
       out += `<li class="tree-label">${{ command: 'Commands', skill: 'Skills', agent: 'Agents' }[kind]} <span class="count">${found.length}</span></li>`;
       out += found.map((f) => `<li><a class="ref ${kind}" href="${address(f)}">${icon(kind)}<span>${escape(f.n)}</span></a></li>`).join('');
     }
+    /* hooks have no name to list: one line leads to their section */
+    const held = atlas.find.find((f) => f.h && f.u === plugin);
+    if (held) out += `<li class="tree-label tree-hooks"><a class="ref hook" href="${address(held)}#hooks">${icon('hook')}<span>Hooks <span class="count">${held.h}</span></span></a></li>`;
     list.innerHTML = out;
     shortTree(list);
   }

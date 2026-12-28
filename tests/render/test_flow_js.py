@@ -932,3 +932,25 @@ out.shown = [shown('.flist'), shown('.lm'), shown('.lrow'), shown('.js-only')];
 
 if __name__ == "__main__":
     unittest.main()
+
+
+PICK = """
+const shown = (selector) => [...document.querySelectorAll(selector)]
+  .filter((e) => e.getClientRects().length).length;
+document.querySelector('[data-flow-plugin=bar]').click();
+out.picked = [shown('[data-of=lab]'), shown('[data-of=bar]')];
+"""
+
+
+@needs_chrome
+class HookFilterTests(RepoCase):
+    def test_picking_a_plugin_keeps_its_hooks_with_it(self):
+        hooks = '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "a.py"}]}]}}'
+        files = dense() | {"lab/hooks/hooks.json": hooks, "bar/hooks/hooks.json": hooks}
+        self.write(files)
+        with tempfile.TemporaryDirectory() as tmp:
+            build_site(read_repository(self.root), Path(tmp))
+
+            found = run_page(CHROME, Path(tmp) / "flow.html", PICK)
+
+        self.assertEqual(found["picked"], [0, 1])

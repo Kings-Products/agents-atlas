@@ -7,10 +7,8 @@ nodes are filtered out, so the two must stay alike. The same relations are also 
 what small screens show.
 """
 
-import re
 from collections import Counter
 from dataclasses import dataclass
-from math import ceil
 
 from markupsafe import Markup
 
@@ -27,6 +25,14 @@ from ._format import (
     relative_to_plugin,
     step_label,
 )
+from ._geometry import BOTTOM as _BOTTOM
+from ._geometry import HEAD as _HEAD
+from ._geometry import LINE as _LINE
+from ._geometry import TOP as _TOP
+from ._geometry import Wire
+from ._geometry import stack as _stack
+from ._geometry import wrapped as _wrapped
+from ._hook_flow import HookGraph, hook_graph
 from ._links import PageLinks, github_url
 from ._text import source_of, summary_of, texts_for
 from ._views import (
@@ -75,15 +81,8 @@ _NARROW_LONE = {_AGENTS: (24, 260)}
 _LONE_BULGE = 600
 # Characters of a name that surely fit in one line of a node, at the narrowest drawing.
 _CHARS = {False: 21, True: 20}
-_TOP = 45
-_GAP = 8
-_BOTTOM = 24
-_HEAD = 14
-_LINE = 20.3
 _FILES = 27
 _FOREIGN = 24
-# A browser may break a line after a space, or after a hyphen that a digit does not follow.
-_BREAKS = re.compile(r"(?<= )|(?<=-)(?!\d)")
 _VERBS = {"calls": "calls", "mentions": "only mentions", "script": "runs"}
 
 
@@ -134,25 +133,6 @@ class Column:
     nodes: list[Node]
     hidden: bool
     """The page starts with every node of the column hidden."""
-
-
-@dataclass(frozen=True, slots=True)
-class Wire:
-    """A line of a drawing: every place where one node calls, runs or only mentions another."""
-
-    ident: str
-    kind: str
-    source: int
-    target: int
-    path: str
-    tip: str | None
-    x: str
-    """The horizontal positions of the path, for the script to redraw it."""
-    offsets: str
-    label: str
-    href: str | None
-    hidden: bool
-    """The page starts with one of its ends hidden."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,7 +221,10 @@ class Block:
     ref: Ref
     counts: str
     source: Source | None
-    graph: Graph
+    graph: Graph | None
+    """None for a plugin with no skill, agent nor command."""
+    hooks: HookGraph | None
+    """The drawing of its hooks, which is apart from that of its items."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +244,12 @@ class FlowPage:
     mentions_shown: bool
     has_files: bool
     has_scripts: bool
+    has_calls: bool
+    has_hooks: bool
+    has_own_scripts: bool
+    """Whether a drawing of hooks runs a file of the plugin."""
+    has_views: bool
+    """Whether there is a drawing to switch from."""
     note: str | None
 
 
@@ -286,19 +275,17 @@ class SkillFlow:
 
 def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
     """Build the data of the Flow page."""
-    plugins = [p for p in ctx.model.plugins if any(found for _, found in p.by_kind())]
-    shown = _starts_with_mentions(ctx, list(ctx.items))
-    blocks = [
-        Block(
-            plugin_ref(links, plugin),
-            _counts(plugin),
-            source_of(plugin),
-            _graph(ctx, links, plugin, f"g{number}", shown),
-        )
-        for number, plugin in enumerate(plugins)
+    plugins = [
+        p
+        for p in ctx.model.plugins
+        if any(found for _, found in p.by_kind()) or p.name in ctx.hook_counts
     ]
+    shown = _starts_with_mentions(ctx, list(ctx.items))
+    blocks = [_block(ctx, links, plugin, number, shown) for number, plugin in enumerate(plugins)]
+    graphs = [block.graph for block in blocks if block.graph]
+    hooks = [block.hooks for block in blocks if block.hooks]
     callers = [kind for kind in (ItemKind.COMMAND, ItemKind.SKILL) if kind in ctx.kinds]
-    lead = "What calls what"
+    lead = "What calls what" if ctx.items else "What runs by itself"
     if callers and ItemKind.AGENT in ctx.kinds:
         lead = f"Which {' or '.join(callers)} calls which agent"
     if ctx.scripts:
@@ -306,7 +293,7 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
     note = None
     if not blocks:
         note = f"There is no {ctx.named('skill', 'agent')} to draw."
-    elif not any(wire.kind != "mentions" for block in blocks for wire in _lines(block.graph)):
+    elif ctx.items and not any(wire.kind != "mentions" for g in graphs for wire in _lines(g)):
         kinds = ctx.named("skill", "agent")
         note = f"No {kinds} calls another one or a script."
     name, every, icon = _filter_words(plugins)
@@ -319,12 +306,25 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
         blocks=blocks,
         plugins=[block.ref for block in blocks],
         many_plugins=len(blocks) > MAX_PLUGIN_CHIPS,
-        mention_count=sum(block.graph.mention_count for block in blocks),
+        mention_count=sum(graph.mention_count for graph in graphs),
         mentions_shown=shown,
-        has_files=any(_shows_files(block.graph) for block in blocks),
+        has_files=any(_shows_files(graph) for graph in graphs),
         has_scripts=bool(ctx.scripts),
+        has_calls=bool(ctx.items),
+        has_hooks=bool(hooks),
+        has_own_scripts=any(row.run.kind == "script" for g in hooks for _, row, _ in g.rows),
+        has_views=any(not graph.lineless for graph in graphs) or any(g.columns for g in hooks),
         note=note,
     )
+
+
+def _block(ctx: SiteContext, links: PageLinks, plugin: Plugin, number: int, shown: bool) -> Block:
+    link = plugin_ref(links, plugin)
+    hooks = hook_graph(ctx, links, plugin, link, f"h{number}")
+    if not any(found for _, found in plugin.by_kind()):
+        return Block(link, hooks.note, source_of(plugin), None, hooks)
+    graph = _graph(ctx, links, plugin, f"g{number}", shown)
+    return Block(link, _counts(plugin), source_of(plugin), graph, hooks)
 
 
 def _counts(plugin: Plugin) -> str:
@@ -637,37 +637,6 @@ def _columns(
             )
         )
     return drawn, round(_TOP + visible + _BOTTOM, 1)
-
-
-def _wrapped(name: str, chars: int) -> int:
-    """How many lines a name takes in a node that fits `chars` characters in one."""
-    lines, used = 1, 0
-    for part in _BREAKS.split(name):
-        length = len(part.rstrip())
-        if used and used + length > chars:
-            lines, used = lines + 1, 0
-        if length > chars:
-            lines += ceil(length / chars) - 1
-            used = (length - 1) % chars + 1
-        else:
-            used += len(part)
-    return lines
-
-
-def _stack(heights: dict[str, list[float]]) -> tuple[dict[str, list[float]], float]:
-    """The top of every node, each column spread over the height of the tallest one."""
-    inner = max(sum(h) + _GAP * max(len(h) - 1, 0) for h in heights.values())
-    tops: dict[str, list[float]] = {}
-    for kind, found in heights.items():
-        tops[kind] = []
-        if not found:
-            continue
-        free = inner - sum(found) - _GAP * (len(found) - 1)
-        y = _TOP + free / (2 * len(found))
-        for tall in found:
-            tops[kind].append(y)
-            y += tall + _GAP + free / len(found)
-    return tops, inner
 
 
 def _column_title(

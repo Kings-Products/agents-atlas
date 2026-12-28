@@ -14,12 +14,14 @@
   --text: #14171a; --soft: #40474f; --muted: #57606a; --under: #a4acb5; --code: #eceef1; --wire: #7d8690;
   --accent: #1b1f24; --accent-2: #3a4149; --on-accent: #ffffff; --picked: #e3e6ea;
   --command: #2b6e2b; --skill: #b3400f; --agent: #0b659b; --plugin: #a41c6c; --script: #4a5870;
+  --hook: #6a35d6;
 }
 [data-theme="dark"] {
   --bg: #0e1012; --panel: #15181b; --raised: #1c2024; --hover: #1f2428; --line: #2a2f35; --strong: #6b7580;
   --text: #e6e8eb; --soft: #bcc3ca; --muted: #9ba4ae; --under: #6b7580; --code: #22272c; --wire: #6b7580;
   --accent: #e6e8eb; --accent-2: #ffffff; --on-accent: #0e1012; --picked: #2c3238;
   --command: #83d38a; --skill: #ff927c; --agent: #74c4f7; --plugin: #ee8bc3; --script: #aab6ca;
+  --hook: #b794ff;
 }
 
 /* ---------- 2. Fonts ---------- */
@@ -72,6 +74,7 @@ a.ref:hover > span, a.ref:hover > code { text-decoration: underline; text-underl
 .ref.agent, .i-agent { color: var(--agent); }
 .ref.plugin, .i-plugin { color: var(--plugin); }
 .ref.script, .i-script { color: var(--script); }
+.ref.hook, .i-hook { color: var(--hook); }
 .ref.inline { display: inline; }
 .ref.inline .i { width: 1em; height: 1em; vertical-align: -.13em; margin-right: .25em; }
 .refs { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); align-items: center; }
@@ -646,6 +649,79 @@ html:not(.js) g.wire { cursor: default; }
 .lrow .node-files { border: 0; }
 .lrow .node-files summary { padding: 2px 0; }
 .lrow .node-files ul { padding-left: 1.4em; }
+/* ---------- hooks: the section of a plugin or skill, their drawing in Flow and their line in the
+   sidebar ---------- */
+/* sidebar: one line that leads to the section, because a hook has no name to list */
+.tree-hooks { padding: var(--s2) 0 0; font-size: 14px; }
+.tree-hooks a.ref { display: flex; }
+
+@media (min-width: 861px) { .acc-count { justify-content: flex-end; } }
+
+/* ---------- section Hooks of a plugin ---------- */
+.hooks { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: var(--s4); font-size: 15px; line-height: 1.5; border-top: 1px solid var(--line); }
+.hooks th, .hooks td { padding: 14px 20px 0 0; text-align: left; vertical-align: top; border: 0; background: none; font-size: 15px; font-weight: 400; color: var(--text); white-space: normal; }
+.hooks thead th { padding-block: 10px; font-size: var(--t-small); font-weight: var(--w-strong); color: var(--muted); }
+.hooks thead th:nth-child(1) { width: 29%; }
+.hooks thead th:nth-child(2) { width: 38%; }
+.hooks.two thead th:nth-child(2) { width: auto; }
+.hooks.two .hook-more summary { margin-left: 0; }
+.hooks tbody { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.hooks .hook-next td { border-top: 1px solid var(--line); }
+.hooks .ref { font-weight: var(--w-strong); }
+.hook-event { display: block; padding-left: 23px; color: var(--muted); font-size: var(--t-small); }
+.hook-event code, .hooks .ref code { background: none; padding: 0; }
+.hook-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.hook-if { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: var(--s2); }
+.hook-if span, .hook-how { color: var(--muted); font-size: var(--t-small); }
+.hook-how { display: block; margin-top: 2px; }
+.hooks .hook-more td { padding: 4px 0 10px; }
+.hook-more summary { display: flex; width: fit-content; margin-left: 53.5%; min-height: 32px; font-size: var(--t-small); color: var(--soft); }
+.hook-more summary:hover { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
+.hook-more .code { margin: var(--s1) 0 var(--s2); }
+.hook-more .code pre, .hook-said .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-small); }
+.hook-more .inputs { margin: var(--s3) 0 var(--s2); }
+.hook-more .inputs dt code { background: none; padding: 0; }
+@media (max-width: 720px) {
+  .hooks, .hooks tbody, .hooks tr, .hooks th, .hooks td { display: block; width: auto; }
+  .hooks thead { display: none; }
+  .hooks { border-top: 0; }
+  .hooks tbody { padding: 14px 0 6px; border-bottom: 0; }
+  .hooks tbody:last-child { border-bottom: 1px solid var(--line); }
+  .hooks th, .hooks td { padding: 0; }
+  .hooks td[data-label] { margin-top: 14px; }
+  .hooks td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: var(--t-small); font-weight: var(--w-strong); color: var(--muted); }
+  .hooks .hook-next td { border-top: 0; }
+  .hooks .hook-next { margin-top: var(--s2); border-top: 1px solid var(--line); }
+  .hooks .hook-more td { padding: 4px 0 0; }
+  .hook-more summary, .hooks.two .hook-more summary { min-height: 40px; margin-left: 0; }
+}
+
+/* ---------- hooks in Flow ---------- */
+.fnode.hook > .ref { font-weight: 400; }
+/* something that happens, not an item of the site: round, without a type icon, and the line leaves
+   from a dot, so nothing seems to call the hook */
+.fnode.moment { overflow: visible; background: var(--panel); border-radius: 17px; }
+.fnode.moment > .ref { padding-inline: 16px; }
+.fnode.moment::after { content: ""; position: absolute; right: -5px; top: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--wire); }
+.fnode.moment.hot::after { background: var(--text); }
+.node-line { display: block; padding: 0 16px; font-size: var(--t-small); line-height: 20px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fnode.hook .node-line { padding: 0 10px 0 35px; }
+.node-line code { background: none; padding: 0; font-size: 12px; }
+/* dashed means outside the plugin; the script of a hook is a file of the plugin */
+.fnode.script.own { border-style: solid; }
+.fnode.script.own code { background: none; padding: 0; }
+.fgroup.hook-group + .fgroup { margin-top: var(--s3); }
+.lg-moment { border: 1px solid var(--strong); border-radius: 12px; padding: 0 10px; }
+.lg circle { fill: var(--soft); stroke: none; }
+.lrow .hook-if { margin-top: 2px; }
+.lrow .hook-tools { padding: 2px 0 0 1.6em; }
+.hook-said .said-body { min-width: 0; }
+.hooks .inputs dd code { overflow-wrap: anywhere; white-space: pre-wrap; }
+.hook-said .inputs { margin-top: var(--s2); }
+.hook-said .code { margin-top: var(--s2); }
+.wire-card .code { clear: both; margin-top: var(--s3); }
+.wire-card .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-small); }
+@container (max-width: 899px) { .node-line { font-size: 12px; } .fnode.hook .node-line { padding-left: 11px; } .node-line code { font-size: 11px; } }
 /* too narrow for the drawing as it comes: the columns move closer, and the script redraws the
    lines; without it the list says the same */
 @container (max-width: 899px) {

@@ -127,6 +127,7 @@ def build_shell(
         guides=links.to(GUIDES_PATH) if ctx.guides else None,
         folders=folders,
         kinds=ctx.kinds,
+        hooks=bool(ctx.hook_counts),
         tree_name=tree_name,
         guide_tree=_guide_tree(ctx, links),
         icon=icon.uri if icon else None,
@@ -171,12 +172,14 @@ def _tree_plugin(
             continue
         items = [ref(ctx, links, ItemRef(plugin.name, kind, data.name)) for data in found]
         groups.append(TreeGroup(f"{kind.capitalize()}s", items))
+    hooks = ctx.hook_counts.get(plugin.name, 0)
     return TreePlugin(
         ref=plugin_ref(links, plugin),
         path=ctx.pages.plugin(plugin.name),
         open=is_open,
-        has_items=any(found for _, found in plugin.by_kind()),
+        has_items=hooks > 0 or any(found for _, found in plugin.by_kind()),
         groups=groups,
+        hooks=hooks,
     )
 
 

@@ -20,6 +20,7 @@ from ._commands import find_commands
 from ._config import CommandRule
 from ._discovery import Found, MappedCommand
 from ._files import FileError, Tree
+from ._hooks import front_matter_hooks, plugin_hooks
 from ._tools import group_tools, split_tools
 from ._unicode import clean
 from ._yaml import FrontMatter, split_front_matter
@@ -27,6 +28,7 @@ from .model import (
     Agent,
     Eval,
     Grader,
+    Hook,
     ItemKind,
     ItemRef,
     PluginKind,
@@ -62,6 +64,7 @@ class Items:
     agents: list[Agent] = field(default_factory=list)
     slash_commands: list[SlashCommand] = field(default_factory=list)
     evals: list[Eval] = field(default_factory=list)
+    hooks: list[Hook] = field(default_factory=list)
     documents: list[Document] = field(default_factory=list)
 
 
@@ -117,6 +120,7 @@ class _Reader:
             self._agents()
             self._slash_commands()
             self._evals()
+            self.items.hooks = plugin_hooks(self.tree, self.plugin, self.folder, self.layout)
         self.items.skills.sort(key=lambda skill: skill.name)
         self.items.agents.sort(key=lambda agent: agent.name)
         self.items.slash_commands.sort(key=lambda command: command.name)
@@ -228,6 +232,7 @@ class _Reader:
                 updated=self.dates.get(base),
                 body=front.body,
                 commands=find_commands(text, self.rules),
+                hooks=self._front_hooks(path, front),
             )
         )
         self._list(base)
@@ -394,8 +399,13 @@ class _Reader:
                 argument_hint=self._argument_hint(path, data.get("argument-hint")),
                 allowed_tools=split_tools(allowed),
                 model=str(model) if model else None,
+                hooks=() if inline else self._front_hooks(path, front),
             )
         )
+
+    def _front_hooks(self, path: str, front: FrontMatter) -> tuple[Hook, ...]:
+        """The hooks of the front matter of a skill or command."""
+        return front_matter_hooks(self.tree, path, self.folder, (front.data or {}).get("hooks"))
 
     def _line_of(self, path: str, name: str) -> int:
         """The line of the manifest where the entry of a command starts, 0 when it cannot be told.

@@ -20,6 +20,8 @@ from ._format import (
 from ._guides import GuidePage, GuidesPage
 from ._home import Accordion, HomePage, short_description
 from ._home import Row as HomeRow
+from ._hook_flow import HookGraph
+from ._hooks import HookRow, HookTable
 from ._item import InputRow, ItemPage
 from ._links import (
     FLOW_PATH,
@@ -49,9 +51,10 @@ def index_sections(ctx: SiteContext, links: PageLinks) -> list[tuple[str, list[t
         ctx: The site.
         links: Markdown link builder of the root of the site.
     """
+    flow = "What calls what." if ctx.items else "What runs by itself."
     site = [
         (INDEX_PATH, _listed(links, "Home", INDEX_PATH, _home_line(ctx))),
-        (FLOW_PATH, _listed(links, "Flow", FLOW_PATH, "What calls what.")),
+        (FLOW_PATH, _listed(links, "Flow", FLOW_PATH, flow)),
     ]
     sections = [("Site", site)]
     if ctx.guides:
@@ -73,6 +76,8 @@ def _home_line(ctx: SiteContext) -> str:
     if folder_groups(plugins):
         holders.append(folder_noun(plugins))
     items = plural_kinds(ctx.named("skill", "agent", joiner="and"))
+    if ctx.hook_counts:
+        items = f"{items.replace(' and ', ', ')} and hooks"
     return f"Every {' and '.join(holders)} with its {items}."
 
 
@@ -151,6 +156,8 @@ def _accordion(plugin: Accordion) -> list[str]:
     parts = [f"## {plain(plugin.ref.name)}", paragraph(plugin.summary), " ".join(about)]
     if plugin.note:
         parts.append(paragraph(plugin.note))
+    if plugin.hooks_href:
+        parts.append(f"{_link(plugin.hooks_link, plugin.hooks_href.partition('#')[0])}.")
     for group in plugin.groups:
         parts += [f"### {group.title}", "\n".join(_home_row(row) for row in group.rows)]
     return parts
@@ -176,7 +183,11 @@ def flow_page(page: FlowPage) -> str:
         about = [f"{_link(block.ref.name, block.ref.href)} ({block.ref.kind})", plain(block.counts)]
         if block.source:
             about.append(f"Source: {_source(block.source)}")
-        parts += [f"## {plain(block.ref.name)}", f"{'. '.join(about)}.", *_graph(block.graph)]
+        parts += [f"## {plain(block.ref.name)}", f"{'. '.join(about)}."]
+        if block.graph:
+            parts += _graph(block.graph)
+        if block.hooks:
+            parts += _hook_list(block.hooks, under_items=block.graph is not None)
     return _page(parts)
 
 
@@ -203,6 +214,43 @@ def _graph_row(row: Row) -> str:
     if row.files:
         found.append(f"- Files: {', '.join(_path(name, href) for name, href in row.files)}")
     return item("- ", "\n".join([_ref(row.ref), *found]))
+
+
+def _hook_list(graph: HookGraph, under_items: bool) -> list[str]:
+    """The hooks of a plugin, under a title of their own beside its skills and agents."""
+    title = [f"### Hooks of {plain(graph.plugin.name)}", graph.note] if under_items else []
+    return [*title, "\n".join(_hook(row) for _, row, _ in graph.rows)]
+
+
+def _hooks(table_: HookTable) -> list[str]:
+    rows = [row for event in table_.events for row in event.rows]
+    return [paragraph(table_.note), "\n".join(_hook(row) for row in rows)]
+
+
+def _hook(row: HookRow) -> str:
+    head = plain(row.phrase)
+    if row.phrase != row.event:
+        head += f" ({code(row.event)})"
+    found = []
+    if row.tools:
+        found.append(f"- Matcher: {', '.join(code(tool) for tool in row.tools)}")
+    if row.conditions:
+        found.append(f"- Only if {' or '.join(code(found_) for found_ in row.conditions)}")
+    found.append(f"- Runs {_run(row)}")
+    found += [f"- {plain(line)}" for line in row.how]
+    if row.skill:
+        found.append(f"- Only while {_ref(row.skill)} is active")
+    if row.code is not None:
+        found.append(item("- ", f"Full {row.code_label}:\n\n{fence(row.code)}"))
+    found += [f"- {code(key)}: {code(value)}" for key, value in row.settings]
+    return item("- ", "\n".join([head, *found]))
+
+
+def _run(row: HookRow) -> str:
+    run = row.run
+    if run.kind == "words":
+        return plain(run.text)
+    return _path(run.text, run.href)
 
 
 def _said(said: Said) -> str:
@@ -244,6 +292,8 @@ def _plugin_section(section: Section) -> list[str]:
             rows = [[plain(row.service), plain(row.use), _refs(row.agents)] for row in data]
             said = "What its agents can reach, from the tools each one declares."
             return [said, table(["Service", "What for", "Agents"], rows)]
+        case SectionId.HOOKS:
+            return _hooks(data)
         case SectionId.EVALS:
             return _evals(data)
     raise ValueError(f"no Markdown for the section {section.id}")
@@ -318,6 +368,8 @@ def _item_section(section: Section) -> list[str]:
             return [f"File: {file}", data.html]
         case SectionId.DOCUMENT:
             return [data]
+        case SectionId.HOOKS:
+            return _hooks(data)
     raise ValueError(f"no Markdown for the section {section.id}")
 
 
