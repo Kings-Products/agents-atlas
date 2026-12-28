@@ -205,6 +205,8 @@ def _owners(
                 tree.report(config_name, f"guides.attach: {reason}")
             else:
                 names.append(name)
+        if not pages:
+            tree.report(config_name, f"guides.attach: {key!r} lists no page; not attached")
         ref = _item_named(tree, key, items, config_name)
         if ref and names:
             found.setdefault(ref, {}).update(dict.fromkeys(names))
@@ -217,8 +219,8 @@ def _item_named(tree: Tree, key: str, items: Sequence[ItemRef], config_name: str
     if len(found) == 1:
         return found[0]
     if not found:
-        reason = "names no skill, agent or command; not attached, use the name of one"
-        reason += " or plugin/name"
+        reason = "names no skill, agent or command; not attached, "
+        reason += "use name, plugin/name or plugin/skills|agents|commands/name"
     else:
         unique = [next((k for k in _keys(r) if _matching(k, items) == [r]), None) for r in found]
         remedy = [f"write one of: {', '.join(filter(None, unique))}"] if any(unique) else []
