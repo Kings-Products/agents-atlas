@@ -26,6 +26,7 @@ from ._links import (
     PageLinks,
     markdown_path,
 )
+from ._markdown import has_diagram
 from ._options import SiteOptions
 from ._output import prepare_output, publish
 from ._plugin_page import build_plugin_page
@@ -148,7 +149,14 @@ def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[s
     """Write the pages and assets into `staged`; return the page paths."""
     (staged / ".nojekyll").write_text("", encoding="utf-8")
     llms = ctx.options.llms
-    sheets = write_assets(staged, custom_style, guides=ctx.documents is not None, llms=llms)
+    written_by_hand = [*ctx.documents.pages, *ctx.documents.attachments] if ctx.documents else []
+    sheets = write_assets(
+        staged,
+        custom_style,
+        guides=ctx.documents is not None,
+        llms=llms,
+        diagrams=any(has_diagram(guide.body) for guide in written_by_hand),
+    )
     writer = _SiteWriter(ctx, staged, sheets)
     write_search_data(ctx, staged)
     links = ctx.links(INDEX_PATH)

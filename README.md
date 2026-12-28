@@ -47,6 +47,21 @@ agents-atlas inspect path/to/repo -o model.json
 To have an AI set the tool up, give it
 [the documentation in one file](https://kings-products.github.io/agents-atlas/llms-full.txt).
 
+## Third-party software
+
+| Name | What for | Licence |
+|---|---|---|
+| [Mermaid](https://github.com/mermaid-js/mermaid) | Draws the `mermaid` blocks of guides; part of a site only when it has one | MIT; its file also holds libraries under MIT, ISC, BSD-3-Clause and Apache-2.0 |
+| [Lucide](https://lucide.dev) | Icons of the site | ISC; parts from Feather, MIT |
+| [LobeHub Icons](https://github.com/lobehub/lobe-icons) | Logos of model makers | MIT; the logos are trademarks of their owners |
+| [Public Sans](https://github.com/uswds/public-sans), [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | Fonts of the site | SIL Open Font License 1.1 |
+| [Jinja](https://github.com/pallets/jinja) | Python dependency: page templates | BSD-3-Clause |
+| [markdown-it-py](https://github.com/executablebooks/markdown-it-py) | Python dependency: Markdown | MIT |
+| [PyYAML](https://github.com/yaml/pyyaml) | Python dependency: YAML | MIT |
+
+Versions, notices and licence texts are in
+[NOTICE](https://github.com/Kings-Products/agents-atlas/blob/main/NOTICE).
+
 ## Author
 
 <table>

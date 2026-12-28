@@ -152,7 +152,7 @@ class _GuideLinks:
         self._attached = {page_key(other.name): other for other in ctx.documents.attachments}
 
     def resolver(self) -> Resolver:
-        return Resolver(link=self._link, image=self._image, wiki=True)
+        return Resolver(link=self._link, image=self._image, wiki=True, diagrams=True)
 
     def _image(self, source: str) -> str | None:
         path = unquote(source.partition("#")[0].partition("?")[0])
