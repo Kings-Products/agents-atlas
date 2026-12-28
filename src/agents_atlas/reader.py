@@ -69,6 +69,7 @@ def read_repository(
                 continue
             plugin.skills, plugin.agents, plugin.evals = items.skills, items.agents, items.evals
             plugin.slash_commands = items.slash_commands
+            plugin.hooks = items.hooks
             changed = [dates.get(path) for path in item.sources.paths or (item.folder,)]
             plugin.updated = max(filter(None, changed), default=None)
             where = item.tree.root

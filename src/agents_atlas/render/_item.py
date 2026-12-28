@@ -23,6 +23,7 @@ from ._format import (
     typed_name,
 )
 from ._guides import document_sections
+from ._hooks import SKILL_NOTE, hook_rows, hook_table
 from ._links import PageLinks, github_url
 from ._markdown import Heading
 from ._text import Texts, source_of, texts_for
@@ -264,6 +265,7 @@ def _skill_sections(
         _section(SectionId.STEPS, "Steps", _steps(ctx, links, texts, item)),
         _section(SectionId.TOUCHES, "What it touches", _access(ctx, links, item.ref)),
         _section(SectionId.SCRIPTS, "Scripts used", _scripts(texts, item)),
+        _hooks(ctx, links, item),
         _never(texts, item),
         _files(item),
         _evals(texts, item),
@@ -344,6 +346,15 @@ def _scripts(texts: Texts, item: Item) -> list[Script]:
         )
         for command in item.data.commands
     ]
+
+
+def _hooks(ctx: SiteContext, links: PageLinks, item: Item) -> Section | None:
+    hooks = [(hook, None) for hook in item.data.hooks]
+    if not hooks:
+        return None
+    note = SKILL_NOTE.format(kind=item.ref.kind)
+    table = hook_table(hook_rows(ctx, links, item.plugin, hooks), note)
+    return Section(SectionId.HOOKS, "Hooks", table, table.count)
 
 
 def _never(texts: Texts, item: Item) -> Section | None:

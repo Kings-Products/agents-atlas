@@ -7,7 +7,7 @@
 [![Documentation](https://img.shields.io/badge/GitHub_Pages-documentation-8250df?logo=githubpages&logoColor=white)](https://kings-products.github.io/agents-atlas/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-brightgreen)](https://github.com/Kings-Products/agents-atlas/blob/main/LICENSE)
 
-Documentation for your agent extensions: plugins, skills and agents.
+Documentation for your agent extensions: plugins, skills, agents and hooks.
 
 A Python command line tool that reads a plugin marketplace, a plugin or folders of skills, agents and commands,
 and generates a static reference site. It also draws who calls whom. For now, it reads only Claude Code extensions.

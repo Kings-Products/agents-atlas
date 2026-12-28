@@ -38,6 +38,7 @@ class ContrastTests(unittest.TestCase):
         "--plugin",
         "--script",
         "--command",
+        "--hook",
     )
 
     def setUp(self):
@@ -68,7 +69,7 @@ class ContrastTests(unittest.TestCase):
     def test_the_colour_of_commands_is_none_of_the_other_types(self):
         for theme, tokens in self.themes.items():
             with self.subTest(theme=theme):
-                types = ("--skill", "--agent", "--plugin", "--script", "--command")
+                types = ("--skill", "--agent", "--plugin", "--script", "--command", "--hook")
                 self.assertEqual(len({tokens[name] for name in types}), len(types))
 
     def test_a_focused_line_is_drawn_apart_from_the_others(self):

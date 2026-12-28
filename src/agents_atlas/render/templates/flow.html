@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import icon, ref, source, crumbs, ai_line %}
 {% from "partials/graph.html" import graph, legend, views %}
+{% from "partials/hooks.html" import graph as hook_graph %}
 
 {% block scripts %}<script src="{{ shell.flow_script }}"></script>{% endblock %}
 
@@ -11,14 +12,14 @@
 {{ crumbs(page.crumbs, shell.home) }}
 <header class="head"><h1>Flow</h1>{{ ai_line(shell.llms) }}<p class="lead">{{ page.lead }}{% if page.blocks %} Click a name to open its page<span class="wide-only">, or a line to see where it was written</span>.{% endif %}</p></header>
 {% if page.blocks %}
-<div class="flow-tools js-only" data-flow-tools><div class="flow-row"><label class="field">{{ icon('search') }}<span class="sr">Filter the drawing</span><input type="search" data-flow-q placeholder="Filter by name, script or file" autocomplete="off"></label>{% if page.blocks|map(attribute='graph')|rejectattr('lineless')|list %}{{ views() }}{% endif %}{% if page.mention_count %}<button type="button" class="chip" data-mentions aria-pressed="{{ 'true' if page.mentions_shown else 'false' }}">Show mentions <span>{{ page.mention_count }}</span></button>{% endif %}{% if page.has_files %}<button type="button" class="chip" data-files aria-pressed="false">Open all files</button>{% endif %}</div>
+<div class="flow-tools js-only" data-flow-tools><div class="flow-row"><label class="field">{{ icon('search') }}<span class="sr">Filter the drawing</span><input type="search" data-flow-q placeholder="Filter by name, script or file" autocomplete="off"></label>{% if page.has_views %}{{ views() }}{% endif %}{% if page.mention_count %}<button type="button" class="chip" data-mentions aria-pressed="{{ 'true' if page.mentions_shown else 'false' }}">Show mentions <span>{{ page.mention_count }}</span></button>{% endif %}{% if page.has_files %}<button type="button" class="chip" data-files aria-pressed="false">Open all files</button>{% endif %}</div>
 {% if page.many_plugins %}
 <div class="flow-row"><label class="field select">{{ icon(page.filter_icon) }}<span class="sr">{{ page.filter_name }}</span><select data-flow-select autocomplete="off"><option value="">{{ page.filter_all }}</option>{% for plugin in page.plugins %}<option>{{ plugin.name }}</option>{% endfor %}</select></label></div>
 {% elif page.plugins|length > 1 %}
 <div class="chips" role="group" aria-label="{{ page.filter_name }}"><button type="button" class="chip" data-flow-plugin="" aria-pressed="true">All</button>{% for plugin in page.plugins %}<button type="button" class="chip" data-flow-plugin="{{ plugin.name }}" aria-pressed="false">{{ icon(plugin.kind) }}{{ plugin.name }}</button>{% endfor %}</div>
 {% endif %}
 </div>
-{{ legend(shell.kinds, page.has_scripts) }}
+{{ legend(shell.kinds, page.has_scripts, page.has_hooks, page.has_own_scripts, page.has_calls) }}
 {% endif %}
 {% if page.note %}
 <p class="note muted">{{ page.note }}</p>
@@ -27,8 +28,13 @@
 <div class="empty" data-flow-empty hidden><h2>Nothing in the drawing matches</h2><button type="button" class="btn" data-flow-clear>Clear filters</button></div>
 <div class="fgroups">
 {% for block in page.blocks %}
+{% if block.graph and block.hooks %}
+<div class="fgroup hook-group" data-graph="{{ block.hooks.name }}" data-of="{{ block.ref.name }}"><header class="fhead"><h2><a class="ref hook" href="{{ block.ref.href }}#hooks">{{ icon('hook') }}<span>Hooks of {{ block.ref.name }}</span></a></h2><span class="muted">{{ block.hooks.note }}</span></header>
+{{ hook_graph(block.hooks) }}
+</div>
+{% endif %}
 <div class="fgroup" data-graph="{{ block.ref.name }}"><header class="fhead"><h2>{{ ref(block.ref) }}</h2><span class="muted">{{ block.counts }}</span>{{ source(block.source) }}</header>
-{{ graph(block.graph) }}
+{{ graph(block.graph) if block.graph else hook_graph(block.hooks) }}
 </div>
 {% endfor %}
 </div>

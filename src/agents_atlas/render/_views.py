@@ -28,6 +28,7 @@ class SectionId(StrEnum):
     EVALS = "evals"
     FILES = "files"
     FLOW = "flow"
+    HOOKS = "hooks"
     IMPACT = "impact"
     INSTALL = "install"
     INSTRUCTIONS = "instructions"
@@ -129,6 +130,8 @@ class TreePlugin:
     open: bool
     has_items: bool
     groups: list[TreeGroup] = field(default_factory=list)
+    hooks: int = 0
+    """How many hooks it has."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,6 +215,8 @@ class Shell:
     """The kinds of item the site has at least one of."""
     llms: TextLinks | None = None
     """None when the site is not published as text."""
+    hooks: bool = False
+    """Whether the site has any hook."""
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:

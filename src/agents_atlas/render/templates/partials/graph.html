@@ -1,7 +1,7 @@
 {% from "partials/macros.html" import icon, ref, outside, script %}
 
-{% macro legend(kinds, scripts) -%}
-<ul class="legend">{% if 'command' in kinds %}<li>{{ icon('command') }}Command</li>{% endif %}{% if 'skill' in kinds %}<li>{{ icon('skill') }}Skill</li>{% endif %}{% if 'agent' in kinds %}<li>{{ icon('agent') }}Agent</li>{% endif %}{% if scripts %}<li class="lg-out">{{ icon('script') }}Script, another repository{{ icon('out') }}</li>{% endif %}<li><svg class="lg" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h30M27 1l4 4-4 4"/></svg>Calls</li><li><svg class="lg dash" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32"/></svg>Only mentions</li></ul>
+{% macro legend(kinds, scripts, hooks=false, own_scripts=false, calls=true) -%}
+<ul class="legend">{% if 'command' in kinds %}<li>{{ icon('command') }}Command</li>{% endif %}{% if 'skill' in kinds %}<li>{{ icon('skill') }}Skill</li>{% endif %}{% if 'agent' in kinds %}<li>{{ icon('agent') }}Agent</li>{% endif %}{% if hooks %}<li>{{ icon('hook') }}Hook</li>{% endif %}{% if own_scripts %}<li>{{ icon('script') }}Script</li>{% endif %}{% if scripts %}<li class="lg-out">{{ icon('script') }}Script, another repository{{ icon('out') }}</li>{% endif %}{% if calls %}<li><svg class="lg" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h30M27 1l4 4-4 4"/></svg>Calls</li><li><svg class="lg dash" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32"/></svg>Only mentions</li>{% endif %}{% if hooks %}<li><span class="lg-moment">Something happens</span></li><li><svg class="lg" viewBox="0 0 34 10" aria-hidden="true"><circle cx="4" cy="5" r="4"/><path d="M6 5h25M27 1l4 4-4 4"/></svg>Runs by itself</li>{% endif %}</ul>
 {%- endmacro %}
 
 {% macro views() -%}

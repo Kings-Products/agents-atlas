@@ -1,0 +1,69 @@
+{% from "partials/macros.html" import icon, ref %}
+
+{# What a hook runs: a file of the plugin as a script, linked when the repository has it. #}
+{% macro run(value) -%}
+{% if value.kind == 'script' %}<{{ 'a' if value.href else 'span' }} class="ref script"{% if value.href %} href="{{ value.href }}"{% endif %}>{{ icon('script') }}<code>{{ value.text }}</code></{{ 'a' if value.href else 'span' }}>{% elif value.kind == 'code' %}<span class="ref script"><code>{{ value.text }}</code></span>{% else %}<span class="ref script">{{ value.text }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro chips(row) -%}
+{% if row.tools %}<span class="hook-tools">{% for tool in row.tools %}<code>{{ tool }}</code>{% endfor %}</span>{% endif %}
+{%- if row.conditions %}<span class="hook-if"><span>only if</span>{% for condition in row.conditions %}{% if not loop.first %}<span>or</span>{% endif %}<code>{{ condition }}</code>{% endfor %}</span>{% endif %}
+{%- endmacro %}
+
+{% macro whole(row) -%}
+{% if row.code is not none %}<div class="code"><pre tabindex="0"><code>{{ row.code }}</code></pre><button type="button" class="btn copy-code" data-copy-code aria-label="Copy {{ row.code_label }}">Copy</button></div>{% endif %}
+{% if row.settings %}<dl class="inputs">{% for key, value in row.settings %}<div><dt><code>{{ key }}</code></dt><dd><code>{{ value }}</code></dd></div>{% endfor %}</dl>{% endif %}
+{%- endmacro %}
+
+{% macro more(row) -%}
+<details><summary>{{ icon('chevron') }}{{ row.more }}</summary>{{ whole(row) }}</details>
+{%- endmacro %}
+
+{% macro table(value) -%}
+<table class="hooks{{ '' if value.column else ' two' }}"><thead><tr><th scope="col">When</th>{% if value.column %}<th scope="col">{{ value.column }}</th>{% endif %}<th scope="col">Runs</th></tr></thead>
+{% for event in value.events %}
+<tbody>
+{% for row in event.rows %}
+<tr{% if not loop.first %} class="hook-next"{% endif %}>{% if loop.first %}<th scope="rowgroup" rowspan="{{ event.span }}"><span class="ref hook">{{ icon('hook') }}<span>{{ event.phrase }}</span></span>{% if event.known %}<span class="hook-event"><code>{{ event.name }}</code></span>{% endif %}</th>{% endif %}
+{% if value.column %}<td{% if row.tools or row.conditions %} data-label="{{ value.column }}"{% endif %}>{{ chips(row) }}</td>{% endif %}
+<td data-label="Runs">{{ run(row.run) }}{% for line in row.how %}<span class="hook-how">{{ line }}</span>{% endfor %}{% if row.skill %}<span class="hook-how">Only while {{ ref(row.skill, 'inline') }} is active</span>{% endif %}</td></tr>
+{% if row.more %}
+<tr class="hook-more"><td colspan="{{ 2 if value.column else 1 }}">{{ more(row) }}</td></tr>
+{% endif %}
+{% endfor %}
+</tbody>
+{% endfor %}
+</table>
+{%- endmacro %}
+
+{% macro drawing(graph) -%}
+<div class="fscroll"><div class="fdraw" data-draw style="height:{{ graph.height }}px">
+{% for column in graph.columns %}
+<div class="fcol {{ column.kind }}" style="--left:{{ column.left }}%;--width:{{ column.width }}%;--narrow-left:{{ column.narrow_left }}%;--narrow-width:{{ column.narrow_width }}%;--widest:{{ column.widest }}px"><p class="label">{{ column.title }}</p><ul>
+{% for node in column.nodes %}
+<li class="fnode {{ node.classes }}" data-node="{{ node.ident }}" data-text="{{ node.text }}" data-h="{{ node.height }}" style="top:{{ node.y }}px;height:{{ node.height }}px">
+{%- if node.run %}{{ run(node.run) }}{% elif node.ref %}{{ ref(node.ref) }}{% else %}<span class="ref"><span>{% for line in node.lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</span></span>{% endif %}
+{%- for word, text in node.details %}<span class="node-line"{% if text %} title="{{ text }}"{% endif %}>{{ word }}{% if text %} <code>{{ text }}</code>{% endif %}</span>{% endfor %}</li>
+{% endfor %}
+</ul></div>
+{% endfor %}
+<svg class="wires" viewBox="0 0 1070 {{ graph.height }}" preserveAspectRatio="none" role="group" aria-label="Lines of the hooks of {{ graph.plugin.name }}">
+{% for wire in graph.wires %}
+<g class="wire" data-w="{{ wire.ident }}" data-a="{{ wire.source }}" data-b="{{ wire.target }}" data-x="{{ wire.x }}" data-o="{{ wire.offsets }}" aria-label="{{ wire.label }}: the whole hook"><title>{{ wire.label }}</title><path class="hit" d="{{ wire.path }}"/><path class="ink" d="{{ wire.path }}"/><path class="tip" d="{{ wire.tip }}"/></g>
+{% endfor %}
+</svg>
+</div></div>
+{%- endmacro %}
+
+{% macro graph(value) -%}
+{% if value.too_big %}
+<p class="too-big muted">{{ value.too_big }}</p>
+{% elif value.columns %}
+{{ drawing(value) }}
+{% endif %}
+<ul class="flist{% if not value.columns %} only{% endif %}">
+{% for ident, row, words in value.rows %}
+<li class="lrow" data-text="{{ words }}"><a class="ref hook" href="{{ value.plugin.href }}#hooks">{{ icon('hook') }}<span>{{ row.event }}</span></a>{% if row.phrase != row.event %}<p class="label">{{ row.phrase }}</p>{% endif %}{{ chips(row) }}<p class="label">Runs</p><ul><li>{{ run(row.run) }}</li>{% for line in row.how %}<li class="muted">{{ line }}</li>{% endfor %}{% if row.skill %}<li class="muted">Only while {{ ref(row.skill, 'inline') }} is active</li>{% endif %}<li><details class="said hook-said"><summary>{{ icon('chevron') }}{{ row.more or 'Details' }}</summary><div class="said-body" id="{{ ident }}"><p class="wire-who"><span class="ref hook">{{ icon('hook') }}<span>{{ row.event }}</span></span><span class="muted">runs</span>{{ run(row.run) }}</p>{{ whole(row) }}</div></details></li></ul></li>
+{% endfor %}
+</ul>
+{%- endmacro %}
