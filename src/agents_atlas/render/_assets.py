@@ -12,6 +12,11 @@ LLMS_CSS = "llms.css"
 SITE_JS = "site.js"
 FLOW_JS = "flow.js"
 FAVICON = "favicon.svg"
+DIAGRAMS_CSS = "diagrams.css"
+DIAGRAMS_JS = "diagrams.js"
+MERMAID_JS = "mermaid.tiny.js"
+MERMAID_LICENSES = "mermaid"
+"""How the names of the licence texts of Mermaid and of what its file holds start."""
 STYLE_CSS = "style.css"
 FONTS_DIR = "fonts"
 LICENSES_DIR = "licenses"
@@ -35,7 +40,11 @@ def resolve_style(style: str | Path) -> Path | None:
 
 
 def write_assets(
-    output: Path, custom_style: Path | None, guides: bool = False, llms: bool = False
+    output: Path,
+    custom_style: Path | None,
+    guides: bool = False,
+    llms: bool = False,
+    diagrams: bool = False,
 ) -> list[str]:
     """Write the assets folder.
 
@@ -44,6 +53,7 @@ def write_assets(
         custom_style: CSS file copied next to `site.css`, or None.
         guides: Whether the site has guides, which bring their own sheet.
         llms: Whether the pages point at their Markdown, which brings its own sheet.
+        diagrams: Whether some page has a diagram: only then is Mermaid part of the site.
 
     Returns:
         The names of the stylesheets to load, in order.
@@ -52,15 +62,24 @@ def write_assets(
     target.mkdir(parents=True, exist_ok=True)
     package = files(__package__)
     static = package.joinpath("static")
-    extra = (*((GUIDES_CSS,) if guides else ()), *((LLMS_CSS,) if llms else ()))
+    extra = (
+        *((GUIDES_CSS,) if guides else ()),
+        *((LLMS_CSS,) if llms else ()),
+        *((DIAGRAMS_CSS,) if diagrams else ()),
+    )
     for name in (SITE_CSS, *extra, SITE_JS, FLOW_JS, FAVICON):
         (target / name).write_bytes(static.joinpath(name).read_bytes())
+    if diagrams:
+        (target / DIAGRAMS_JS).write_bytes(static.joinpath(DIAGRAMS_JS).read_bytes())
+        (target / MERMAID_JS).write_bytes(static.joinpath("vendor", MERMAID_JS).read_bytes())
     for folder, source in (
         (FONTS_DIR, static.joinpath(FONTS_DIR)),
         (LICENSES_DIR, package.joinpath(LICENSES_DIR)),
     ):
         (target / folder).mkdir(exist_ok=True)
         for item in sorted(source.iterdir(), key=lambda entry: entry.name):
+            if item.name.startswith(MERMAID_LICENSES) and not diagrams:
+                continue
             (target / folder / item.name).write_bytes(item.read_bytes())
     sheets = [SITE_CSS, *extra]
     if custom_style is not None:

@@ -140,6 +140,14 @@
   }
   reveal();
 
+  /* diagrams: what draws them is loaded only once one is near the window */
+  const near = new IntersectionObserver((seen) => {
+    if (!seen.some((e) => e.isIntersecting)) return;
+    near.disconnect();
+    document.body.append(Object.assign(document.createElement('script'), { src: `${root}assets/diagrams.js` }));
+  }, { rootMargin: '600px' });
+  $$('[data-diagram]').forEach((block) => near.observe(block));
+
   /* copy */
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch (e) {

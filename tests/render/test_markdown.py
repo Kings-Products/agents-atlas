@@ -1,6 +1,6 @@
 import unittest
 
-from agents_atlas.render._markdown import Resolver, render_blocks, render_inline
+from agents_atlas.render._markdown import Resolver, has_diagram, render_blocks, render_inline
 from render.support import Page, html_problems
 
 RESOLVER = Resolver(link=lambda href: f"page/{href}" if href.endswith(".md") else None)
@@ -73,6 +73,33 @@ class HostileTextTests(unittest.TestCase):
         for href in ("data:text/html,x", "ftp://x.test/a", "vbscript:x", "file:///x", "tel:1"):
             with self.subTest(href=href):
                 self.assertEqual(anchors(str(render_blocks(f"[a]({href})", anything).html)), [])
+
+
+class DiagramTests(unittest.TestCase):
+    def test_a_mermaid_block_is_marked_only_where_the_resolver_asks_for_diagrams(self):
+        text = "```mermaid\nflowchart LR\n```\n"
+
+        drawn = render_blocks(text, Resolver(diagrams=True)).html
+        plain = render_blocks(text, Resolver()).html
+
+        self.assertEqual(len(Page(drawn).find("div", "code", data_lang="mermaid")), 1)
+        self.assertIn("data-diagram", Page(drawn).find("div", "code")[0].attrs)
+        self.assertNotIn("data-diagram", plain)
+
+    def test_the_text_of_a_marked_block_stays_escaped(self):
+        html = render_blocks("```mermaid\n<script>x</script>\n```\n", Resolver(diagrams=True)).html
+
+        self.assertNotIn("<script>", html)
+
+    def test_only_a_fence_of_mermaid_counts_as_a_diagram(self):
+        for text, expected in (
+            ("- item\n\n  ```mermaid\n  a\n  ```\n", True),
+            ("```mermaidx\n```\n", False),
+            ("    mermaid\n", False),
+            ("`mermaid`\n", False),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(has_diagram(text), expected)
 
 
 class HeadingTests(unittest.TestCase):
