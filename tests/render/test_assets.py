@@ -133,6 +133,14 @@ class WriteAssetsTests(unittest.TestCase):
         self.assertEqual((self.output / "assets/style.css").read_text(), custom.read_text())
 
 
+class AutomationAssetsTests(unittest.TestCase):
+    def test_the_cards_of_the_automations_keep_their_sheet_without_guides(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sheets = write_assets(Path(tmp) / "site", None, automations=True)
+
+        self.assertIn("guides.css", sheets)
+
+
 class HostedAssetsTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -158,9 +166,6 @@ class HostedAssetsTests(unittest.TestCase):
         for name in ("site.js", "flow.js", "cardgraph.js", "diagrams.js"):
             self.assertIn("((document, history) => {", self.read(name), name)
         self.assertIn("window.agentsAtlas =", self.read("site.js"))
-
-    def test_the_cards_of_the_automations_keep_their_sheet_without_guides(self):
-        self.assertIn("guides.css", self.write(automations=True))
 
 
 if __name__ == "__main__":

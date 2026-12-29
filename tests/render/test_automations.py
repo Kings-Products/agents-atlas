@@ -371,13 +371,14 @@ class WarningPlaceTests(AutomationSiteCase):
 
 
 class HostedGuideTests(AutomationSiteCase):
-    def hosted(self, guide: str) -> tuple[list[str], str]:
+    def hosted(self, guide: str, folder: str = "") -> tuple[list[str], str]:
         files = {**FILES, "flows/sweep.yml": SWEEP.replace("Profile#the-queue", guide)}
         self.model = self.read(files, repository="acme/tools")
         check_guides(self.model, None, hosted=True)
         web = self.tmp / "web"
-        self.write({"ref/index.html": "<body><!-- agents-atlas:content --></body>"}, web)
-        options = SiteOptions(host_page=web / "ref" / "index.html")
+        page = web / folder / "index.html" if folder else web / "ref" / "index.html"
+        self.write({page.name: "<body><!-- agents-atlas:content --></body>"}, page.parent)
+        options = SiteOptions(host_page=page)
         build_site(self.model, web / "ref", options, source_roots=[self.root])
         html = (web / "ref" / PAGE).read_text(encoding="utf-8")
         return [problem.reason for problem in self.model.problems], html
@@ -401,6 +402,9 @@ class HostedGuideTests(AutomationSiteCase):
             "data:text/html,x/y",
             "//evil.test/x",
             "https:/x",
+            "./javascript:alert(1)/x",
+            "a/../javascript:alert(1)/x",
+            "///evil.test/x",
             "a\\b/c",
             "Profile",
         ):
@@ -409,6 +413,11 @@ class HostedGuideTests(AutomationSiteCase):
 
                 self.assertEqual(len(problems), 1)
                 self.assertNotIn(f'href="{guide}', html)
+
+    def test_the_folder_of_the_host_page_is_percent_encoded(self):
+        _, html = self.hosted("how-to.html", "a #b")
+
+        self.assertIn('href="../../a%20%23b/how-to.html"', html)
 
     def test_outside_a_host_page_an_address_is_no_guide(self):
         files = {**FILES, "flows/sweep.yml": SWEEP.replace("Profile#the-queue", "../profile/")}

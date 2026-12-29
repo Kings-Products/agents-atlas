@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html import escape
 
 from .._config import HostConfig
@@ -48,6 +48,8 @@ class MenuGroup:
     label: str
     href: str
     entries: tuple[MenuEntry, ...]
+    current: bool = False
+    """Whether the open page is the one of its link, and of none of the entries."""
 
 
 @dataclass(frozen=True)
@@ -96,7 +98,7 @@ def menu_groups(
         groups.append(group(title or "Automations", AUTOMATIONS_PATH, found))
     plugins = ctx.model.plugins
     if not plugins:
-        return tuple(groups)
+        return _marked(groups, links)
     label = "Plugins"
     if folder_groups(plugins):
         noun = f"{folder_noun(plugins)}s"
@@ -112,6 +114,20 @@ def menu_groups(
             title = f"{plugin.name}: {kind}s" if len(plugins) > 1 else f"{kind.capitalize()}s"
             path = ctx.pages.plugin(plugin.name)
             groups.append(group(title, path, found, f"#{kind}s"))
+    return _marked(groups, links)
+
+
+def _marked(groups: list[MenuGroup], links: PageLinks) -> tuple[MenuGroup, ...]:
+    """The groups with the open page marked on a group's own link, when no entry is that page.
+
+    Several groups may lead to one index page: the first of them is marked.
+    """
+    if not any(entry.current for group in groups for entry in group.entries):
+        here = links.to(links.here)
+        for at, group in enumerate(groups):
+            if group.href == here:
+                groups[at] = replace(group, current=True)
+                break
     return tuple(groups)
 
 
@@ -150,7 +166,8 @@ def menu_json(ctx: SiteContext) -> str:
 
 
 def _group(group: MenuGroup, host: HostConfig, classes: MenuClasses) -> str:
-    open_group = any(entry.current for entry in group.entries)
+    open_group = group.current or any(entry.current for entry in group.entries)
+    aria = ' aria-current="page"' if group.current else ""
     items = "".join(_entry(entry, host, classes) for entry in group.entries)
     if host.group:
         return _fill(
@@ -158,12 +175,16 @@ def _group(group: MenuGroup, host: HostConfig, classes: MenuClasses) -> str:
             label=escape(group.label),
             href=escape(group.href),
             items=items,
-            **{"class": host.current if open_group else "", "aria": ""},
+            **{"class": host.current if open_group else "", "aria": aria},
         )
     item = _deeper(classes.item, 1) + (classes.current_item if open_group else ())
+    link = _deeper(classes.link, 1)
+    if group.current:
+        item += classes.current_item or (host.current,)
+        link += classes.current_link
     return (
-        f"<li{_class(item)}><a{_class(_deeper(classes.link, 1))} "
-        f'href="{escape(group.href)}">{escape(group.label)}</a>\n'
+        f"<li{_class(item)}><a{_class(link)} "
+        f'href="{escape(group.href)}"{aria}>{escape(group.label)}</a>\n'
         f"<ul{_class(classes.list_class)}>\n{items}</ul></li>\n"
     )
 

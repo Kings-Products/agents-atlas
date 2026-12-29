@@ -2,7 +2,7 @@
 
 import posixpath
 from dataclasses import dataclass
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from ..model import Automation, AutomationCard, AutomationStep, ItemRef, Model, Problem
 from ._cardgraph import Card, CardGraph, Detail, Edge, Part, Step, Tag, build_card_graph
@@ -207,7 +207,9 @@ def _anchor(guide: Guide, prefix: str, section: str) -> str | None:
 def _is_address(wanted: str) -> bool:
     """Whether a value is the address of a page: of the web, or a path no page name can be.
 
-    The text comes from the repository, so nothing but `http` and `https` may have a scheme.
+    The text comes from the repository, so nothing but `http` and `https` may have a scheme. A
+    relative path holds no `:`, which would read as a scheme once `./` and `..` are resolved, and
+    no address starts with `//` without naming its scheme.
     """
     if any(char <= " " or char in "\\\x7f" for char in wanted):
         return False
@@ -217,6 +219,8 @@ def _is_address(wanted: str) -> bool:
         return False
     if parts.scheme or parts.netloc:
         return parts.scheme in ("http", "https") and bool(parts.netloc)
+    if wanted.startswith("//") or (":" in parts.path and not parts.path.startswith("/")):
+        return False
     return "/" in parts.path or parts.path.endswith(".html")
 
 
@@ -232,7 +236,7 @@ def _address_part(ctx: SiteContext, links: PageLinks, address: str) -> Part:
     text = ", ".join(word.replace("-", " ").replace("_", " ") for word in words if word)
     if parts.scheme or parts.path.startswith("/"):
         return Part(text, address)
-    path = posixpath.normpath(posixpath.join(ctx.host_folder, parts.path))
+    path = posixpath.normpath(posixpath.join(quote(ctx.host_folder), parts.path))
     if parts.path.endswith("/") or posixpath.basename(parts.path) in (".", ".."):
         path += "/"
     query = f"?{parts.query}" if parts.query else ""

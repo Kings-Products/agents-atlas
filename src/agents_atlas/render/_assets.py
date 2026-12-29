@@ -101,9 +101,8 @@ def write_assets(
     package = files(__package__)
     static = package.joinpath("static")
     extra = (
-        # The index of the automations is drawn with the cards of this sheet, and a site whose
-        # guides are pages of its host has automations without guides.
-        *((GUIDES_CSS,) if guides or (hosted and automations) else ()),
+        # The index of the automations is drawn with the cards of this sheet.
+        *((GUIDES_CSS,) if guides or automations else ()),
         *((LLMS_CSS,) if llms else ()),
         *((DIAGRAMS_CSS,) if diagrams else ()),
         *((CARDGRAPH_CSS, AUTOMATIONS_CSS) if automations else ()),

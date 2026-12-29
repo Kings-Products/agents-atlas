@@ -161,7 +161,8 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
   section needs its template and its case in `_llms.py`; a section without one fails the build. Turned
   off, the site has no text file, line, head link nor `llms.css`.
 - A site without guides is byte for byte what it was without the feature: what only guides need,
-  `static/guides.css` included, is written only when there are guides.
+  `static/guides.css` included, is written only when there are guides. The one exception is that
+  sheet on a site with automations, whose index is drawn with its cards.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.
 - A list of a plugin page or of the sidebar with many rows starts short, with a button for the rest;
   the tables also get a filter that looks at every row. `site.js` builds all of it, with `MANY` and
@@ -177,6 +178,9 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
   - Scripts run wrapped, with a `document` that holds only the container: what a script asks of
     the frame of the site is listed in `FRAME` of `host.js`.
   - The menu lists the items of the current plugin only; `menu.json` holds all of them.
+  - `host.group` and `host.item` of the config are markup, written into every page as they are:
+    they are trusted as a `--style` file is. Only the values that fill their placeholders are
+    escaped.
   - Without guides, `optional.guide` may be an `http(s)` address or a relative path, a link to a
     page of the host site.
 - A `mermaid` block of a guide or attached page is drawn by `static/diagrams.js`; the raw bodies of

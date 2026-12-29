@@ -1,5 +1,6 @@
 import json
 import unittest
+from typing import ClassVar
 
 from agents_atlas._config import HostConfig
 from agents_atlas.render._menu import (
@@ -99,6 +100,35 @@ class MenuDataTests(SiteCase):
         items = [item for group in data["groups"] for item in group["items"]]
         self.assertIn({"label": "brew", "url": "skills/bar.brew.html"}, items)
         self.assertIn({"label": "grinder", "url": "agents/cafe.grinder.html"}, items)
+
+
+class OpenGroupTests(SiteCase):
+    FILES: ClassVar = {
+        **FULL_FILES,
+        "agents-atlas.yml": "automations: {path: flows}\n",
+        "flows/a.yml": "name: A\ngroup: One\ncards: {x: {name: X}}\n",
+        "flows/b.yml": "name: B\ngroup: Two\ncards: {x: {name: X}}\n",
+    }
+
+    def marked(self, path: str) -> list[str]:
+        ctx = self.context(self.FILES)
+        groups = menu_groups(ctx, ctx.links(path))
+        return [group.label for group in groups if group.current]
+
+    def test_an_index_page_is_marked_on_the_first_group_that_leads_to_it(self):
+        self.assertEqual(self.marked("automations/index.html"), ["One"])
+
+    def test_no_group_is_marked_when_an_entry_is_the_open_page(self):
+        self.assertEqual(self.marked("index.html"), [])
+
+    def test_the_link_of_the_open_group_says_it_is_the_current_page(self):
+        groups = (MenuGroup("g", "g.html", (), True),)
+
+        html = menu_html(groups, HostConfig())
+        configured = menu_html(groups, HostConfig(group='<p class="{class}"{aria}>{items}</p>'))
+
+        self.assertIn('<li class="current"><a href="g.html" aria-current="page">g</a>', html)
+        self.assertEqual(configured, '<p class="current" aria-current="page"></p>\n')
 
 
 if __name__ == "__main__":

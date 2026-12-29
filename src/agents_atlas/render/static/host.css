@@ -26,3 +26,5 @@
 .agents-atlas:not(.js) .search { display: none; }
 /* a drawing wider than the column scrolls sideways */
 .agents-atlas .fscroll .fdraw { min-width: 660px; }
+/* The index of the page comes right after the buttons of its head. */
+.agents-atlas .doc-body > .text-toc { margin-top: var(--s5); }

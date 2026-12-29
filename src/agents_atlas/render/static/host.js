@@ -25,7 +25,11 @@ window.agentsAtlas = ((page) => {
     elementsFromPoint: (x, y) => page.elementsFromPoint(x, y),
     execCommand: (command) => page.execCommand(command),
     addEventListener: (type, listener, options) => {
-      root.addEventListener(type, listener, options);
+      /* `/` belongs to the host where there is no search box of ours to take it to */
+      const heard = type !== 'keydown' ? listener : (event) => {
+        if (event.key !== '/' || root.querySelector('[data-search]')?.getClientRects().length) listener(event);
+      };
+      root.addEventListener(type, heard, options);
       /* a click elsewhere still closes a popover, without showing the host's element to the script */
       if (type === 'click') {
         page.addEventListener(type, (e) => {
@@ -43,9 +47,13 @@ window.agentsAtlas = ((page) => {
     },
   };
 
-  /* Without a policy of its own, a diagram that could load something stays as code. */
+  /* Without a policy of its own, a diagram that could load something stays as code. The test is
+     on the whole text: a brace inside a label does not tell where an `@{ }` ends, and CSS reads
+     `u\rl(` as `url(`. */
   root.querySelectorAll('[data-diagram]').forEach((block) => {
-    if (/url\s*\(|@import|<img|@\{[^}]*(img|\\)|\\[0-9a-f]/i.test(block.textContent)) block.removeAttribute('data-diagram');
+    const text = block.textContent;
+    if (/(url|image|image-set)\s*\(|@import|<img/i.test(text.replace(/\\/g, '')) || /\\[0-9a-f]/i.test(text)
+      || (text.includes('@{') && /img|\\/i.test(text))) block.removeAttribute('data-diagram');
   });
   root.classList.add('js');
 

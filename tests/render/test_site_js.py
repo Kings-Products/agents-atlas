@@ -861,5 +861,147 @@ class CommandBrowserTests(SiteCase):
         self.assertEqual(out["shown"], ["commands/order.html"])
 
 
+HOST_PAGE = """<!DOCTYPE html>
+<html><head><style>
+ul li { list-style: square; margin-left: 30px; }
+code { border: 3px solid red; }
+input { box-shadow: 0 0 5px red; }
+body { white-space: pre; font-family: Courier; color: rgb(1, 2, 3); }
+</style></head>
+<body><button data-copy-code id="theirs">theirs</button><div><!-- agents-atlas:content --></div></body>
+</html>
+"""
+# Diagrams that would load a picture, each written so that a narrower rule would let it through,
+# and one that loads nothing.
+DIAGRAMS = r"""```mermaid
+flowchart LR
+  %% brace
+  A@{ label: "}", img: "http://127.0.0.1:9/a.png" }
+```
+
+```mermaid
+flowchart LR
+  %% set
+  A --> B
+  style A background-image:image-set("http://127.0.0.1:9/b.png" 1x)
+```
+
+```mermaid
+flowchart LR
+  %% escaped
+  A --> B
+  style A background:u\rl(http://127.0.0.1:9/c.png)
+```
+
+```mermaid
+flowchart LR
+  %% harmless
+  A@{ shape: rect, label: "ok" }
+```
+"""
+ERRORS = "window.failed = []; addEventListener('error', (e) => window.failed.push(e.message));"
+HOSTED = r"""
+const root = document.querySelector('[data-atlas]');
+const style = (selector) => getComputedStyle(root.querySelector(selector));
+const press = (key) => {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  root.querySelector('a[href]').dispatchEvent(event);
+  return event.defaultPrevented;
+};
+out.diagrams = [...root.querySelectorAll('[data-diagram]')].map((b) => b.textContent.match(/%% (\w+)/)[1]);
+await wait(1000);
+out.policies = document.querySelectorAll('meta[http-equiv]').length;
+const input = root.querySelector('[data-search]');
+out.box = input !== null;
+if (input) {
+  out.slash = press('/');
+  out.focused = document.activeElement === input;
+  input.blur();
+  input.style.display = 'none';
+}
+out.hidden = press('/');
+press('Escape');
+out.failed = window.failed;
+"""
+THEME = r"""
+const root = document.querySelector('[data-atlas]');
+const style = (selector) => getComputedStyle(root.querySelector(selector));
+out.space = style('h1').whiteSpace;
+out.font = getComputedStyle(root).fontFamily;
+out.codeBorder = style('code').borderTopWidth;
+const theirs = document.getElementById('theirs');
+theirs.click();
+await wait(100);
+out.theirs = theirs.textContent;
+out.scheme = [getComputedStyle(root).colorScheme, root.dataset.theme];
+document.body.setAttribute('data-md-color-scheme', 'slate');
+await wait(600);
+out.darkScheme = [getComputedStyle(root).colorScheme, root.dataset.theme];
+"""
+ANCHOR = r"""
+const root = document.querySelector('[data-atlas]');
+root.querySelector('[data-view=list]').click();
+const listed = location.hash;
+history.replaceState(null, '', '#a=host');
+root.querySelector('[data-view=drawing]').click();
+out.hashes = [listed, location.hash];
+"""
+
+
+@needs_chrome
+class HostedPageBrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        case = RepoCase()
+        case.setUp()
+        cls.addClassCleanup(case.doCleanups)
+        case.write(FULL_FILES)
+        case.write({"Draw.md": DIAGRAMS}, case.tmp / "w")
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.site = Path(tmp.name)
+        page = cls.site / "index.html"
+        page.write_text(HOST_PAGE, encoding="utf-8")
+        options = SiteOptions(host_page=page, guides=read_guides(case.tmp / "w"))
+        build_site(read_repository(case.root, "acme/tools"), cls.site, options)
+
+    def run_hosted(self, path: str, script: str) -> dict:
+        out = run_page(CHROME, self.site / path, script, before_site_script=ERRORS)
+        self.assertNotIn("error", out)
+        return out
+
+    def test_a_diagram_that_could_load_something_stays_as_code(self):
+        out = self.run_hosted("guides/draw.html", HOSTED)
+
+        self.assertEqual((out["diagrams"], out["policies"]), (["harmless"], 0))
+
+    def test_the_slash_key_stays_the_hosts_where_there_is_no_search_box(self):
+        out = self.run_hosted("plugins/bar.html", HOSTED)
+
+        self.assertEqual((out["box"], out["hidden"], out["failed"]), (False, False, []))
+
+    def test_the_slash_key_reaches_the_search_box_while_it_is_shown(self):
+        out = self.run_hosted("index.html", HOSTED)
+
+        self.assertEqual((out["slash"], out["focused"]), (True, True))
+        self.assertEqual((out["hidden"], out["failed"]), (False, []))
+
+    def test_the_rules_and_the_controls_of_the_host_stay_apart(self):
+        out = self.run_hosted("skills/cafe.brew.html", THEME)
+
+        self.assertEqual((out["space"], out["codeBorder"]), ("normal", "0px"))
+        self.assertEqual((out["font"], out["theirs"]), ("Courier", "theirs"))
+
+    def test_the_theme_follows_the_mark_of_the_host(self):
+        out = self.run_hosted("skills/cafe.brew.html", THEME)
+
+        self.assertEqual((out["scheme"], out["darkScheme"]), (["light"] * 2, ["dark"] * 2))
+
+    def test_an_anchor_of_the_host_is_not_removed_from_the_address(self):
+        out = self.run_hosted("flow.html", ANCHOR)
+
+        self.assertEqual(out["hashes"], ["#view=list", "#a=host"])
+
+
 if __name__ == "__main__":
     unittest.main()
