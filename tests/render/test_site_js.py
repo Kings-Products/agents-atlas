@@ -919,6 +919,27 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
+  %% split
+  participant A
+  pro%%{wrap}%%perties A: {"icon": "http://127.0.0.1:9/f.png"}
+  A->>A: x
+```
+
+```mermaid
+flowchart LR
+  %% joined
+  A@{ i%%{wrap}%%mg: "http://127.0.0.1:9/g.png" }
+```
+
+```mermaid
+%%{init: {}}%%
+flowchart LR
+  %% directive
+  A --> B
+```
+
+```mermaid
+sequenceDiagram
   %% sequence
   A->>B: Build image (docker)
 ```
@@ -1003,7 +1024,9 @@ class HostedPageBrowserTests(unittest.TestCase):
     def test_a_diagram_that_could_load_something_stays_as_code(self):
         out = self.run_hosted("guides/Draw.html", HOSTED)
 
-        self.assertEqual((out["diagrams"], out["policies"]), (["sequence", "harmless"], 0))
+        self.assertEqual(
+            (out["diagrams"], out["policies"]), (["directive", "sequence", "harmless"], 0)
+        )
 
     def test_the_slash_key_stays_the_hosts_where_there_is_no_search_box(self):
         out = self.run_hosted("plugins/bar.html", HOSTED)
