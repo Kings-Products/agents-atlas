@@ -15,6 +15,8 @@ ICONS_PATH = "icons.html"
 FLOW_PATH = "flow.html"
 GUIDES_PATH = "guides/index.html"
 GUIDES_DIR = "guides"
+AUTOMATIONS_PATH = "automations/index.html"
+AUTOMATIONS_DIR = "automations"
 ASSETS_DIR = "assets"
 LLMS_PATH = "llms.txt"
 LLMS_FULL_PATH = "llms-full.txt"
@@ -38,9 +40,16 @@ class PageIndex:
     """
 
     def __init__(
-        self, plugins: Sequence[Plugin], items: Sequence[ItemRef], guides: Sequence[str] = ()
+        self,
+        plugins: Sequence[Plugin],
+        items: Sequence[ItemRef],
+        guides: Sequence[str] = (),
+        automations: Sequence[str] = (),
     ) -> None:
-        self._taken: set[str] = {_folded(GUIDES_PATH)}
+        self._taken: set[str] = {_folded(GUIDES_PATH), _folded(AUTOMATIONS_PATH)}
+        self._automations = {
+            name: self._claim(AUTOMATIONS_DIR, _slug(name)) for name in automations
+        }
         self._guides = {name: self._claim(GUIDES_DIR, _slug(name)) for name in guides}
         self._plugins = {
             plugin.name: self._claim(
@@ -68,6 +77,10 @@ class PageIndex:
     def guide(self, name: str) -> str:
         """Path of the page of a guide."""
         return self._guides[name]
+
+    def automation(self, ident: str) -> str:
+        """Path of the page of an automation."""
+        return self._automations[ident]
 
     def _claim(self, folder: str, stem: str) -> str:
         path, number = f"{folder}/{stem}.html", 1
@@ -145,6 +158,10 @@ class PageLinks:
     def guide(self, name: str) -> str:
         """Link to the page of a guide."""
         return self.to(self.pages.guide(name))
+
+    def automation(self, ident: str) -> str:
+        """Link to the page of an automation."""
+        return self.to(self.pages.automation(ident))
 
     def asset(self, name: str) -> str:
         """Link to a file of the assets folder."""

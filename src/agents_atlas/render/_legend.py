@@ -134,4 +134,9 @@ def _types(ctx: SiteContext, links: PageLinks, script: ScriptRef | None) -> list
     if script:
         what = f"A command of {script.repository} that a skill runs."
         rows.append(TypeRow("script", "Script", what, script=script))
+    if ctx.model.automations:
+        first = ctx.model.automations[0]
+        what = "A process of the repository, drawn as cards of numbered steps."
+        example = Ref("automation", first.name, links.automation(first.id))
+        rows.append(TypeRow("automation", "Automation", what, example))
     return rows

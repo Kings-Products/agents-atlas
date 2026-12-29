@@ -1,0 +1,9 @@
+{% from "partials/macros.html" import icon %}
+<ul class="uses">
+{% for use in uses.rows %}
+<li><a class="ref automation" href="{{ use.href }}">{{ icon('automation') }}<span>{{ use.name }}</span></a> <span>card <a href="{{ use.card_href }}">{{ use.card }}</a>{% if use.step %}, step {{ use.step }}{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% if uses.more %}
+<p class="muted">and {{ uses.more }} more</p>
+{% endif %}

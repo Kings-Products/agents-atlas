@@ -80,6 +80,20 @@ def write_search_data(ctx: SiteContext, output: Path) -> None:
                 "t": " ".join(heading_titles(guide.body, wiki=True)),
             }
         )
+    for automation in ctx.model.automations:
+        words = [automation.group or "", *automation.trigger]
+        for card in automation.cards:
+            words += [card.name, card.description or "", *(step.name for step in card.steps)]
+        entries.append(
+            {
+                "n": automation.name,
+                "k": "automation",
+                "p": "Automation",
+                "u": pages.automation(automation.id),
+                "s": automation.description or "",
+                "t": " ".join(filter(None, words)),
+            }
+        )
     text = json.dumps({"find": entries}, ensure_ascii=False, separators=(",", ":"))
     text = text.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     (output / ASSETS_DIR / DATA_JS).write_text(

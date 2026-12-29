@@ -16,12 +16,14 @@ COMMAND_NAME = r"[a-z][\w-]*"
 """The word after a prefix that names a command."""
 FOLDER_LISTS = ("skills", "agents", "slash_commands")
 """The keys that list folders outside plugins, each named as the items it holds."""
-FILE_KEYS = ("commands", "exclude", "guides", "icon", "llms", *FOLDER_LISTS)
+FILE_KEYS = ("automations", "commands", "exclude", "guides", "icon", "llms", *FOLDER_LISTS)
 """The keys of the config file."""
 RULE_KEYS = ("prefix", "repository", "folders", "ignore")
 """The keys of one rule of `commands`."""
 GUIDES_KEYS = ("path", "home", "attach")
 """The keys of `guides`."""
+AUTOMATIONS_KEYS = ("path", "groups")
+"""The keys of `automations`."""
 FOLDER_KEYS = ("path", "name", "description")
 """The keys of one entry of `skills`, `agents` or `slash_commands`."""
 HOME_GUIDES = 4
@@ -84,6 +86,10 @@ class Config:
     slash_commands: tuple[ItemFolder, ...] = ()
     llms: bool = True
     """Whether the site is also published as Markdown, with `llms.txt`."""
+    automations: str | None = None
+    """Folder of automation files, relative to the folder of the config file."""
+    automation_groups: tuple[str, ...] = ()
+    """The order the groups of automations are listed in."""
 
     @property
     def lists_folders(self) -> bool:
@@ -163,7 +169,29 @@ def _config(data: Any) -> Config:
     icon = None if icon is None else _text(icon, "icon")
     folders = (_item_folders(data.get(key), key) for key in FOLDER_LISTS)
     guides = _guides(data.get("guides"))
-    return Config(rules, exclude, guides, icon, *folders, llms=_switch(data.get("llms"), "llms"))
+    llms = _switch(data.get("llms"), "llms")
+    automations, groups = _automations(data.get("automations"))
+    return Config(
+        rules,
+        exclude,
+        guides,
+        icon,
+        *folders,
+        llms=llms,
+        automations=automations,
+        automation_groups=groups,
+    )
+
+
+def _automations(entry: Any) -> tuple[str | None, tuple[str, ...]]:
+    """The folder of automations and the order of their groups."""
+    if entry is None:
+        return None, ()
+    _check_keys(entry, AUTOMATIONS_KEYS, "automations")
+    path = _text(entry.get("path"), "automations.path")
+    listed = _list(entry.get("groups"), "automations.groups")
+    groups = dict.fromkeys(_text(group, "automations.groups") for group in listed)
+    return path, tuple(groups)
 
 
 def _switch(value: Any, where: str) -> bool:

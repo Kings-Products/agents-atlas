@@ -9,6 +9,7 @@ from markupsafe import Markup
 
 from ..model import Agent, ItemRef, Plugin, Relation, SlashCommand
 from . import _sources
+from ._automations import item_uses
 from ._context import Item, SiteContext
 from ._evals import eval_rows
 from ._flow import skill_flow
@@ -270,6 +271,7 @@ def _skill_sections(
         _files(item),
         _evals(texts, item),
         _used_by(ctx, links, item.ref, "Used by"),
+        _automations(ctx, links, item.ref),
         _also_mentions(ctx, links, item.ref),
     ]
 
@@ -297,6 +299,7 @@ def _agent_sections(
     return [
         *document_sections(ctx, links, item.ref),
         _used_by(ctx, links, item.ref, title, folded=not ctx.callers(item.ref)),
+        _automations(ctx, links, item.ref),
         _section(SectionId.IMPACT, "If you change this agent", _impact(ctx, links, item.ref)),
         _section(SectionId.RECEIVES, "What it receives", _inputs(texts, item)),
         _section(SectionId.RETURNS, "What it returns", texts.blocks(output) if output else None),
@@ -420,6 +423,13 @@ def _used_by(
     ident = SectionId.CALLED_BY if title == "Called by" else SectionId.USED_BY
     data = UsedBy(calls, mentions)
     return Section(ident, title, data, len(calls) + len(mentions), folded)
+
+
+def _automations(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Section | None:
+    found = item_uses(ctx, links, target)
+    if not found.rows:
+        return None
+    return Section(SectionId.AUTOMATIONS, "Used in automations", found, found.total)
 
 
 def _also_mentions(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Section | None:

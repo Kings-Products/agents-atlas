@@ -28,6 +28,7 @@ def config_page(
     rule_keys,
     guide_keys=("path", "home", "attach"),
     folder_keys=("path", "name", "description"),
+    automation_keys=("path", "groups"),
 ):
     def table(found):
         return "\n| Key | What |\n|---|---|\n" + "".join(f"| `{key}` | x |\n" for key in found)
@@ -35,6 +36,7 @@ def config_page(
     return (
         f"\n## Keys\n{table(keys)}\n## Command rules\n{table(rule_keys)}"
         f"\n## Guides\n{table(guide_keys)}\n## Folders outside plugins\n{table(folder_keys)}"
+        f"\n## Automations\n{table(automation_keys)}"
     )
 
 
@@ -185,7 +187,17 @@ class CodeReferenceTests(unittest.TestCase):
 
     def test_the_tables_with_every_key_of_the_config_are_accepted(self):
         page = config_page(
-            ["exclude", "icon", "llms", "skills", "agents", "slash_commands", "guides", "commands"],
+            [
+                "automations",
+                "exclude",
+                "icon",
+                "llms",
+                "skills",
+                "agents",
+                "slash_commands",
+                "guides",
+                "commands",
+            ],
             ["prefix", "repository", "folders", "ignore"],
         )
 
@@ -194,6 +206,7 @@ class CodeReferenceTests(unittest.TestCase):
     def test_a_key_the_reader_does_not_accept_is_refused(self):
         page = config_page(
             [
+                "automations",
                 "commands",
                 "exclude",
                 "guides",
@@ -212,7 +225,17 @@ class CodeReferenceTests(unittest.TestCase):
 
     def test_a_key_of_a_rule_that_is_not_listed_is_refused(self):
         page = config_page(
-            ["commands", "exclude", "guides", "icon", "llms", "skills", "agents", "slash_commands"],
+            [
+                "automations",
+                "commands",
+                "exclude",
+                "guides",
+                "icon",
+                "llms",
+                "skills",
+                "agents",
+                "slash_commands",
+            ],
             ["prefix", "repository", "folders"],
         )
 
@@ -221,7 +244,17 @@ class CodeReferenceTests(unittest.TestCase):
 
     def test_a_key_of_a_skill_folder_that_is_not_listed_is_refused(self):
         page = config_page(
-            ["commands", "exclude", "guides", "icon", "llms", "skills", "agents", "slash_commands"],
+            [
+                "automations",
+                "commands",
+                "exclude",
+                "guides",
+                "icon",
+                "llms",
+                "skills",
+                "agents",
+                "slash_commands",
+            ],
             ["prefix", "repository", "folders", "ignore"],
             folder_keys=("path", "name"),
         )
