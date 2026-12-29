@@ -10,7 +10,8 @@
 Documentation for your agent extensions: plugins, skills, agents and hooks.
 
 A Python command line tool that reads a plugin marketplace, a plugin or folders of skills, agents and commands,
-and generates a static reference site. It also draws who calls whom. For now, it reads only Claude Code extensions.
+and generates a static reference site. It also draws who calls whom and the automations you describe, and it can put
+its pages inside a documentation site you already have. For now, it reads only Claude Code extensions.
 
 <p align="center"><img width="97%" src="https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/assets/demo.png" alt="Flow page of a generated site, showing which skills call which agents and scripts"/></p>
 
@@ -33,6 +34,9 @@ pip install agents-atlas
 ```bash
 # Build the reference site of a repository, then open site/index.html
 agents-atlas build path/to/repo -o site
+
+# The same pages inside a page of your own site
+agents-atlas build path/to/repo -o html/reference --host-page html/reference/index.html
 
 # The same repository as a JSON model
 agents-atlas inspect path/to/repo -o model.json

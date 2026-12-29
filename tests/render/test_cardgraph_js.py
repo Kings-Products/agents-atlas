@@ -68,16 +68,27 @@ const ends = () => {
   }));
 };
 """
+# Headless Chrome under virtual time does not report a resize, so the test does it itself.
+OBSERVER = """
+window.watched = [];
+window.ResizeObserver = class {
+  constructor(report) { this.report = report; }
+  observe(element) { window.watched.push([element, this.report]); }
+};
+"""
 REDRAW = (
     ENDS
     + """
+await document.fonts.ready;
+await wait(100);
 out.first = ends() < 1.5;
 const zoom = document.querySelector('[data-cg-zoom=in]');
 zoom.click(); zoom.click(); zoom.click();
 const mark = graph.querySelector('button.cg-mark');
 mark.focus();
 document.querySelector('[data-cg-all]').click();
-await wait(300);
+out.kept = mark.isConnected;
+window.watched.filter(([element]) => element === graph).forEach(([, report]) => report());
 out.zoomed = [document.querySelector('.cg-pct').textContent, ends() < 1.5];
 out.redrawn = !mark.isConnected;
 out.focus = document.activeElement.matches('button.cg-mark') && document.activeElement.getAttribute('aria-label') === mark.getAttribute('aria-label');
@@ -158,17 +169,24 @@ def long_flow(cards: int, needs: str) -> str:
 
 @needs_chrome
 class CardGraphScriptTests(SiteCase):
-    def on_flow(self, flow: str, script: str, width: int = 1400) -> dict:
+    def on_flow(self, flow: str, script: str, width: int = 1400, first: str = "") -> dict:
         page = self.build({**FILES, "flows/a.yml": flow}) / "automations/a.html"
-        found = run_page(CHROME, page, script, width=width)
+        found = run_page(CHROME, page, script, width=width, first_script=first)
         self.assertNotIn("error", found)
         return found
 
     def test_lines_meet_their_cards_after_a_redraw_at_another_zoom(self):
-        found = self.on_flow(FLOW, REDRAW)
+        found = self.on_flow(FLOW, REDRAW, first=OBSERVER)
 
         self.assertEqual(
-            found, {"first": True, "zoomed": ["130%", True], "redrawn": True, "focus": True}
+            found,
+            {
+                "first": True,
+                "kept": True,
+                "zoomed": ["130%", True],
+                "redrawn": True,
+                "focus": True,
+            },
         )
 
     def test_many_lines_past_columns_stay_off_the_cards_and_their_markers_apart(self):
