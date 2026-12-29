@@ -49,6 +49,7 @@ Inside `render/`:
 | `_geometry.py` | The measures and the line shared by the drawings |
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |
 | `_markdown.py`, `_text.py` | Safe Markdown, and the links of a repository's text |
+| `_host.py`, `_menu.py`, `_scope.py` | A site inside a page of an existing one (`--host-page`): the host page as template, the groups that go into its menu, and CSS rewritten to apply only inside the container |
 | `_evals.py`, `_sources.py` | The rules of the evals table, and the raw sections of a body |
 | `_llms.py`, `_rewrite.py` | The Markdown copy of each page, `llms.txt` and `llms-full.txt`; Markdown of a repository parsed and written again |
 | `_search.py`, `_assets.py`, `_output.py`, `_options.py`, `_environment.py` | Search index, static files, output folder safety, options, Jinja |
@@ -168,6 +169,16 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
 - A count of zero is never shown, and a kind the site does not have gets no legend, filter or Icons
   entry.
 - The only inline script is the theme init of `base.html`.
+- With `--host-page` every page is the host page with `templates/fragment.html` in it. Nothing else
+  changes without it: the shared sheets and scripts are transformed at build time, in
+  `_assets.py`, and `static/host*.{css,js}` are added to them.
+  - Sheets are scoped to `.agents-atlas`, and the queries on the width of the window become
+    queries on the content column; a new width needs its entry in `_HOSTED_WIDTHS`.
+  - Scripts run wrapped, with a `document` that holds only the container: what a script asks of
+    the frame of the site is listed in `FRAME` of `host.js`.
+  - The menu lists the items of the current plugin only; `menu.json` holds all of them.
+  - Without guides, `optional.guide` may be an `http(s)` address or a relative path, a link to a
+    page of the host site.
 - A `mermaid` block of a guide or attached page is drawn by `static/diagrams.js`; the raw bodies of
   skills, agents and commands stay as code, and a site without such a block ships no Mermaid.
   `static/vendor/mermaid.tiny.js` is never edited (see CONTRIBUTING.md). The source of a diagram is

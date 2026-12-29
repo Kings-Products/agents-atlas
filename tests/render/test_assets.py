@@ -4,6 +4,7 @@ import unittest
 from importlib.resources import files
 from pathlib import Path
 
+from agents_atlas._config import HostTheme
 from agents_atlas.render._assets import resolve_style, write_assets
 from agents_atlas.render._options import OptionsError, Style
 
@@ -130,6 +131,36 @@ class WriteAssetsTests(unittest.TestCase):
 
         self.assertEqual(sheets, ["site.css", "style.css"])
         self.assertEqual((self.output / "assets/style.css").read_text(), custom.read_text())
+
+
+class HostedAssetsTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.output = Path(tmp.name) / "site"
+
+    def write(self, **options) -> list[str]:
+        return write_assets(self.output, None, hosted=HostTheme.AUTO, **options)
+
+    def read(self, name: str) -> str:
+        return (self.output / "assets" / name).read_text(encoding="utf-8")
+
+    def test_no_sheet_measures_the_window(self):
+        sheets = self.write(guides=True, llms=True, diagrams=True, automations=True)
+
+        for name in sheets:
+            self.assertNotRegex(self.read(name), r"@media \((max|min)-width", name)
+        self.assertIn("@container agents-atlas (max-width: 599px)", self.read("site.css"))
+
+    def test_every_script_receives_the_document_of_the_container(self):
+        self.write(diagrams=True, automations=True)
+
+        for name in ("site.js", "flow.js", "cardgraph.js", "diagrams.js"):
+            self.assertIn("((document, history) => {", self.read(name), name)
+        self.assertIn("window.agentsAtlas =", self.read("site.js"))
+
+    def test_the_cards_of_the_automations_keep_their_sheet_without_guides(self):
+        self.assertIn("guides.css", self.write(automations=True))
 
 
 if __name__ == "__main__":

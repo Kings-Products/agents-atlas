@@ -4,6 +4,7 @@ import json
 import unittest
 
 from agents_atlas.cli import main
+from agents_atlas.render import SiteOptions, build_site
 from agents_atlas.render._automations import check_guides
 from agents_atlas.render._wiki import load_guides
 from helpers import PLUGIN, manifest, skill
@@ -367,6 +368,55 @@ class WarningPlaceTests(AutomationSiteCase):
 
         self.assertEqual(code, 0)
         self.assertIn("has no section 'the-queue'", errors.getvalue())
+
+
+class HostedGuideTests(AutomationSiteCase):
+    def hosted(self, guide: str) -> tuple[list[str], str]:
+        files = {**FILES, "flows/sweep.yml": SWEEP.replace("Profile#the-queue", guide)}
+        self.model = self.read(files, repository="acme/tools")
+        check_guides(self.model, None, hosted=True)
+        web = self.tmp / "web"
+        self.write({"ref/index.html": "<body><!-- agents-atlas:content --></body>"}, web)
+        options = SiteOptions(host_page=web / "ref" / "index.html")
+        build_site(self.model, web / "ref", options, source_roots=[self.root])
+        html = (web / "ref" / PAGE).read_text(encoding="utf-8")
+        return [problem.reason for problem in self.model.problems], html
+
+    def test_an_address_links_to_a_page_of_the_host(self):
+        for guide, href in (
+            ("../profile/#the-queue", "../../profile/#the-queue"),
+            ("how-to.html", "../how-to.html"),
+            ("/docs/profile/", "/docs/profile/"),
+            ("https://acme.test/profile", "https://acme.test/profile"),
+        ):
+            with self.subTest(guide=guide):
+                problems, html = self.hosted(guide)
+
+                self.assertEqual(problems, [])
+                self.assertIn(f'href="{href}"', html)
+
+    def test_nothing_else_becomes_a_link(self):
+        for guide in (
+            "javascript:alert(1)//x/y",
+            "data:text/html,x/y",
+            "//evil.test/x",
+            "https:/x",
+            "a\\b/c",
+            "Profile",
+        ):
+            with self.subTest(guide=guide):
+                problems, html = self.hosted(guide)
+
+                self.assertEqual(len(problems), 1)
+                self.assertNotIn(f'href="{guide}', html)
+
+    def test_outside_a_host_page_an_address_is_no_guide(self):
+        files = {**FILES, "flows/sweep.yml": SWEEP.replace("Profile#the-queue", "../profile/")}
+        model = self.read(files, repository="acme/tools")
+
+        check_guides(model, None)
+
+        self.assertEqual(len(model.problems), 1)
 
 
 class WithoutAutomationsTests(SiteCase):

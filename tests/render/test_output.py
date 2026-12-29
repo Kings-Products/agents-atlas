@@ -214,3 +214,119 @@ class OutputFolderTests(SiteCase):
 
         with self.assertRaises(OptionsError):
             self.render(style=self.out / "assets" / "style.css")
+
+
+class HostPageFolderTests(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.model = self.read(FULL_FILES, repository="acme/tools")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = Path(tmp.name).resolve() / "site"
+
+    def render(self, **options) -> list[str]:
+        return build_site(self.model, self.out, SiteOptions(**options), source_roots=[self.root])
+
+    def drop(self, folder: str) -> None:
+        (self.root / folder / "SKILL.md").unlink()
+        self.model = self.read(repository="acme/tools")
+
+    def listed(self) -> list[str]:
+        manifest = self.out / MANIFEST_NAME
+        return json.loads(manifest.read_text(encoding="utf-8"))["files"]
+
+    def host(self, name: str = "index.html") -> Path:
+        self.out.mkdir(parents=True, exist_ok=True)
+        page = self.out / name
+        page.write_text("<body><!-- agents-atlas:content --></body>", encoding="utf-8")
+        return page
+
+    def test_a_folder_that_holds_only_the_host_page_receives_the_site_over_it(self):
+        page = self.host()
+
+        self.render(host_page=page)
+
+        self.assertIn("data-atlas", page.read_text(encoding="utf-8"))
+        self.assertIn("index.html", self.listed())
+
+    def test_a_host_page_that_no_page_replaces_is_kept_by_later_builds(self):
+        page = self.host("frame.html")
+        self.render(host_page=page)
+        before = page.read_bytes()
+
+        self.render(host_page=page)
+
+        self.assertEqual(page.read_bytes(), before)
+        self.assertNotIn("frame.html", self.listed())
+
+    def test_a_template_page_is_not_removed_as_a_file_of_an_earlier_build(self):
+        self.render()
+        self.drop("bar/skills/brew")
+        page = self.host("skills/bar.brew.html")
+
+        self.render(host_page=page)
+
+        self.assertTrue(page.is_file())
+
+    def test_the_markdown_copy_of_the_host_page_gives_way_to_that_of_home(self):
+        page = self.host()
+        (self.out / "index.md").write_text("host copy", encoding="utf-8")
+
+        self.render(host_page=page)
+
+        self.assertNotEqual((self.out / "index.md").read_text(encoding="utf-8"), "host copy")
+        self.assertIn("index.md", self.listed())
+
+    def test_the_markdown_copy_is_left_alone_when_the_site_writes_no_text(self):
+        page = self.host()
+        (self.out / "index.md").write_text("host copy", encoding="utf-8")
+
+        self.render(host_page=page, llms=False)
+
+        self.assertEqual((self.out / "index.md").read_text(encoding="utf-8"), "host copy")
+        self.assertNotIn("index.md", self.listed())
+
+    def test_a_later_build_without_text_keeps_a_copy_the_generator_wrote_again(self):
+        page = self.host()
+        self.render(host_page=page)
+        self.host()
+        (self.out / "index.md").write_text("host copy", encoding="utf-8")
+
+        self.render(host_page=page, llms=False)
+
+        self.assertEqual((self.out / "index.md").read_text(encoding="utf-8"), "host copy")
+
+    def test_a_later_build_replaces_an_unlisted_markdown_copy_again(self):
+        page = self.host()
+        self.render(host_page=page, llms=False)
+        self.host()
+        (self.out / "index.md").write_text("host copy", encoding="utf-8")
+
+        self.render(host_page=page)
+
+        self.assertNotEqual((self.out / "index.md").read_text(encoding="utf-8"), "host copy")
+
+    def test_a_linked_markdown_copy_is_refused(self):
+        page = self.host()
+        target = self.out.parent / "elsewhere.md"
+        target.write_text("host copy", encoding="utf-8")
+        (self.out / "index.md").symlink_to(target)
+
+        with self.assertRaisesRegex(OptionsError, "was not made by agents-atlas"):
+            self.render(host_page=page)
+
+        self.assertEqual(target.read_text(encoding="utf-8"), "host copy")
+
+    def test_the_markdown_copy_of_another_page_is_refused(self):
+        page = self.host("frame.html")
+        (self.out / "index.md").write_text("host copy", encoding="utf-8")
+
+        with self.assertRaisesRegex(OptionsError, "was not made by agents-atlas"):
+            self.render(host_page=page)
+
+    def test_a_folder_with_more_than_the_host_page_is_still_refused(self):
+        page = self.host()
+        (self.out / "CNAME").write_text("x", encoding="utf-8")
+
+        with self.assertRaisesRegex(OptionsError, "was not made by agents-atlas"):
+            self.render(host_page=page)

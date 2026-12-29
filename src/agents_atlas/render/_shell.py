@@ -137,6 +137,8 @@ def build_shell(
         llms=_text_links(ctx, links),
         automations=links.to(AUTOMATIONS_PATH) if model.automations else None,
         automation_tree=_automation_tree(ctx, links),
+        layout="fragment.html" if ctx.options.host_page else "base.html",
+        theme=ctx.options.host.theme,
     )
 
 

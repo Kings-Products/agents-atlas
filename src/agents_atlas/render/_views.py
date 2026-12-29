@@ -223,6 +223,15 @@ class Shell:
     """Link to the Automations page; None on a site without automations."""
     automation_tree: list[GuideTree] | None = None
     """Takes the place of the plugins in the sidebar; only on the pages of Automations."""
+    layout: str = "base.html"
+    """The template every page extends: the whole page, or its content alone for a host page."""
+    theme: str = "auto"
+    """The theme setting of a page inside a host page."""
+
+    @property
+    def hosted(self) -> bool:
+        """Whether the page goes inside a page of another site."""
+        return self.layout != "base.html"
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:

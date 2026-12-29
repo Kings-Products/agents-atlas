@@ -178,6 +178,29 @@ class CliTests(RepoCase):
 
                 self.assertEqual(code, 2)
 
+    def test_build_writes_the_site_inside_a_host_page(self):
+        self.write({PLUGIN: manifest(), "skills/brew/SKILL.md": skill()})
+        page = self.tmp / "web" / "index.html"
+        self.write({"index.html": "<body><!-- agents-atlas:content --></body>"}, page.parent)
+        args = ("build", str(self.root), "-o", str(page.parent), "--host-page", str(page))
+
+        code, _, err = self.run_cli(*args)
+
+        self.assertEqual(code, 0, err)
+        self.assertIn('class="agents-atlas', page.read_text(encoding="utf-8"))
+        self.assertIn("no menu added", err)
+
+    def test_a_missing_host_page_is_a_usage_error(self):
+        self.write({PLUGIN: manifest(), "skills/brew/SKILL.md": skill()})
+        out = str(self.tmp / "web")
+
+        code, _, err = self.run_cli(
+            "build", str(self.root), "-o", out, "--host-page", f"{out}/index.html"
+        )
+
+        self.assertEqual(code, 2)
+        self.assertIn("was not found", err)
+
     def test_usage_errors_exit_with_2(self):
         self.write({"agents-atlas.yml": "nope: 1"})
         cases = (

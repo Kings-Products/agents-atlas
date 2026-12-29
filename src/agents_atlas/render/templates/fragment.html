@@ -1,0 +1,12 @@
+{# The content of a page inside a host page: everything of base.html but its frame. #}
+{% set extra %}{% block body_attributes %}{% endblock %}{% endset %}
+<div class="agents-atlas-frame">
+<div class="agents-atlas{{ ' flow-mentions' if 'flow-mentions' in extra }}" data-atlas data-root="{{ shell.root }}" data-theme-mode="{{ shell.theme }}">
+{% include "partials/sprite.html" %}
+
+{% block main %}{% endblock %}
+</div>
+</div>
+<script src="{{ shell.data_script }}"></script>
+<script src="{{ shell.script }}"></script>
+{% block scripts %}{% endblock %}

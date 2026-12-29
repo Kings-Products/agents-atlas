@@ -1,0 +1,28 @@
+/* Inside an existing site: the page around provides the background, the padding and the menu, and
+   its content column, not the window, says how wide the pages are. */
+.agents-atlas-frame { container: agents-atlas / inline-size; width: 100%; }
+.agents-atlas {
+  display: block;
+  background: var(--aa-surface, transparent);
+  color: var(--text);
+  font: var(--t-body)/1.6 var(--font);
+  overflow-wrap: break-word;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: start;
+  text-indent: 0;
+  text-transform: none;
+  white-space: normal;
+}
+.agents-atlas pre code { display: block; margin: 0; padding: 0; border: 0; background: none; font: inherit; }
+/* Hosts that add their own copy button to every code block: the block already has one. */
+.agents-atlas .code pre > nav { display: none; }
+/* The host's content column sets the width and the left edge. */
+.agents-atlas :is(.wide, .doc, .narrow, .home, .guides, .automation-page) { max-width: none; margin-inline: 0; }
+.agents-atlas .search { max-width: 560px; margin-top: var(--s5); }
+/* "/" reaches the search only from inside the pages: the host may own the key elsewhere. */
+.agents-atlas .search kbd { display: none; }
+.agents-atlas .hits { width: min(560px, 100%); }
+.agents-atlas:not(.js) .search { display: none; }
+/* a drawing wider than the column scrolls sideways */
+.agents-atlas .fscroll .fdraw { min-width: 660px; }
