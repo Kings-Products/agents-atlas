@@ -5,10 +5,10 @@ build-backend = "hatchling.build"
 [project]
 name = "agents-atlas"
 dynamic = ["version"]
-description = "Generates a static reference documentation site from Claude Code plugins, skills, agents and commands."
+description = "Generates a static reference documentation site from Claude Code plugins, skills, agents, commands and hooks."
 readme = "README.md"
 requires-python = ">=3.11"
-license = "Apache-2.0 AND OFL-1.1 AND ISC AND MIT"
+license = "Apache-2.0 AND OFL-1.1 AND ISC AND MIT AND BSD-3-Clause"
 license-files = ["LICENSE", "NOTICE", "src/agents_atlas/render/licenses/*"]
 authors = [{name = "Guilherme Reis"}]
 keywords = ["claude-code", "claude-code-plugins", "agent-skills", "subagents", "documentation", "static-site-generator"]

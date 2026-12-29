@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends shell.layout %}
 {% from "partials/macros.html" import icon, ref, source, crumbs, facts, section_head, ai_line %}
 
 {% block main %}
@@ -7,6 +7,9 @@
 <header class="head {{ page.kind }}"><p class="kind">{{ icon(page.kind) }}{{ page.kind_title }}</p><h1>{{ page.name }}</h1>{{ ai_line(shell.llms) }}{% if page.lead %}<p class="lead">{{ page.lead }}</p>{% endif %}
 <p class="actions"><a class="btn primary" href="#instructions">Read the instructions</a>{% if page.href %}<a class="btn" href="{{ page.href }}">Open on GitHub</a>{% endif %}{{ source(page.source) }}</p></header>
 <div class="doc-body">
+{% if shell.hosted %}
+<details class="text-toc"><summary>{{ icon('chevron') }}On this page</summary><ol>{% for section in page.sections %}<li><a href="#{{ section.anchor or section.id }}">{{ section.title }}</a></li>{% endfor %}</ol></details>
+{% endif %}
 {{ facts(page.facts) }}
 {% if page.description %}
 <p class="description">{{ page.description }}</p>

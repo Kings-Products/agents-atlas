@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends shell.layout %}
 {% from "partials/macros.html" import icon, ref, copy, day, model, source, ai_line %}
 {% from "partials/guides.html" import cards %}
 
@@ -19,6 +19,9 @@
 <li>{{ icon(total.kind) }}<strong>{{ total.number }}</strong> {{ total.label }}</li>
 {% endfor %}
 </ul>{% endif %}</header>
+{% if shell.hosted %}
+<div class="search" role="search"><label class="field">{{ icon('search') }}<span class="sr">Search everything</span><input type="search" data-search placeholder="Search everything" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"></label><ul class="hits" id="hits" role="listbox" aria-label="Results" hidden></ul></div>
+{% endif %}
 {% if page.install %}
 <div class="install"><p class="label">Add the {{ page.marketplace }} marketplace</p>{{ copy(page.install) }}</div>
 {% endif %}
@@ -28,6 +31,16 @@
 {% if page.guides.all %}
 <p class="guide-all"><a href="{{ page.guides.all }}">View all {{ page.guides.total }} guides</a></p>
 {% endif %}
+</nav>
+{% endif %}
+{% if page.automations %}
+<nav class="guide-block" aria-label="Automations on Home"><p class="label">Automations</p>
+{% for group in page.automations %}
+{% if group.title %}
+<h2 class="auto-group">{{ group.title }}</h2>
+{% endif %}
+{{ cards(group.cards, 'automation') }}
+{% endfor %}
 </nav>
 {% endif %}
 {% if page.plugins %}
@@ -51,7 +64,7 @@
 <section class="acc" data-acc="{{ plugin.key }}">
 <h2><button type="button" data-acc-btn aria-expanded="false" aria-controls="acc-{{ loop.index }}">{# #}<span class="ref {{ plugin.ref.kind }}">{{ icon(plugin.ref.kind) }}<span>{{ plugin.ref.name }}</span></span>
 <span class="acc-count">{% for count in plugin.counts %}<span>{{ count }}</span>{% endfor %}</span>{{ icon('chevron') }}<span class="acc-say">{{ plugin.summary }}</span>{% if plugin.version %}<span class="acc-version">Version {{ plugin.version }}</span>{% endif %}</button></h2>
-<div class="acc-body" id="acc-{{ loop.index }}" hidden><p class="acc-links"><a href="{{ plugin.ref.href }}">Open the {{ plugin.ref.kind }} page</a>{{ source(plugin.source) }}</p>
+<div class="acc-body" id="acc-{{ loop.index }}" hidden><p class="acc-links"><a href="{{ plugin.ref.href }}">Open the {{ plugin.ref.kind }} page</a>{% if plugin.hooks_href %}<a href="{{ plugin.hooks_href }}">{{ plugin.hooks_link }}</a>{% endif %}{{ source(plugin.source) }}</p>
 {% if plugin.note %}
 <p class="muted acc-note">{{ plugin.note }}</p>
 {% endif %}

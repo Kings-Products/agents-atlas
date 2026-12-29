@@ -8,6 +8,7 @@ from functools import cached_property
 from ..model import (
     Agent,
     Command,
+    Hook,
     ItemKind,
     ItemRef,
     Model,
@@ -60,6 +61,8 @@ class SiteContext:
     anchors: dict[str, str] = field(default_factory=dict)
     """The id of the section of each attached page, by page name."""
     images: GuideImages | None = None
+    host_folder: str | None = None
+    """The way from the output folder to the folder of the host page; None without a host page."""
     guide_anchors: dict[str, frozenset[str]] = field(default_factory=dict)
     heading_cache: dict[ItemRef, frozenset[str]] = field(default_factory=dict)
     source_cache: dict[tuple[str | None, str | None], dict[str, ItemRef]] = field(
@@ -111,7 +114,12 @@ class SiteContext:
             model=model,
             options=options,
             site_name=options.site_name or name or folder_name,
-            pages=PageIndex(model.plugins, list(items), guide_names),
+            pages=PageIndex(
+                model.plugins,
+                list(items),
+                guide_names,
+                [found.id for found in model.automations],
+            ),
             items=items,
             outgoing=outgoing,
             incoming=incoming,
@@ -136,6 +144,22 @@ class SiteContext:
         plugins = self.model.plugins
         only = bool(folder_groups(plugins)) and not installable(plugins)
         return named_kinds(self.kinds, *kinds, joiner=joiner, only_present=only)
+
+    def hooks_of(self, plugin: Plugin) -> list[tuple[Hook, ItemRef | None]]:
+        """Every hook of a plugin: its own, then those of its commands and skills with each."""
+        found: list[tuple[Hook, ItemRef | None]] = [(hook, None) for hook in plugin.hooks]
+        for kind, items in plugin.by_kind():
+            for data in items:
+                if isinstance(data, Skill):
+                    ref = ItemRef(plugin.name, kind, data.name)
+                    found += [(hook, ref) for hook in data.hooks]
+        return found
+
+    @cached_property
+    def hook_counts(self) -> dict[str, int]:
+        """How many hooks each plugin with any has, by name."""
+        counts = {plugin.name: len(self.hooks_of(plugin)) for plugin in self.model.plugins}
+        return {name: number for name, number in counts.items() if number}
 
     def links(self, here: str, markdown: bool = False) -> PageLinks:
         """Link builder of the page at `here`, or of its Markdown copy."""

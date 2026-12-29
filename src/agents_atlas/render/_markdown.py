@@ -69,12 +69,14 @@ class Resolver:
         image: Turns a relative image source into the address of its copy; None leaves its text.
         wiki: Whether the text is a wiki page: `[[Page]]` and `[[Name|Page]]` are links and
             HTML comments are left out.
+        diagrams: Whether a `mermaid` block is marked to be drawn by the script of the site.
     """
 
     link: Callable[[str], str | None] = lambda href: None
     code: Callable[[str], Link | None] = lambda text: None
     image: Callable[[str], str | None] = lambda source: None
     wiki: bool = False
+    diagrams: bool = False
 
 
 def render_blocks(
@@ -138,7 +140,22 @@ def resolve_inline(children: list[Token], resolver: Resolver, links: bool = True
 
 def heading_ids(text: str, id_prefix: str, wiki: bool = False, title: str = "") -> frozenset[str]:
     """The ids `render_blocks` gives the headings of a text."""
-    return frozenset(h.ident for h in _headings(_parser(wiki).parse(text), id_prefix, 3, title))
+    return frozenset(heading_names(text, id_prefix, wiki, title))
+
+
+def heading_names(text: str, id_prefix: str, wiki: bool = False, title: str = "") -> dict[str, str]:
+    """The text of each heading of a text, by the id `render_blocks` gives it."""
+    found = _headings(_parser(wiki).parse(text), id_prefix, 3, title)
+    return {heading.ident: heading.title for heading in found}
+
+
+def has_diagram(text: str) -> bool:
+    """Whether a wiki page holds a block that `render_blocks` marks to be drawn."""
+    return any(_is_diagram(token) for token in _parser(wiki=True).parse(text))
+
+
+def _is_diagram(token: Token) -> bool:
+    return token.type == "fence" and token.info.split()[:1] == ["mermaid"]
 
 
 def heading_slug(title: str) -> str:
@@ -298,6 +315,8 @@ def _code_block(tokens: list[Token], index: int, *_: object) -> str:
     token = tokens[index]
     words = token.info.split()
     language = f' data-lang="{escapeHtml(words[0])}"' if words else ""
+    if token.meta.get("diagram"):
+        language += " data-diagram"
     return (
         f'<div class="code"{language}><pre tabindex="0"><code>'
         f"{escapeHtml(token.content.removesuffix(chr(10)))}</code></pre>"
@@ -365,7 +384,9 @@ def _walk(
 ) -> None:
     """Apply the rules of links, images, tables, notes and task lists to a parsed text."""
     for position, token in enumerate(tokens):
-        if token.type == "table_open":
+        if resolver.diagrams and _is_diagram(token):
+            token.meta = {"diagram": True}
+        elif token.type == "table_open":
             columns = _columns(tokens, position)
             token.type, token.tag, token.nesting = "html_block", "", 0
             token.content = f'<div class="table-wrap cols-{columns}" tabindex="0"><table>\n'

@@ -19,6 +19,8 @@ class SectionId(StrEnum):
     AGENTS = "agents"
     ALLOWED = "allowed"
     ASK = "ask"
+    AUTOMATIONS = "automations"
+    """The automations with a step that uses the item."""
     CALL = "call"
     CALLED_BY = "called-by"
     COMMANDS = "commands"
@@ -28,6 +30,7 @@ class SectionId(StrEnum):
     EVALS = "evals"
     FILES = "files"
     FLOW = "flow"
+    HOOKS = "hooks"
     IMPACT = "impact"
     INSTALL = "install"
     INSTRUCTIONS = "instructions"
@@ -129,6 +132,8 @@ class TreePlugin:
     open: bool
     has_items: bool
     groups: list[TreeGroup] = field(default_factory=list)
+    hooks: int = 0
+    """How many hooks it has."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,6 +217,21 @@ class Shell:
     """The kinds of item the site has at least one of."""
     llms: TextLinks | None = None
     """None when the site is not published as text."""
+    hooks: bool = False
+    """Whether the site has any hook."""
+    automations: str | None = None
+    """Link to the Automations page; None on a site without automations."""
+    automation_tree: list[GuideTree] | None = None
+    """Takes the place of the plugins in the sidebar; only on the pages of Automations."""
+    layout: str = "base.html"
+    """The template every page extends: the whole page, or its content alone for a host page."""
+    theme: str = "auto"
+    """The theme setting of a page inside a host page."""
+
+    @property
+    def hosted(self) -> bool:
+        """Whether the page goes inside a page of another site."""
+        return self.layout != "base.html"
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:

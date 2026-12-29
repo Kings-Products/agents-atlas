@@ -9,6 +9,7 @@ from markupsafe import Markup
 
 from ..model import Agent, ItemRef, Plugin, Relation, SlashCommand
 from . import _sources
+from ._automations import item_uses
 from ._context import Item, SiteContext
 from ._evals import eval_rows
 from ._flow import skill_flow
@@ -23,6 +24,7 @@ from ._format import (
     typed_name,
 )
 from ._guides import document_sections
+from ._hooks import SKILL_NOTE, hook_rows, hook_table
 from ._links import PageLinks, github_url
 from ._markdown import Heading
 from ._text import Texts, source_of, texts_for
@@ -264,10 +266,12 @@ def _skill_sections(
         _section(SectionId.STEPS, "Steps", _steps(ctx, links, texts, item)),
         _section(SectionId.TOUCHES, "What it touches", _access(ctx, links, item.ref)),
         _section(SectionId.SCRIPTS, "Scripts used", _scripts(texts, item)),
+        _hooks(ctx, links, item),
         _never(texts, item),
         _files(item),
         _evals(texts, item),
         _used_by(ctx, links, item.ref, "Used by"),
+        _automations(ctx, links, item.ref),
         _also_mentions(ctx, links, item.ref),
     ]
 
@@ -295,6 +299,7 @@ def _agent_sections(
     return [
         *document_sections(ctx, links, item.ref),
         _used_by(ctx, links, item.ref, title, folded=not ctx.callers(item.ref)),
+        _automations(ctx, links, item.ref),
         _section(SectionId.IMPACT, "If you change this agent", _impact(ctx, links, item.ref)),
         _section(SectionId.RECEIVES, "What it receives", _inputs(texts, item)),
         _section(SectionId.RETURNS, "What it returns", texts.blocks(output) if output else None),
@@ -344,6 +349,15 @@ def _scripts(texts: Texts, item: Item) -> list[Script]:
         )
         for command in item.data.commands
     ]
+
+
+def _hooks(ctx: SiteContext, links: PageLinks, item: Item) -> Section | None:
+    hooks = [(hook, None) for hook in item.data.hooks]
+    if not hooks:
+        return None
+    note = SKILL_NOTE.format(kind=item.ref.kind)
+    table = hook_table(hook_rows(ctx, links, item.plugin, hooks), note)
+    return Section(SectionId.HOOKS, "Hooks", table, table.count)
 
 
 def _never(texts: Texts, item: Item) -> Section | None:
@@ -409,6 +423,13 @@ def _used_by(
     ident = SectionId.CALLED_BY if title == "Called by" else SectionId.USED_BY
     data = UsedBy(calls, mentions)
     return Section(ident, title, data, len(calls) + len(mentions), folded)
+
+
+def _automations(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Section | None:
+    found = item_uses(ctx, links, target)
+    if not found.rows:
+        return None
+    return Section(SectionId.AUTOMATIONS, "Used in automations", found, found.total)
 
 
 def _also_mentions(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Section | None:

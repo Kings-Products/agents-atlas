@@ -7,10 +7,11 @@
 [![Documentation](https://img.shields.io/badge/GitHub_Pages-documentation-8250df?logo=githubpages&logoColor=white)](https://kings-products.github.io/agents-atlas/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-brightgreen)](https://github.com/Kings-Products/agents-atlas/blob/main/LICENSE)
 
-Documentation for your agent extensions: plugins, skills and agents.
+Documentation for your agent extensions: plugins, skills, agents and hooks.
 
 A Python command line tool that reads a plugin marketplace, a plugin or folders of skills, agents and commands,
-and generates a static reference site. It also draws who calls whom. For now, it reads only Claude Code extensions.
+and generates a static reference site. It also draws who calls whom and the automations you describe, and it can put
+its pages inside a documentation site you already have. For now, it reads only Claude Code extensions.
 
 <p align="center"><img width="97%" src="https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/assets/demo.png" alt="Flow page of a generated site, showing which skills call which agents and scripts"/></p>
 
@@ -34,6 +35,9 @@ pip install agents-atlas
 # Build the reference site of a repository, then open site/index.html
 agents-atlas build path/to/repo -o site
 
+# The same pages inside a page of your own site
+agents-atlas build path/to/repo -o html/reference --host-page html/reference/index.html
+
 # The same repository as a JSON model
 agents-atlas inspect path/to/repo -o model.json
 ```
@@ -46,6 +50,21 @@ agents-atlas inspect path/to/repo -o model.json
 
 To have an AI set the tool up, give it
 [the documentation in one file](https://kings-products.github.io/agents-atlas/llms-full.txt).
+
+## Third-party software
+
+| Name | What for | Licence |
+|---|---|---|
+| [Mermaid](https://github.com/mermaid-js/mermaid) | Draws the `mermaid` blocks of guides; part of a site only when it has one | MIT; its file also holds libraries under MIT, ISC, BSD-3-Clause and Apache-2.0 |
+| [Lucide](https://lucide.dev) | Icons of the site | ISC; parts from Feather, MIT |
+| [LobeHub Icons](https://github.com/lobehub/lobe-icons) | Logos of model makers | MIT; the logos are trademarks of their owners |
+| [Public Sans](https://github.com/uswds/public-sans), [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | Fonts of the site | SIL Open Font License 1.1 |
+| [Jinja](https://github.com/pallets/jinja) | Python dependency: page templates | BSD-3-Clause |
+| [markdown-it-py](https://github.com/executablebooks/markdown-it-py) | Python dependency: Markdown | MIT |
+| [PyYAML](https://github.com/yaml/pyyaml) | Python dependency: YAML | MIT |
+
+Versions, notices and licence texts are in
+[NOTICE](https://github.com/Kings-Products/agents-atlas/blob/main/NOTICE).
 
 ## Author
 

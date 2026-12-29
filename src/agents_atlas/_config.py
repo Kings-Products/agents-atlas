@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -16,12 +17,26 @@ COMMAND_NAME = r"[a-z][\w-]*"
 """The word after a prefix that names a command."""
 FOLDER_LISTS = ("skills", "agents", "slash_commands")
 """The keys that list folders outside plugins, each named as the items it holds."""
-FILE_KEYS = ("commands", "exclude", "guides", "icon", "llms", *FOLDER_LISTS)
+FILE_KEYS = (
+    "automations",
+    "commands",
+    "exclude",
+    "guides",
+    "host",
+    "icon",
+    "llms",
+    *FOLDER_LISTS,
+)
 """The keys of the config file."""
 RULE_KEYS = ("prefix", "repository", "folders", "ignore")
 """The keys of one rule of `commands`."""
 GUIDES_KEYS = ("path", "home", "attach")
 """The keys of `guides`."""
+AUTOMATIONS_KEYS = ("path", "groups")
+"""The keys of `automations`."""
+HOST_KEYS = ("group", "item", "current", "theme")
+"""The keys of `host`."""
+_HOST_PLACEHOLDERS = {"group": ("{items}",), "item": ("{href}", "{label}")}
 FOLDER_KEYS = ("path", "name", "description")
 """The keys of one entry of `skills`, `agents` or `slash_commands`."""
 HOME_GUIDES = 4
@@ -70,6 +85,28 @@ class ItemFolder:
     description: str | None = None
 
 
+class HostTheme(StrEnum):
+    """Which theme the pages inside a host site take."""
+
+    AUTO = "auto"
+    """Dark when the host marks dark on `html` or `body`, else light."""
+    LIGHT = "light"
+    DARK = "dark"
+
+
+@dataclass(frozen=True, slots=True)
+class HostConfig:
+    """What `host:` holds: how the pages fit into an existing site."""
+
+    group: str | None = None
+    """Markup of a menu group, with `{items}`; None for a nested list."""
+    item: str | None = None
+    """Markup of a menu entry, with `{href}` and `{label}`."""
+    current: str = "current"
+    """Class that `{class}` becomes on the current entry and its group."""
+    theme: HostTheme = HostTheme.AUTO
+
+
 @dataclass(frozen=True, slots=True)
 class Config:
     """The settings of a repository."""
@@ -84,6 +121,12 @@ class Config:
     slash_commands: tuple[ItemFolder, ...] = ()
     llms: bool = True
     """Whether the site is also published as Markdown, with `llms.txt`."""
+    automations: str | None = None
+    """Folder of automation files, relative to the folder of the config file."""
+    automation_groups: tuple[str, ...] = ()
+    """The order the groups of automations are listed in."""
+    host: HostConfig = HostConfig()
+    """How the pages fit into an existing site, with `--host-page`."""
 
     @property
     def lists_folders(self) -> bool:
@@ -163,7 +206,50 @@ def _config(data: Any) -> Config:
     icon = None if icon is None else _text(icon, "icon")
     folders = (_item_folders(data.get(key), key) for key in FOLDER_LISTS)
     guides = _guides(data.get("guides"))
-    return Config(rules, exclude, guides, icon, *folders, llms=_switch(data.get("llms"), "llms"))
+    llms = _switch(data.get("llms"), "llms")
+    automations, groups = _automations(data.get("automations"))
+    return Config(
+        rules,
+        exclude,
+        guides,
+        icon,
+        *folders,
+        llms=llms,
+        automations=automations,
+        automation_groups=groups,
+        host=_host(data.get("host")),
+    )
+
+
+def _host(entry: Any) -> HostConfig:
+    """The menu templates, the current class and the theme."""
+    if entry is None:
+        return HostConfig()
+    _check_keys(entry, HOST_KEYS, "host")
+    for key, value in entry.items():
+        if value is not None and not isinstance(value, str):
+            raise ConfigError(f"host.{key} must be a text")
+        placeholders = _HOST_PLACEHOLDERS.get(key, ())
+        if value is not None and any(name not in value for name in placeholders):
+            raise ConfigError(f"host.{key} must hold {' and '.join(placeholders)}")
+    try:
+        theme = HostTheme(entry.get("theme") or HostTheme.AUTO)
+    except ValueError:
+        raise ConfigError(f"host.theme must be one of {', '.join(HostTheme)}") from None
+    current = entry.get("current")
+    current = "current" if current is None else current
+    return HostConfig(entry.get("group"), entry.get("item"), current, theme)
+
+
+def _automations(entry: Any) -> tuple[str | None, tuple[str, ...]]:
+    """The folder of automations and the order of their groups."""
+    if entry is None:
+        return None, ()
+    _check_keys(entry, AUTOMATIONS_KEYS, "automations")
+    path = _text(entry.get("path"), "automations.path")
+    listed = _list(entry.get("groups"), "automations.groups")
+    groups = dict.fromkeys(_text(group, "automations.groups") for group in listed)
+    return path, tuple(groups)
 
 
 def _switch(value: Any, where: str) -> bool:

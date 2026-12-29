@@ -190,7 +190,9 @@
   const empty = $('[data-flow-empty]');
   const search = $('[data-flow-q]');
   const select = $('[data-flow-select]');
-  const names = graphs.map((graph) => graph.dataset.graph);
+  /* the drawing of the hooks of a plugin is named apart, and belongs to the plugin */
+  const owner = (graph) => graph.dataset.of || graph.dataset.graph;
+  const names = graphs.map(owner);
 
   function showWhy(row, names) {
     const why = $('.why', row);
@@ -222,7 +224,7 @@
     searched = query;
     let any = false;
     graphs.forEach((graph) => {
-      const name = graph.dataset.graph;
+      const name = owner(graph);
       const named = !query || fold(name).includes(query);
       const all = $$('.fnode', graph), rows = $$('.lrow', graph);
       /* a node of another plugin that is only mentioned is there while mentions are */

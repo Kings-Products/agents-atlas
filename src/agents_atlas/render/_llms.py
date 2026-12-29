@@ -8,6 +8,8 @@ In the data, a `Markup` field of a template is a string of Markdown; any other t
 from collections.abc import Iterable
 
 from ..model import ItemRef, Plugin
+from ._automations import AutomationPage, AutomationsPage, Uses, grouped
+from ._cardgraph import Detail, Part
 from ._context import SiteContext
 from ._flow import FlowPage, Graph, Row, Said, ScriptNode, SkillFlow
 from ._format import (
@@ -20,8 +22,11 @@ from ._format import (
 from ._guides import GuidePage, GuidesPage
 from ._home import Accordion, HomePage, short_description
 from ._home import Row as HomeRow
+from ._hook_flow import HookGraph
+from ._hooks import HookRow, HookTable
 from ._item import InputRow, ItemPage
 from ._links import (
+    AUTOMATIONS_PATH,
     FLOW_PATH,
     GUIDES_PATH,
     INDEX_PATH,
@@ -32,7 +37,7 @@ from ._links import (
 from ._plugin_page import AgentLine, PluginPage, SkillLine
 from ._rewrite import code, destination, fence, item, paragraph, plain, table
 from ._text import summary_of
-from ._views import KIND_TITLES, Fact, Model, Ref, Section, SectionId, Source
+from ._views import KIND_TITLES, Fact, GuideGroup, Model, Ref, Section, SectionId, Source
 
 _SESSION_MODEL = "Inherits the session's model"
 
@@ -49,9 +54,10 @@ def index_sections(ctx: SiteContext, links: PageLinks) -> list[tuple[str, list[t
         ctx: The site.
         links: Markdown link builder of the root of the site.
     """
+    flow = "What calls what." if ctx.items else "What runs by itself."
     site = [
         (INDEX_PATH, _listed(links, "Home", INDEX_PATH, _home_line(ctx))),
-        (FLOW_PATH, _listed(links, "Flow", FLOW_PATH, "What calls what.")),
+        (FLOW_PATH, _listed(links, "Flow", FLOW_PATH, flow)),
     ]
     sections = [("Site", site)]
     if ctx.guides:
@@ -61,6 +67,16 @@ def index_sections(ctx: SiteContext, links: PageLinks) -> list[tuple[str, list[t
             summary = plain(ctx.guide_summaries[guide.name])
             found.append((path, _listed(links, guide.title, path, summary)))
         sections.append(("Guides", found))
+    if ctx.model.automations:
+        line = "The automations, step by step."
+        found = [(AUTOMATIONS_PATH, _listed(links, "Automations", AUTOMATIONS_PATH, line))]
+        for title, automations in grouped(ctx.model):
+            for automation in automations:
+                path = ctx.pages.automation(automation.id)
+                said = [title, automation.description or ""]
+                summary = plain(": ".join(filter(None, said)))
+                found.append((path, _listed(links, automation.name, path, summary)))
+        sections.append(("Automations", found))
     for plugin in ctx.model.plugins:
         sections.append((plain(plugin.name), _pages_of(ctx, links, plugin)))
     return sections
@@ -73,6 +89,8 @@ def _home_line(ctx: SiteContext) -> str:
     if folder_groups(plugins):
         holders.append(folder_noun(plugins))
     items = plural_kinds(ctx.named("skill", "agent", joiner="and"))
+    if ctx.hook_counts:
+        items = f"{items.replace(' and ', ', ')} and hooks"
     return f"Every {' and '.join(holders)} with its {items}."
 
 
@@ -128,6 +146,8 @@ def home_page(page: HomePage) -> str:
         parts += ["## Guides", _cards(page.guides.cards)]
         if page.guides.all:
             parts.append(_link(f"View all {page.guides.total} guides", page.guides.all))
+    if page.automations:
+        parts += ["## Automations", *_groups(page.automations, "###")]
     for plugin in page.plugins:
         parts += _accordion(plugin)
     if not page.plugins:
@@ -151,6 +171,8 @@ def _accordion(plugin: Accordion) -> list[str]:
     parts = [f"## {plain(plugin.ref.name)}", paragraph(plugin.summary), " ".join(about)]
     if plugin.note:
         parts.append(paragraph(plugin.note))
+    if plugin.hooks_href:
+        parts.append(f"{_link(plugin.hooks_link, plugin.hooks_href.partition('#')[0])}.")
     for group in plugin.groups:
         parts += [f"### {group.title}", "\n".join(_home_row(row) for row in group.rows)]
     return parts
@@ -176,7 +198,11 @@ def flow_page(page: FlowPage) -> str:
         about = [f"{_link(block.ref.name, block.ref.href)} ({block.ref.kind})", plain(block.counts)]
         if block.source:
             about.append(f"Source: {_source(block.source)}")
-        parts += [f"## {plain(block.ref.name)}", f"{'. '.join(about)}.", *_graph(block.graph)]
+        parts += [f"## {plain(block.ref.name)}", f"{'. '.join(about)}."]
+        if block.graph:
+            parts += _graph(block.graph)
+        if block.hooks:
+            parts += _hook_list(block.hooks, under_items=block.graph is not None)
     return _page(parts)
 
 
@@ -203,6 +229,43 @@ def _graph_row(row: Row) -> str:
     if row.files:
         found.append(f"- Files: {', '.join(_path(name, href) for name, href in row.files)}")
     return item("- ", "\n".join([_ref(row.ref), *found]))
+
+
+def _hook_list(graph: HookGraph, under_items: bool) -> list[str]:
+    """The hooks of a plugin, under a title of their own beside its skills and agents."""
+    title = [f"### Hooks of {plain(graph.plugin.name)}", graph.note] if under_items else []
+    return [*title, "\n".join(_hook(row) for _, row, _ in graph.rows)]
+
+
+def _hooks(table_: HookTable) -> list[str]:
+    rows = [row for event in table_.events for row in event.rows]
+    return [paragraph(table_.note), "\n".join(_hook(row) for row in rows)]
+
+
+def _hook(row: HookRow) -> str:
+    head = plain(row.phrase)
+    if row.phrase != row.event:
+        head += f" ({code(row.event)})"
+    found = []
+    if row.tools:
+        found.append(f"- Matcher: {', '.join(code(tool) for tool in row.tools)}")
+    if row.conditions:
+        found.append(f"- Only if {' or '.join(code(found_) for found_ in row.conditions)}")
+    found.append(f"- Runs {_run(row)}")
+    found += [f"- {plain(line)}" for line in row.how]
+    if row.skill:
+        found.append(f"- Only while {_ref(row.skill)} is active")
+    if row.code is not None:
+        found.append(item("- ", f"Full {row.code_label}:\n\n{fence(row.code)}"))
+    found += [f"- {code(key)}: {code(value)}" for key, value in row.settings]
+    return item("- ", "\n".join([head, *found]))
+
+
+def _run(row: HookRow) -> str:
+    run = row.run
+    if run.kind == "words":
+        return plain(run.text)
+    return _path(run.text, run.href)
 
 
 def _said(said: Said) -> str:
@@ -244,6 +307,8 @@ def _plugin_section(section: Section) -> list[str]:
             rows = [[plain(row.service), plain(row.use), _refs(row.agents)] for row in data]
             said = "What its agents can reach, from the tools each one declares."
             return [said, table(["Service", "What for", "Agents"], rows)]
+        case SectionId.HOOKS:
+            return _hooks(data)
         case SectionId.EVALS:
             return _evals(data)
     raise ValueError(f"no Markdown for the section {section.id}")
@@ -305,6 +370,8 @@ def _item_section(section: Section) -> list[str]:
             return _used_by(data.calls, data.mentions)
         case SectionId.MENTIONS:
             return [_evidence(data)]
+        case SectionId.AUTOMATIONS:
+            return [_uses(data)]
         case SectionId.IMPACT:
             return _impact(data)
         case SectionId.RECEIVES:
@@ -318,6 +385,8 @@ def _item_section(section: Section) -> list[str]:
             return [f"File: {file}", data.html]
         case SectionId.DOCUMENT:
             return [data]
+        case SectionId.HOOKS:
+            return _hooks(data)
     raise ValueError(f"no Markdown for the section {section.id}")
 
 
@@ -434,6 +503,77 @@ def guide_page(page: GuidePage) -> str:
     if found:
         parts.append(". ".join(found) + ".")
     return _page(parts)
+
+
+def automations_page(page: AutomationsPage) -> str:
+    """The copy of the index of the automations."""
+    return _page(["# Automations", paragraph(page.lead), *_groups(page.groups, "##")])
+
+
+def automation_page(page: AutomationPage) -> str:
+    """The copy of one automation: what its graph says, card by card."""
+    parts = [f"# {plain(page.name)}", "Automation."]
+    if page.description:
+        parts.append(paragraph(page.description))
+    if len(page.trigger) == 1:
+        parts.append(f"- Trigger: {plain(page.trigger[0])}")
+    elif page.trigger:
+        triggers = "\n".join(item("- ", plain(trigger)) for trigger in page.trigger)
+        parts.append(item("- ", f"Triggers:\n{triggers}"))
+    if page.used_by.rows:
+        parts += ["## Used by", _uses(page.used_by)]
+    parts.append("## Cards")
+    for node in page.graph.nodes:
+        card = node.card
+        parts.append(f"### {plain(card.title)}")
+        if card.description:
+            parts.append(paragraph(card.description))
+        if card.tags:
+            parts.append(f"Marks: {', '.join(tag.text for tag in card.tags)}.")
+        facts = [item("- ", _detail(detail)) for detail in (*node.links, *card.details)]
+        parts.append("\n".join(facts))
+        steps = []
+        for number, step in enumerate(card.steps, 1):
+            text = plain(step.text)
+            if step.uses:
+                text += f" (uses {_part(step.uses)})"
+            below = [item("- ", _detail(detail)) for detail in step.details]
+            steps.append(item(f"{number}. ", "\n".join([text, *below])))
+        parts.append("\n".join(steps))
+    return _page(parts)
+
+
+def _detail(detail: Detail) -> str:
+    said = " ".join(_part(part) for part in detail.parts)
+    if not detail.label:
+        return said
+    return f"{plain(detail.label)}: {said}" if said else plain(detail.label)
+
+
+def _groups(groups: list[GuideGroup], level: str) -> list[str]:
+    parts = []
+    for group in groups:
+        if group.title:
+            parts.append(f"{level} {plain(group.title)}")
+        parts.append(_cards(group.cards))
+    return parts
+
+
+def _uses(uses: Uses) -> str:
+    """A line for each card or step that points here."""
+    lines = [
+        f"- {_link(use.name, use.href)}: card {plain(use.card)}"
+        + (f", step {plain(use.step)}" if use.step else "")
+        for use in uses.rows
+    ]
+    if uses.more:
+        lines.append(f"- and {uses.more} more")
+    return "\n".join(lines)
+
+
+def _part(part: Part) -> str:
+    text = code(part.text) if part.code else plain(part.text)
+    return f"[{text}]({destination(part.href)})" if part.href else text
 
 
 def _cards(cards: list) -> str:

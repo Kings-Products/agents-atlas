@@ -1,0 +1,18 @@
+{% extends shell.layout %}
+{% from "partials/macros.html" import crumbs, ai_line %}
+{% from "partials/guides.html" import cards %}
+
+{% block main %}
+<div class="wide">
+{{ crumbs(page.crumbs, shell.home) }}
+<header class="head"><h1>Automations</h1>{{ ai_line(shell.llms) }}<p class="lead">{{ page.lead }}</p></header>
+<nav class="guide-block" aria-label="All automations">
+{% for group in page.groups %}
+{% if group.title %}
+<h2 class="auto-group">{{ group.title }}</h2>
+{% endif %}
+{{ cards(group.cards, 'automation') }}
+{% endfor %}
+</nav>
+</div>
+{% endblock %}

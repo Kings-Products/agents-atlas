@@ -7,9 +7,12 @@ from markupsafe import Markup, escape
 
 from ..model import ItemRef, Plugin
 from ._assets import FAVICON, FLOW_JS, SITE_JS
+from ._automations import grouped
 from ._context import SiteContext
 from ._format import contents, folder_groups, folder_noun, installable
 from ._links import (
+    AUTOMATIONS_DIR,
+    AUTOMATIONS_PATH,
     FLOW_PATH,
     GUIDES_DIR,
     GUIDES_PATH,
@@ -127,10 +130,15 @@ def build_shell(
         guides=links.to(GUIDES_PATH) if ctx.guides else None,
         folders=folders,
         kinds=ctx.kinds,
+        hooks=bool(ctx.hook_counts),
         tree_name=tree_name,
         guide_tree=_guide_tree(ctx, links),
         icon=icon.uri if icon else None,
         llms=_text_links(ctx, links),
+        automations=links.to(AUTOMATIONS_PATH) if model.automations else None,
+        automation_tree=_automation_tree(ctx, links),
+        layout="fragment.html" if ctx.options.host_page else "base.html",
+        theme=ctx.options.host.theme,
     )
 
 
@@ -161,6 +169,25 @@ def _guide_tree(ctx: SiteContext, links: PageLinks) -> list[GuideTree] | None:
     ]
 
 
+def _automation_tree(ctx: SiteContext, links: PageLinks) -> list[GuideTree] | None:
+    if not ctx.model.automations or not links.here.startswith(f"{AUTOMATIONS_DIR}/"):
+        return None
+    return [
+        GuideTree(
+            title,
+            [
+                GuideEntry(
+                    found.name,
+                    links.automation(found.id),
+                    ctx.pages.automation(found.id) == links.here,
+                )
+                for found in automations
+            ],
+        )
+        for title, automations in grouped(ctx.model)
+    ]
+
+
 def _tree_plugin(
     ctx: SiteContext, links: PageLinks, plugin: Plugin, open_plugin: str | None
 ) -> TreePlugin:
@@ -171,12 +198,14 @@ def _tree_plugin(
             continue
         items = [ref(ctx, links, ItemRef(plugin.name, kind, data.name)) for data in found]
         groups.append(TreeGroup(f"{kind.capitalize()}s", items))
+    hooks = ctx.hook_counts.get(plugin.name, 0)
     return TreePlugin(
         ref=plugin_ref(links, plugin),
         path=ctx.pages.plugin(plugin.name),
         open=is_open,
-        has_items=any(found for _, found in plugin.by_kind()),
+        has_items=hooks > 0 or any(found for _, found in plugin.by_kind()),
         groups=groups,
+        hooks=hooks,
     )
 
 

@@ -93,6 +93,10 @@ class Layout:
     """Commands a `commands` map defines by name."""
     evals_folder: str | None = None
     """Another evals folder than `evals/`, which is not read."""
+    manifest_hooks: Any = None
+    """The `hooks` of `plugin.json`, as written."""
+    entry_hooks: Any = None
+    """The `hooks` of the marketplace entry, as written."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -474,6 +478,8 @@ def _layout(
         ),
         mapped_commands=tuple(mapped),
         evals_folder=evals if evals != "evals" else None,
+        manifest_hooks=manifest.get("hooks"),
+        entry_hooks=entry.get("hooks"),
     )
 
 

@@ -16,6 +16,9 @@ comes from the files and from git.
 | `model.py` | Dataclasses and `StrEnum`s behind the JSON |
 | `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included), where their manifest and entry put the items, and the groups of folders outside plugins |
 | `_plugin.py` | Reads the slash commands, skills, agents and evals of one plugin, and the owner of each eval; or the items of a group of folders |
+| `_hooks.py` | Reads the hooks of a plugin (`hooks/hooks.json`, manifest, marketplace entry) and of the front matter of skills and commands |
+| `_automations.py` | Reads the automation files of `automations.path`, with their limits and warnings |
+| `_address.py` | Takes user, password and query out of addresses |
 | `_relations.py` | Mentions and calls between slash commands, skills and agents; the rules are its docstring |
 | `_markdown.py` | Code blocks, headings, numbered steps, sections, quoted phrases and the summary sentence |
 | `_tools.py` | Splits the tools a command allows, and groups the tools of an agent by service |
@@ -35,12 +38,18 @@ Inside `render/`:
 | `_context.py` | Indexes of the model shared by every page: items, callers, services, code span lookup |
 | `_links.py` | Page paths (collision free), relative links and GitHub addresses |
 | `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, command, skill and agent pages, guides, Icons, and what surrounds every page |
+| `_automations.py` | The index and pages of Automations, their block of Home and the guide links |
+| `_cardgraph.py` | The graph of cards: layout, legend and the data of its edges; knows nothing of automations. Its markup, script and sheet are `templates/partials/cardgraph.html` and `static/cardgraph.{js,css}` |
 | `_wiki.py` | Reads the guides folder and its `_Sidebar.md` |
 | `_images.py` | The images of the guides, copied into the site |
 | `_icon.py` | Reads the icon of the config and turns it into a `data:` URI |
 | `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a command or skill |
+| `_hooks.py` | Hooks in words and rows, for the sections, the search and the drawing |
+| `_hook_flow.py` | The drawing of the hooks of a plugin, on the Flow page |
+| `_geometry.py` | The measures and the line shared by the drawings |
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |
 | `_markdown.py`, `_text.py` | Safe Markdown, and the links of a repository's text |
+| `_host.py`, `_menu.py`, `_scope.py` | A site inside a page of an existing one (`--host-page`): the host page as template, the groups that go into its menu, and CSS rewritten to apply only inside the container |
 | `_evals.py`, `_sources.py` | The rules of the evals table, and the raw sections of a body |
 | `_llms.py`, `_rewrite.py` | The Markdown copy of each page, `llms.txt` and `llms-full.txt`; Markdown of a repository parsed and written again |
 | `_search.py`, `_assets.py`, `_output.py`, `_options.py`, `_environment.py` | Search index, static files, output folder safety, options, Jinja |
@@ -80,6 +89,8 @@ guides:
   attach:                          # pages shown on the page of an item instead of in Guides
     brew: Brewing                  # name, plugin/name or plugin/skills|agents|commands/name
                                    # to a page or a list of pages
+automations:
+  path: docs/automations           # one .yml per automation, ordered by file name
 icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the product icon; same path rules
 skills:                            # folders of skills outside plugins
   - path: design-templates         # relative to the repository root, also with --config
@@ -150,7 +161,8 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
   section needs its template and its case in `_llms.py`; a section without one fails the build. Turned
   off, the site has no text file, line, head link nor `llms.css`.
 - A site without guides is byte for byte what it was without the feature: what only guides need,
-  `static/guides.css` included, is written only when there are guides.
+  `static/guides.css` included, is written only when there are guides. The one exception is that
+  sheet on a site with automations, whose index is drawn with its cards.
 - The site works from `file://` and from any sub-path, and loads nothing from the network.
 - A list of a plugin page or of the sidebar with many rows starts short, with a button for the rest;
   the tables also get a filter that looks at every row. `site.js` builds all of it, with `MANY` and
@@ -158,10 +170,67 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
 - A count of zero is never shown, and a kind the site does not have gets no legend, filter or Icons
   entry.
 - The only inline script is the theme init of `base.html`.
+- With `--host-page` every page is the host page with `templates/fragment.html` in it. Nothing else
+  changes without it: the shared sheets and scripts are transformed at build time, in
+  `_assets.py`, and `static/host*.{css,js}` are added to them.
+  - Sheets are scoped to `.agents-atlas`, and the queries on the width of the window become
+    queries on the content column; a new width needs its entry in `_HOSTED_WIDTHS`.
+  - Scripts run wrapped, with a `document` that holds only the container: what a script asks of
+    the frame of the site is listed in `FRAME` of `host.js`.
+  - The menu lists the items of the current plugin only; `menu.json` holds all of them.
+  - `host.group` and `host.item` of the config are markup, written into every page as they are:
+    they are trusted as a `--style` file is. Only the values that fill their placeholders are
+    escaped.
+  - Without guides, `optional.guide` may be an `http(s)` address or a relative path, a link to a
+    page of the host site.
+- A `mermaid` block of a guide or attached page is drawn by `static/diagrams.js`; the raw bodies of
+  skills, agents and commands stay as code, and a site without such a block ships no Mermaid.
+  `static/vendor/mermaid.tiny.js` is never edited (see CONTRIBUTING.md). The source of a diagram is
+  untrusted: every setting is in Mermaid's `secure` list, the drawing is cleaned before it is
+  shown, and the page gets a policy that loads nothing from outside the site.
 - Anything a theme may change is a token of the first section of `static/site.css`; contrast of the
   tokens is tested in both themes.
 - Third-party files shipped in the package keep their licence text in `render/licenses/` and are
   cited in `NOTICE`.
+
+## Hooks
+
+- Every handler type is kept, and an unknown event or type is shown with its raw name. A JSON file
+  of another shape has no hooks; a bad part is a problem and the rest is read. Agent front matter
+  hooks are ignored.
+- The manifest adds to `hooks/hooks.json`; for an event the marketplace entry declares, its entries
+  replace the manifest's.
+- The values of HTTP headers and environment variables, and the user, password and query of an
+  address, never reach the model: only names are kept. An address that does not read as a scheme
+  and a host is left out whole. The command and the prompt are shown as written.
+- Pages say only what the file says: no default and no invented description. A matcher that is a
+  pattern is shown as written. Nothing calls a hook, so it has its own drawing and no calls.
+- A site without hooks shows nothing of them and the JSON leaves `hooks` out when empty. Only
+  `site.css`, `site.js` and `flow.js` carry the support for every site.
+- What runs is told by the command only when it is sure: else the command is shown. A file is linked
+  only when it is written below the plugin's root, since a hook runs in the user's folder.
+- One file is read up to `_MAX_HOOKS` hooks and `_MAX_FILE_CHARS` characters; what is cut or left
+  out is a problem, never silent.
+
+## Automations
+
+- A file is `name`, `description`, `group`, `trigger` and `cards`; a card has `name`,
+  `description`, `note`, `needs`, `passes`, `optional` (text, or `reason`, `setting`, `default`,
+  `guide`), `when`, `automation`, `waits` and `steps` (a text, or `name`, `uses`, `note`, `waits`,
+  `automation`). The file name is the id.
+- Scalars are read as written. `true` alone marks `optional` or `waits`; `null`, `~` and nothing
+  are absent, except as `optional.default`.
+- `automations.groups` of the config orders the groups; the others follow as the files name them.
+- `uses` names a skill, agent or command, a command of the config, or a script file of a plugin by
+  its name or the end of its path.
+- "Used by" on an automation and "Used in automations" on an item are computed, never written.
+- Only those keys are followed, and names, lists, the text kept of one file and its problems have
+  the limits of `_automations.py`; what is cut, unknown or does not resolve is a problem, and a
+  `needs` that closes a cycle is cut.
+- A site without automations has nothing of them: `cardgraph.*` and `automations.css` are written
+  only with them, and the JSON leaves the key out.
+- `_cardgraph.py` and its template, script and sheet take cards, steps, tags and edges. Nothing of
+  automations, skills or YAML goes there.
 
 ## Drawings
 

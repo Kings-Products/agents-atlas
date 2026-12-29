@@ -20,6 +20,7 @@ from ._format import (
     service_use,
     uncalled,
 )
+from ._hooks import NOTE, hook_rows, hook_table
 from ._links import PageLinks, github_url
 from ._text import source_of, summary_of, texts_for
 from ._views import Copy, Crumb, Fact, Model, Ref, Section, SectionId, Source, model_view, ref
@@ -125,6 +126,7 @@ def _facts(ctx: SiteContext, plugin: Plugin) -> list[Fact]:
         (len(plugin.slash_commands), "Commands"),
         (len(plugin.skills), "Skills"),
         (len(plugin.agents), "Agents"),
+        (ctx.hook_counts.get(plugin.name, 0), "Hooks"),
     ]
     items = [Fact(label, str(number)) for number, label in nonzero(found)]
     if plugin.kind is PluginKind.FOLDER:
@@ -148,6 +150,7 @@ def _sections(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> list[Sectio
     ]
     agents = [_agent(ctx, links, plugin, data.name) for data in plugin.agents]
     permissions = _permissions(ctx, links, plugin)
+    hooks = hook_table(hook_rows(ctx, links, plugin, ctx.hooks_of(plugin)), NOTE)
     cases = [case for case in plugin.evals if case.owner is None]
     installs = _installs(ctx, plugin)
     return [
@@ -158,6 +161,7 @@ def _sections(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> list[Sectio
         Section(SectionId.COMMANDS, "Commands", commands, len(commands)) if commands else None,
         Section(SectionId.SKILLS, "Skills", skills, len(skills)) if skills else None,
         Section(SectionId.AGENTS, "Agents", agents, len(agents)) if agents else None,
+        Section(SectionId.HOOKS, "Hooks", hooks, hooks.count) if hooks.count else None,
         Section(SectionId.PERMISSIONS, "Permissions", permissions) if permissions else None,
         Section(SectionId.EVALS, "Evals", eval_rows(texts, cases), len(cases), folded=True)
         if cases

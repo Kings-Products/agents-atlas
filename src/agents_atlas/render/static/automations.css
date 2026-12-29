@@ -1,0 +1,17 @@
+/* What only a site with automations needs beside the graph of cards. */
+:root { --automation: #0a6c76; }
+[data-theme="dark"] { --automation: #4fc1cb; }
+.ref.automation, .i-automation { color: var(--automation); }
+.automation-page { max-width: 1480px; margin-inline: auto; }
+.automation-page > section > .cg { margin-top: 0; }
+.auto-group { margin: var(--s4) 0 var(--s2); font-size: var(--t-ui); color: var(--soft); }
+.uses { list-style: none; display: grid; gap: var(--s2); padding: 0; overflow-wrap: anywhere; }
+.uses li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.uses li > span { color: var(--soft); }
+nav[aria-label="Automations"] .tree + .label { margin-top: var(--s4); }
+/* five entries do not fit in one line of the side column */
+.side-nav { flex-wrap: wrap; }
+
+/* stacked, the cards of the drawing already hold everything the list says */
+@media (max-width: 720px) { .automation-page > #cards { display: none; } }
+@media print { .automation-page > #cards { display: none; } }

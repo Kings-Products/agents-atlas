@@ -861,7 +861,7 @@ class AttachNameTests(AttachCase):
                     self.refused(key),
                     [
                         f"guides.attach: {key!r} names no skill, agent or command; "
-                        "not attached, use the name of one or plugin/name"
+                        "not attached, use name, plugin/name or plugin/skills|agents|commands/name"
                     ],
                 )
 
@@ -951,6 +951,14 @@ class AttachNameTests(AttachCase):
                     "guides.attach: 'taste' lists 'Nowhere', which is not a page of the folder",
                 )
             ],
+        )
+
+    def test_an_empty_list_of_pages_is_reported(self):
+        self.attached(self.WIKI, "{taste: []}")
+
+        self.assertIn(
+            ("agents-atlas.yml", "guides.attach: 'taste' lists no page; not attached"),
+            self.reported(),
         )
 
     def test_two_keys_of_one_item_add_up_their_pages(self):

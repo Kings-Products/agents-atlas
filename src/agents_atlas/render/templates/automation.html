@@ -1,0 +1,26 @@
+{% extends shell.layout %}
+{% from "partials/macros.html" import crumbs, ai_line %}
+{% from "partials/cardgraph.html" import drawing, listing %}
+
+{% block main %}
+<div class="automation-page">
+{{ crumbs(page.crumbs, shell.home) }}
+<header class="head"><h1>{{ page.name }}</h1>{{ ai_line(shell.llms) }}{% if page.description %}<p class="lead">{{ page.description }}</p>{% endif %}
+{% if page.trigger %}
+<dl class="facts"><div><dt>Trigger</dt>{% for trigger in page.trigger %}<dd>{{ trigger }}</dd>{% endfor %}</div></dl>
+{% endif %}
+</header>
+<section id="graph"><h2 class="sr">Graph</h2>
+{{ drawing(page.graph) }}
+</section>
+{% if page.used_by.rows %}
+<section id="used-by"><h2>Used by</h2>
+{% with uses = page.used_by %}{% include "partials/uses.html" %}{% endwith %}
+</section>
+{% endif %}
+<section id="cards"><h2>Cards</h2>
+{{ listing(page.graph) }}
+</section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ shell.root }}assets/cardgraph.js"></script>{% endblock %}

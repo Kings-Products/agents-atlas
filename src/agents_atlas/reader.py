@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from . import _gitinfo
+from ._automations import listed_groups, read_automations
 from ._config import CONFIG_NAME, Config, ConfigError, load_config, parse_config
 from ._discovery import Found, Listing, RepositoryError, discover
 from ._files import FileError, Tree
@@ -69,6 +70,7 @@ def read_repository(
                 continue
             plugin.skills, plugin.agents, plugin.evals = items.skills, items.agents, items.evals
             plugin.slash_commands = items.slash_commands
+            plugin.hooks = items.hooks
             changed = [dates.get(path) for path in item.sources.paths or (item.folder,)]
             plugin.updated = max(filter(None, changed), default=None)
             where = item.tree.root
@@ -79,6 +81,12 @@ def read_repository(
     if not model.plugins and (grouped or settings.lists_folders):
         raise _nothing_to_list(settings, tree)
     model.relations = find_relations(documents)
+    if settings.automations is not None:
+        model.automations = read_automations(tree, config, settings.automations, model.plugins)
+        label = config.name if config else CONFIG_NAME
+        model.automation_groups = listed_groups(
+            tree, label, settings.automation_groups, model.automations
+        )
     model.problems.sort(key=lambda item: (item.plugin or "", item.path, item.reason))
     return model
 

@@ -7,6 +7,7 @@ be dumped by any serialiser and changed freely. Every `source` and `path` is rel
 the repository the plugin was read from.
 """
 
+from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
@@ -108,6 +109,52 @@ class ToolGroup:
 
 
 @dataclass(frozen=True, slots=True)
+class Hook:
+    """One handler that Claude Code runs by itself on an event.
+
+    Event and type are kept as written, so one that this version does not know is still shown. The
+    values of HTTP headers and environment variables may be secrets and are never kept: only their
+    names are.
+    """
+
+    event: str
+    matcher: str | None
+    """What filters the event, as written; `None` for everything."""
+    type: str
+    """`command`, `http`, `mcp_tool`, `prompt`, `agent` or what the file says."""
+    condition: str | None = None
+    """The `if` of the handler."""
+    command: str | None = None
+    args: tuple[str, ...] = ()
+    url: str | None = None
+    """Without its user, password and query."""
+    server: str | None = None
+    tool: str | None = None
+    prompt: str | None = None
+    model: str | None = None
+    timeout: float | None = None
+    """Seconds, as written."""
+    background: bool = False
+    """Whether it says `async`."""
+    rewakes: bool = False
+    """Whether it says `asyncRewake`."""
+    settings: tuple[tuple[str, str], ...] = ()
+    """Every other key with its value as text."""
+    script: str | None = None
+    """Name of the file that its command runs, when one can be told."""
+    script_path: str | None = None
+    """Path of that file in the repository, when it is there."""
+    source: str = ""
+    """The file that declares it."""
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the JSON-ready form."""
+        data = _jsonable(asdict(self))
+        data["settings"] = dict(self.settings)
+        return data
+
+
+@dataclass(frozen=True, slots=True)
 class Grader:
     """One check of an eval."""
 
@@ -155,6 +202,8 @@ class Skill:
     evals: tuple[str, ...] = ()
     """Names of the plugin's evals that this skill owns."""
     commands: tuple[Command, ...] = ()
+    hooks: tuple[Hook, ...] = ()
+    """Hooks of its front matter; left out of the JSON form when there is none."""
 
 
 @dataclass(slots=True)
@@ -222,6 +271,9 @@ class Plugin:
     """Left out of the JSON form of a plugin."""
     slash_commands: list[SlashCommand] = field(default_factory=list)
     """Left out of the JSON form when there is none."""
+    hooks: list[Hook] = field(default_factory=list)
+    """Hooks of its files and manifest, not those of its skills; left out of the JSON form when
+    there is none."""
 
     def by_kind(
         self,
@@ -256,6 +308,80 @@ class Problem:
     """Set when the file belongs to a plugin of another repository."""
 
 
+@dataclass(frozen=True, slots=True)
+class AutomationOption:
+    """Why a card of an automation is optional, and what turns it on."""
+
+    reason: str | None = None
+    setting: str | None = None
+    default: str | None = None
+    """Value of the setting when nothing is set, as written."""
+    guide: str | None = None
+    """A page of the guides, with an optional `#section`."""
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationStep:
+    """One thing a card does."""
+
+    name: str
+    uses: str | None = None
+    """Skill, agent, command or script as written."""
+    note: str | None = None
+    waits: str | None = None
+    """What the user has to do; empty when the file only says that it waits."""
+    item: ItemRef | None = None
+    """The skill, agent or command that `uses` names."""
+    url: str | None = None
+    """Address of the script that `uses` names."""
+    file: str | None = None
+    """Script file that `uses` names, from the root of the repository of `file_plugin`."""
+    file_plugin: str | None = None
+    automation: str | None = None
+    """Id of the automation this step starts."""
+
+
+@dataclass(frozen=True, slots=True)
+class Handover:
+    """What a card passes to one that needs it."""
+
+    card: str
+    values: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationCard:
+    """A part of an automation; `needs` names cards of the same one and has no cycle."""
+
+    id: str
+    name: str
+    description: str | None = None
+    note: str | None = None
+    needs: tuple[str, ...] = ()
+    passes: tuple[Handover, ...] = ()
+    optional: AutomationOption | None = None
+    when: str | None = None
+    automation: str | None = None
+    """Id of the automation this card starts."""
+    waits: str | None = None
+    steps: tuple[AutomationStep, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Automation:
+    """A process of the repository, described in one YAML file."""
+
+    id: str
+    """File name without its extension."""
+    name: str
+    description: str | None
+    trigger: tuple[str, ...]
+    cards: tuple[AutomationCard, ...]
+    source: str
+    group: str | None = None
+    """Title the lists of automations put it under."""
+
+
 @dataclass(slots=True)
 class Model:
     """Everything read from one repository."""
@@ -267,10 +393,14 @@ class Model:
     plugins: list[Plugin] = field(default_factory=list)
     relations: list[Relation] = field(default_factory=list)
     problems: list[Problem] = field(default_factory=list)
+    automations: list[Automation] = field(default_factory=list)
+    """Left out of the JSON form when there is none."""
+    automation_groups: tuple[str, ...] = ()
+    """The order the groups are listed in, from the config; not in the JSON form."""
 
     def to_dict(self) -> dict[str, Any]:
         """Return the JSON-ready form."""
-        return {
+        data = {
             "repository": self.repository,
             "ref": self.ref,
             "marketplace": asdict(self.marketplace) if self.marketplace else None,
@@ -278,6 +408,9 @@ class Model:
             "relations": [relation.to_dict() for relation in self.relations],
             "problems": [asdict(problem) for problem in self.problems],
         }
+        if self.automations:
+            data["automations"] = [_jsonable(asdict(found)) for found in self.automations]
+        return data
 
 
 def _plugin_dict(plugin: Plugin) -> dict[str, Any]:
@@ -286,7 +419,19 @@ def _plugin_dict(plugin: Plugin) -> dict[str, Any]:
         del data["kind"]
     if not plugin.slash_commands:
         del data["slash_commands"]
+    _hooks_to_dict(data, plugin.hooks)
+    for kind, items in (("skills", plugin.skills), ("slash_commands", plugin.slash_commands)):
+        for entry, item in zip(data.get(kind, []), items, strict=True):
+            _hooks_to_dict(entry, item.hooks)
     return data
+
+
+def _hooks_to_dict(data: dict[str, Any], hooks: Sequence[Hook]) -> None:
+    """Write the hooks of a plugin or skill in their JSON form, or no key without any."""
+    if hooks:
+        data["hooks"] = [hook.to_dict() for hook in hooks]
+    else:
+        del data["hooks"]
 
 
 def _jsonable(value: Any) -> Any:
