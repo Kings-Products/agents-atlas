@@ -1,6 +1,8 @@
+import http.server
 import json
 import re
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from urllib.parse import quote
@@ -950,6 +952,19 @@ flowchart LR
   A@{ shape: rect, label: "ok" }
 ```
 """
+# A label of HTML may write any value with entities: in an SVG attribute, with the formula only in
+# a comment, in the icon text of an architecture diagram, and with a comment that seems to close
+# the tag. PORT is where the requests are counted.
+_SVG = "<svg width='9' height='9'><rect width='9' height='9' mask='url&lpar;PORT/NAME.png)'/></svg>"
+LOADS = [
+    f'flowchart LR\n  %% attribute\n  A["$$x$$ {_SVG}"]',
+    f'flowchart LR\n  %% commented $$x$$\n  A["{_SVG}"]',
+    f'architecture-beta\n  %% icon\n  service a "{_SVG}"[x]',
+    "flowchart LR\n  %% split\n  A[\"$$x$$ <svg><rect\n%% >\n width='9' height='9' mask='url&lpar;PORT/NAME.png)'/></svg>\"]",
+    "flowchart LR\n  %% separator\n  A[\"$$x$$ <svg><rect\n%% a\u2028>\n width='9' height='9' mask='url&lpar;PORT/NAME.png)'/></svg>\"]",
+    "flowchart LR\n  %% directive\n  A[\"$$x$$ <svg><rect\n%% >\n %%{a:b width='9' height='9' mask='url&lpar;PORT/NAME.png)'/></svg>\"]",
+    "flowchart LR\n  %% open\n  A[\"$$x$$ <svg><rect width='9' height='9' mask='url&lpar;PORT/NAME.png)'\"]",
+]
 ERRORS = "window.failed = []; addEventListener('error', (e) => window.failed.push(e.message));"
 HOSTED = r"""
 const root = document.querySelector('[data-atlas]');
@@ -997,6 +1012,52 @@ history.replaceState(null, '', '#a=host');
 root.querySelector('[data-view=drawing]').click();
 out.hashes = [listed, location.hash];
 """
+
+
+@needs_chrome
+class HostedDiagramRequestTests(unittest.TestCase):
+    def test_a_label_of_html_makes_no_request_on_a_page_without_a_policy(self):
+        hits = []
+
+        class Count(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                hits.append(self.path)
+                self.send_response(404)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Count)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = f"http://127.0.0.1:{server.server_port}"
+        blocks = [
+            "```mermaid\n" + s.replace("PORT", port).replace("NAME", str(i)) + "\n```\n"
+            for i, s in enumerate(LOADS)
+        ]
+        case = RepoCase()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        case.write(FULL_FILES)
+        case.write({"Load.md": "# Load\n\n" + "\n".join(blocks)}, case.tmp / "w")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        site = Path(tmp.name)
+        page = site / "index.html"
+        page.write_text(HOST_PAGE, encoding="utf-8")
+        options = SiteOptions(host_page=page, guides=read_guides(case.tmp / "w"))
+        build_site(read_repository(case.root, "acme/tools"), site, options)
+        script = """
+        await wait(2500);
+        out.kept = document.querySelectorAll('[data-atlas] .code:not([data-diagram]) code').length;
+        out.drawn = document.querySelectorAll('[data-atlas] figure.diagram').length;
+        """
+
+        out = run_page(CHROME, site / "guides/Load.html", script)
+
+        self.assertEqual((out, hits), ({"kept": len(LOADS), "drawn": 0}, []))
 
 
 @needs_chrome

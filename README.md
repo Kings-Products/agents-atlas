@@ -55,7 +55,7 @@ To have an AI set the tool up, give it
 
 | Name | What for | Licence |
 |---|---|---|
-| [Mermaid](https://github.com/mermaid-js/mermaid) | Draws the `mermaid` blocks of guides; part of a site only when it has one | MIT; its file also holds libraries under MIT, ISC, BSD-3-Clause and Apache-2.0 |
+| [Mermaid](https://github.com/mermaid-js/mermaid) | Draws the `mermaid` blocks of guides; part of a site only when it has one | MIT; its file also holds libraries under MIT, ISC, BSD-3-Clause, Apache-2.0 and EPL-2.0 |
 | [Lucide](https://lucide.dev) | Icons of the site | ISC; parts from Feather, MIT |
 | [LobeHub Icons](https://github.com/lobehub/lobe-icons) | Logos of model makers | MIT; the logos are trademarks of their owners |
 | [Public Sans](https://github.com/uswds/public-sans), [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | Fonts of the site | SIL Open Font License 1.1 |

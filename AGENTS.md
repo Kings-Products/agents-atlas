@@ -185,7 +185,7 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
     page of the host site.
 - A `mermaid` block of a guide or attached page is drawn by `static/diagrams.js`; the raw bodies of
   skills, agents and commands stay as code, and a site without such a block ships no Mermaid.
-  `static/vendor/mermaid.tiny.js` is never edited (see CONTRIBUTING.md). The source of a diagram is
+  `static/vendor/mermaid.min.js` is never edited (see CONTRIBUTING.md). The source of a diagram is
   untrusted: every setting is in Mermaid's `secure` list, the drawing is cleaned before it is
   shown, and the page gets a policy that loads nothing from outside the site.
 - Anything a theme may change is a token of the first section of `static/site.css`; contrast of the

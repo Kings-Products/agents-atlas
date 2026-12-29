@@ -114,23 +114,22 @@ The site is published by each release. To publish a text or site fix without one
 
 ## Updating Mermaid
 
-`src/agents_atlas/render/static/vendor/mermaid.tiny.js` is `dist/mermaid.tiny.js` of the npm package
-[@mermaid-js/tiny](https://www.npmjs.com/package/@mermaid-js/tiny), the small build of Mermaid,
-never edited. It has no mind map, no architecture diagram and no math: those stay as code.
+`src/agents_atlas/render/static/vendor/mermaid.min.js` is `dist/mermaid.min.js` of the npm package
+[mermaid](https://www.npmjs.com/package/mermaid), the full build of Mermaid, never edited.
 
 1. Take the tarball of the new version and its `dist.integrity` from the npm registry:
-   `npm view @mermaid-js/tiny@<version> dist.tarball dist.integrity`.
+   `npm view mermaid@<version> dist.tarball dist.integrity`.
 2. Check the download before opening it:
-   `openssl dgst -sha512 -binary tiny-<version>.tgz | base64` gives what follows `sha512-`.
+   `openssl dgst -sha512 -binary mermaid-<version>.tgz | base64` gives what follows `sha512-`.
 3. Copy the file out of the tarball, and write the version and `shasum -a 256` of it in
    `tests/render/test_diagrams_js.py`, which fails while they do not match the file.
-4. Check that the build holds no new licence, `elkjs` (EPL-2.0) above all: it is in the full build.
-5. Update the licences. `package/LICENSE` and `package/THIRD_PARTY_NOTICES` go in
+4. Update the licences. `package/LICENSE` and `package/THIRD_PARTY_NOTICES` go in
    `render/licenses/mermaid.txt`. The libraries inside the file go in `mermaid-bundled.txt`, each
-   with the licence text of its own npm package: the build names few of them, so start from the
-   source map of the full `mermaid` package of the same version (`dist/mermaid.min.js.map`) and
-   keep what is in the small file. Then update `NOTICE` and the `license` of `pyproject.toml`.
-6. Run the tests with Chrome: they draw diagrams and try to get past the security settings.
+   with its version and the licence text of its own npm package: the build names few of them, so
+   start from `dist/mermaid.min.js.map`. A library under a licence that asks where its source is,
+   as `elkjs` (EPL-2.0) does, says so there and in `NOTICE`. Then update `NOTICE`, `README.md` and
+   the `license` of `pyproject.toml`.
+5. Run the tests with Chrome: they draw diagrams and try to get past the security settings.
 
 ## Pull requests
 
