@@ -383,6 +383,8 @@ class CompositionTests(AutomationsCase):
 
                 self.assertEqual(model.problems, [])
                 self.assertEqual(model.automations[0].cards[0].automation, composed)
+                # Linux keeps the two spellings as two files, so the next one needs an empty folder.
+                (self.root / "flows" / f"{name}.yml").unlink()
 
     def test_uses_takes_a_script_file_of_the_plugin(self):
         files = {"skills/read/scripts/seal.py": "", "lib/shared.py": ""}
