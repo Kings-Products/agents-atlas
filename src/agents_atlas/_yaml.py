@@ -9,7 +9,7 @@ import datetime
 import math
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 import yaml
 
@@ -86,21 +86,37 @@ def _register_implicit(tag: str, pattern: re.Pattern[str], first: str) -> None:
         _Yaml12Loader.yaml_implicit_resolvers.setdefault(char, []).append((tag, pattern))
 
 
+class _TextLoader(_BaseLoader):
+    """A safe loader that keeps every plain scalar as the text the file writes."""
+
+    yaml_implicit_resolvers: ClassVar = {}
+
+
+# An explicit `!!int` would still build a number, which can be too long to write back as text.
+for _tag in ("bool", "int", "float"):
+    _TextLoader.add_constructor(f"tag:yaml.org,2002:{_tag}", _BaseLoader.construct_scalar)
+
+
 _register_implicit("tag:yaml.org,2002:bool", _BOOL, "tTfF")
 _register_implicit("tag:yaml.org,2002:int", _INT, "-+0123456789")
 _register_implicit("tag:yaml.org,2002:float", _FLOAT, "-+0123456789.")
 _Yaml12Loader.add_constructor("tag:yaml.org,2002:int", _construct_int)
 
 
-def load_yaml(text: str) -> Any:
+def load_yaml(text: str, scalars_as_text: bool = False) -> Any:
     """Parse YAML text with the YAML 1.2 rules.
+
+    Args:
+        text: The document.
+        scalars_as_text: Keep `1.10`, `007`, `true` or `null` as the file writes them, instead of
+            reading a number, a boolean or nothing.
 
     Raises:
         ParseError: The text is not valid YAML, or is nested too deeply to read.
     """
     try:
         _check_depth(text)
-        return yaml.load(text, Loader=_Yaml12Loader)
+        return yaml.load(text, Loader=_TextLoader if scalars_as_text else _Yaml12Loader)
     except yaml.YAMLError as error:
         message = str(error).strip()
         detail = message.splitlines()[0] if message else type(error).__name__
@@ -110,6 +126,34 @@ def load_yaml(text: str) -> Any:
     except (AttributeError, IndexError, KeyError, TypeError) as error:
         # A tag such as `!!bool maybe` makes the constructor of PyYAML fail this way.
         raise ParseError(f"unreadable: a value does not fit its tag ({error!r})") from error
+
+
+def repeated_keys(text: str) -> list[str]:
+    """The keys written more than once in one mapping of a text that `load_yaml` has read.
+
+    Keys are compared as written. Loading keeps only the last one and says nothing.
+    """
+    pending = [yaml.compose(text, Loader=_TextLoader)]
+    seen: set[int] = set()
+    found: dict[str, None] = {}
+    while pending:
+        node = pending.pop()
+        # An alias is the same node again: looking at each once keeps the walk as long as the file.
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, yaml.MappingNode):
+            keys: set[tuple[str, str]] = set()
+            for key, value in node.value:
+                pending.append(value)
+                if not isinstance(key, yaml.ScalarNode):
+                    continue
+                if (key.tag, key.value) in keys:
+                    found[clean(key.value)] = None
+                keys.add((key.tag, key.value))
+        elif isinstance(node, yaml.SequenceNode):
+            pending.extend(node.value)
+    return sorted(found)
 
 
 def _check_depth(text: str) -> None:

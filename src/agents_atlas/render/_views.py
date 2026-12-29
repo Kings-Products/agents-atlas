@@ -19,6 +19,8 @@ class SectionId(StrEnum):
     AGENTS = "agents"
     ALLOWED = "allowed"
     ASK = "ask"
+    AUTOMATIONS = "automations"
+    """The automations with a step that uses the item."""
     CALL = "call"
     CALLED_BY = "called-by"
     COMMANDS = "commands"
@@ -217,6 +219,10 @@ class Shell:
     """None when the site is not published as text."""
     hooks: bool = False
     """Whether the site has any hook."""
+    automations: str | None = None
+    """Link to the Automations page; None on a site without automations."""
+    automation_tree: list[GuideTree] | None = None
+    """Takes the place of the plugins in the sidebar; only on the pages of Automations."""
 
 
 def ref(ctx: SiteContext, links: PageLinks, target: ItemRef) -> Ref:

@@ -17,6 +17,7 @@ comes from the files and from git.
 | `_discovery.py` | Finds the marketplace, the plugin folders (local copies of external plugins included), where their manifest and entry put the items, and the groups of folders outside plugins |
 | `_plugin.py` | Reads the slash commands, skills, agents and evals of one plugin, and the owner of each eval; or the items of a group of folders |
 | `_hooks.py` | Reads the hooks of a plugin (`hooks/hooks.json`, manifest, marketplace entry) and of the front matter of skills and commands |
+| `_automations.py` | Reads the automation files of `automations.path`, with their limits and warnings |
 | `_address.py` | Takes user, password and query out of addresses |
 | `_relations.py` | Mentions and calls between slash commands, skills and agents; the rules are its docstring |
 | `_markdown.py` | Code blocks, headings, numbered steps, sections, quoted phrases and the summary sentence |
@@ -37,6 +38,8 @@ Inside `render/`:
 | `_context.py` | Indexes of the model shared by every page: items, callers, services, code span lookup |
 | `_links.py` | Page paths (collision free), relative links and GitHub addresses |
 | `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, command, skill and agent pages, guides, Icons, and what surrounds every page |
+| `_automations.py` | The index and pages of Automations, their block of Home and the guide links |
+| `_cardgraph.py` | The graph of cards: layout, legend and the data of its edges; knows nothing of automations. Its markup, script and sheet are `templates/partials/cardgraph.html` and `static/cardgraph.{js,css}` |
 | `_wiki.py` | Reads the guides folder and its `_Sidebar.md` |
 | `_images.py` | The images of the guides, copied into the site |
 | `_icon.py` | Reads the icon of the config and turns it into a `data:` URI |
@@ -85,6 +88,8 @@ guides:
   attach:                          # pages shown on the page of an item instead of in Guides
     brew: Brewing                  # name, plugin/name or plugin/skills|agents|commands/name
                                    # to a page or a list of pages
+automations:
+  path: docs/automations           # one .yml per automation, ordered by file name
 icon: docs/icon.svg                # SVG or PNG up to 50 KB instead of the product icon; same path rules
 skills:                            # folders of skills outside plugins
   - path: design-templates         # relative to the repository root, also with --config
@@ -191,6 +196,26 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
   only when it is written below the plugin's root, since a hook runs in the user's folder.
 - One file is read up to `_MAX_HOOKS` hooks and `_MAX_FILE_CHARS` characters; what is cut or left
   out is a problem, never silent.
+
+## Automations
+
+- A file is `name`, `description`, `group`, `trigger` and `cards`; a card has `name`,
+  `description`, `note`, `needs`, `passes`, `optional` (text, or `reason`, `setting`, `default`,
+  `guide`), `when`, `automation`, `waits` and `steps` (a text, or `name`, `uses`, `note`, `waits`,
+  `automation`). The file name is the id.
+- Scalars are read as written. `true` alone marks `optional` or `waits`; `null`, `~` and nothing
+  are absent, except as `optional.default`.
+- `automations.groups` of the config orders the groups; the others follow as the files name them.
+- `uses` names a skill, agent or command, a command of the config, or a script file of a plugin by
+  its name or the end of its path.
+- "Used by" on an automation and "Used in automations" on an item are computed, never written.
+- Only those keys are followed, and names, lists, the text kept of one file and its problems have
+  the limits of `_automations.py`; what is cut, unknown or does not resolve is a problem, and a
+  `needs` that closes a cycle is cut.
+- A site without automations has nothing of them: `cardgraph.*` and `automations.css` are written
+  only with them, and the JSON leaves the key out.
+- `_cardgraph.py` and its template, script and sheet take cards, steps, tags and edges. Nothing of
+  automations, skills or YAML goes there.
 
 ## Drawings
 

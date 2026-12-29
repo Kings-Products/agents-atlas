@@ -10,9 +10,14 @@ from ._config import ConfigError
 from ._discovery import RepositoryError
 from .model import (
     Agent,
+    Automation,
+    AutomationCard,
+    AutomationOption,
+    AutomationStep,
     Command,
     Eval,
     Grader,
+    Handover,
     Hook,
     ItemKind,
     ItemRef,
@@ -37,10 +42,15 @@ except PackageNotFoundError:  # running from a source tree that was never instal
 
 __all__ = [
     "Agent",
+    "Automation",
+    "AutomationCard",
+    "AutomationOption",
+    "AutomationStep",
     "Command",
     "ConfigError",
     "Eval",
     "Grader",
+    "Handover",
     "Hook",
     "ItemKind",
     "ItemRef",

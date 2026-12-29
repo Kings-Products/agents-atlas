@@ -8,6 +8,8 @@ In the data, a `Markup` field of a template is a string of Markdown; any other t
 from collections.abc import Iterable
 
 from ..model import ItemRef, Plugin
+from ._automations import AutomationPage, AutomationsPage, Uses, grouped
+from ._cardgraph import Detail, Part
 from ._context import SiteContext
 from ._flow import FlowPage, Graph, Row, Said, ScriptNode, SkillFlow
 from ._format import (
@@ -24,6 +26,7 @@ from ._hook_flow import HookGraph
 from ._hooks import HookRow, HookTable
 from ._item import InputRow, ItemPage
 from ._links import (
+    AUTOMATIONS_PATH,
     FLOW_PATH,
     GUIDES_PATH,
     INDEX_PATH,
@@ -34,7 +37,7 @@ from ._links import (
 from ._plugin_page import AgentLine, PluginPage, SkillLine
 from ._rewrite import code, destination, fence, item, paragraph, plain, table
 from ._text import summary_of
-from ._views import KIND_TITLES, Fact, Model, Ref, Section, SectionId, Source
+from ._views import KIND_TITLES, Fact, GuideGroup, Model, Ref, Section, SectionId, Source
 
 _SESSION_MODEL = "Inherits the session's model"
 
@@ -64,6 +67,16 @@ def index_sections(ctx: SiteContext, links: PageLinks) -> list[tuple[str, list[t
             summary = plain(ctx.guide_summaries[guide.name])
             found.append((path, _listed(links, guide.title, path, summary)))
         sections.append(("Guides", found))
+    if ctx.model.automations:
+        line = "The automations, step by step."
+        found = [(AUTOMATIONS_PATH, _listed(links, "Automations", AUTOMATIONS_PATH, line))]
+        for title, automations in grouped(ctx.model):
+            for automation in automations:
+                path = ctx.pages.automation(automation.id)
+                said = [title, automation.description or ""]
+                summary = plain(": ".join(filter(None, said)))
+                found.append((path, _listed(links, automation.name, path, summary)))
+        sections.append(("Automations", found))
     for plugin in ctx.model.plugins:
         sections.append((plain(plugin.name), _pages_of(ctx, links, plugin)))
     return sections
@@ -133,6 +146,8 @@ def home_page(page: HomePage) -> str:
         parts += ["## Guides", _cards(page.guides.cards)]
         if page.guides.all:
             parts.append(_link(f"View all {page.guides.total} guides", page.guides.all))
+    if page.automations:
+        parts += ["## Automations", *_groups(page.automations, "###")]
     for plugin in page.plugins:
         parts += _accordion(plugin)
     if not page.plugins:
@@ -355,6 +370,8 @@ def _item_section(section: Section) -> list[str]:
             return _used_by(data.calls, data.mentions)
         case SectionId.MENTIONS:
             return [_evidence(data)]
+        case SectionId.AUTOMATIONS:
+            return [_uses(data)]
         case SectionId.IMPACT:
             return _impact(data)
         case SectionId.RECEIVES:
@@ -486,6 +503,77 @@ def guide_page(page: GuidePage) -> str:
     if found:
         parts.append(". ".join(found) + ".")
     return _page(parts)
+
+
+def automations_page(page: AutomationsPage) -> str:
+    """The copy of the index of the automations."""
+    return _page(["# Automations", paragraph(page.lead), *_groups(page.groups, "##")])
+
+
+def automation_page(page: AutomationPage) -> str:
+    """The copy of one automation: what its graph says, card by card."""
+    parts = [f"# {plain(page.name)}", "Automation."]
+    if page.description:
+        parts.append(paragraph(page.description))
+    if len(page.trigger) == 1:
+        parts.append(f"- Trigger: {plain(page.trigger[0])}")
+    elif page.trigger:
+        triggers = "\n".join(item("- ", plain(trigger)) for trigger in page.trigger)
+        parts.append(item("- ", f"Triggers:\n{triggers}"))
+    if page.used_by.rows:
+        parts += ["## Used by", _uses(page.used_by)]
+    parts.append("## Cards")
+    for node in page.graph.nodes:
+        card = node.card
+        parts.append(f"### {plain(card.title)}")
+        if card.description:
+            parts.append(paragraph(card.description))
+        if card.tags:
+            parts.append(f"Marks: {', '.join(tag.text for tag in card.tags)}.")
+        facts = [item("- ", _detail(detail)) for detail in (*node.links, *card.details)]
+        parts.append("\n".join(facts))
+        steps = []
+        for number, step in enumerate(card.steps, 1):
+            text = plain(step.text)
+            if step.uses:
+                text += f" (uses {_part(step.uses)})"
+            below = [item("- ", _detail(detail)) for detail in step.details]
+            steps.append(item(f"{number}. ", "\n".join([text, *below])))
+        parts.append("\n".join(steps))
+    return _page(parts)
+
+
+def _detail(detail: Detail) -> str:
+    said = " ".join(_part(part) for part in detail.parts)
+    if not detail.label:
+        return said
+    return f"{plain(detail.label)}: {said}" if said else plain(detail.label)
+
+
+def _groups(groups: list[GuideGroup], level: str) -> list[str]:
+    parts = []
+    for group in groups:
+        if group.title:
+            parts.append(f"{level} {plain(group.title)}")
+        parts.append(_cards(group.cards))
+    return parts
+
+
+def _uses(uses: Uses) -> str:
+    """A line for each card or step that points here."""
+    lines = [
+        f"- {_link(use.name, use.href)}: card {plain(use.card)}"
+        + (f", step {plain(use.step)}" if use.step else "")
+        for use in uses.rows
+    ]
+    if uses.more:
+        lines.append(f"- and {uses.more} more")
+    return "\n".join(lines)
+
+
+def _part(part: Part) -> str:
+    text = code(part.text) if part.code else plain(part.text)
+    return f"[{text}]({destination(part.href)})" if part.href else text
 
 
 def _cards(cards: list) -> str:

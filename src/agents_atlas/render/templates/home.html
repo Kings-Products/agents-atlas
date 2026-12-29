@@ -30,6 +30,16 @@
 {% endif %}
 </nav>
 {% endif %}
+{% if page.automations %}
+<nav class="guide-block" aria-label="Automations on Home"><p class="label">Automations</p>
+{% for group in page.automations %}
+{% if group.title %}
+<h2 class="auto-group">{{ group.title }}</h2>
+{% endif %}
+{{ cards(group.cards, 'automation') }}
+{% endfor %}
+</nav>
+{% endif %}
 {% if page.plugins %}
 <div class="finder"><label class="field">{{ icon('search') }}<span class="sr">{{ page.find }}</span><input type="search" data-find placeholder="{{ page.find }}" autocomplete="off"></label>
 <button type="button" class="btn filter-toggle" data-filter-toggle aria-expanded="false" aria-controls="filters"{% if not (page.kinds or page.access) %} hidden{% endif %}><span data-filter-name>Filter</span>{{ icon('chevron') }}</button>

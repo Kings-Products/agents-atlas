@@ -6,6 +6,7 @@ from markupsafe import Markup
 
 from ..model import Agent, ItemKind, ItemRef, Plugin, Skill
 from . import _markdown
+from ._automations import automation_groups
 from ._context import Item, SiteContext
 from ._format import (
     Day,
@@ -25,7 +26,7 @@ from ._guides import HomeGuides, home_guides
 from ._hooks import hook_count
 from ._links import PageLinks
 from ._text import source_of, summary_of
-from ._views import Copy, Model, Ref, Source, model_view, plugin_ref, ref
+from ._views import Copy, GuideGroup, Model, Ref, Source, model_view, plugin_ref, ref
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +103,7 @@ class HomePage:
     access: list[Chip]
     plugins: list[Accordion]
     guides: HomeGuides | None
+    automations: list[GuideGroup]
 
 
 def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
@@ -119,6 +121,7 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
         (len(agents), ("agent", "agent")),
         (sum(ctx.hook_counts.values()), ("hook", "hook")),
         (len(ctx.scripts), ("script", "script")),
+        (len(ctx.model.automations), ("automation", "automation")),
     ]
     totals = [Total(kind, number, _word(number, word)) for number, (kind, word) in nonzero(found)]
     install = None
@@ -147,6 +150,7 @@ def build_home(ctx: SiteContext, links: PageLinks) -> HomePage:
         access=[Chip("", "Any", len(ctx.items)), *access] if access else [],
         plugins=[_accordion(ctx, links, plugin) for plugin in model.plugins],
         guides=home_guides(ctx, links),
+        automations=automation_groups(ctx, links),
     )
 
 

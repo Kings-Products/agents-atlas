@@ -140,7 +140,13 @@ def resolve_inline(children: list[Token], resolver: Resolver, links: bool = True
 
 def heading_ids(text: str, id_prefix: str, wiki: bool = False, title: str = "") -> frozenset[str]:
     """The ids `render_blocks` gives the headings of a text."""
-    return frozenset(h.ident for h in _headings(_parser(wiki).parse(text), id_prefix, 3, title))
+    return frozenset(heading_names(text, id_prefix, wiki, title))
+
+
+def heading_names(text: str, id_prefix: str, wiki: bool = False, title: str = "") -> dict[str, str]:
+    """The text of each heading of a text, by the id `render_blocks` gives it."""
+    found = _headings(_parser(wiki).parse(text), id_prefix, 3, title)
+    return {heading.ident: heading.title for heading in found}
 
 
 def has_diagram(text: str) -> bool:

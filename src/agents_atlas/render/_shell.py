@@ -7,9 +7,12 @@ from markupsafe import Markup, escape
 
 from ..model import ItemRef, Plugin
 from ._assets import FAVICON, FLOW_JS, SITE_JS
+from ._automations import grouped
 from ._context import SiteContext
 from ._format import contents, folder_groups, folder_noun, installable
 from ._links import (
+    AUTOMATIONS_DIR,
+    AUTOMATIONS_PATH,
     FLOW_PATH,
     GUIDES_DIR,
     GUIDES_PATH,
@@ -132,6 +135,8 @@ def build_shell(
         guide_tree=_guide_tree(ctx, links),
         icon=icon.uri if icon else None,
         llms=_text_links(ctx, links),
+        automations=links.to(AUTOMATIONS_PATH) if model.automations else None,
+        automation_tree=_automation_tree(ctx, links),
     )
 
 
@@ -159,6 +164,25 @@ def _guide_tree(ctx: SiteContext, links: PageLinks) -> list[GuideTree] | None:
             ],
         )
         for section in ctx.guides.sections
+    ]
+
+
+def _automation_tree(ctx: SiteContext, links: PageLinks) -> list[GuideTree] | None:
+    if not ctx.model.automations or not links.here.startswith(f"{AUTOMATIONS_DIR}/"):
+        return None
+    return [
+        GuideTree(
+            title,
+            [
+                GuideEntry(
+                    found.name,
+                    links.automation(found.id),
+                    ctx.pages.automation(found.id) == links.here,
+                )
+                for found in automations
+            ],
+        )
+        for title, automations in grouped(ctx.model)
     ]
 
 

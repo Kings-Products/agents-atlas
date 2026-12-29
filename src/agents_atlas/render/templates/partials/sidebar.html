@@ -8,6 +8,9 @@
 {% if shell.guides %}
 <li><a href="{{ shell.guides }}"{% if shell.guide_tree is not none %} aria-current="{{ 'page' if shell.current == 'guides/index.html' else 'true' }}"{% endif %}>Guides</a></li>
 {% endif %}
+{% if shell.automations %}
+<li><a href="{{ shell.automations }}"{% if shell.automation_tree is not none %} aria-current="{{ 'page' if shell.current == 'automations/index.html' else 'true' }}"{% endif %}>Automations</a></li>
+{% endif %}
 <li><a href="{{ shell.flow }}"{% if shell.current == 'flow.html' %} aria-current="page"{% endif %}>Flow</a></li>
 <li><a href="{{ shell.icons }}"{% if shell.current == 'icons.html' %} aria-current="page"{% endif %}>Icons</a></li>
 </ul></nav>
@@ -22,6 +25,21 @@
 <ul class="tree guide-list"{% if not group.title and shell.guide_tree|length > 1 %} aria-label="Guides"{% endif %}>
 {% for entry in group.entries %}
 <li><a class="ref guide" href="{{ entry.href }}"{% if entry.current %} aria-current="page"{% endif %}>{{ icon('guide') }}<span>{{ entry.title }}</span></a></li>
+{% endfor %}
+</ul>
+{% endfor %}
+</nav>
+{% elif shell.automation_tree is not none %}
+<nav aria-label="Automations">
+{% for group in shell.automation_tree %}
+{% if group.title %}
+<p class="label">{{ group.title }}</p>
+{% elif shell.automation_tree|length == 1 %}
+<p class="label">Automations</p>
+{% endif %}
+<ul class="tree"{% if not group.title and shell.automation_tree|length > 1 %} aria-label="Automations"{% endif %}>
+{% for entry in group.entries %}
+<li><a class="ref automation" href="{{ entry.href }}"{% if entry.current %} aria-current="page"{% endif %}>{{ icon('automation') }}<span>{{ entry.title }}</span></a></li>
 {% endfor %}
 </ul>
 {% endfor %}

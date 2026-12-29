@@ -308,6 +308,80 @@ class Problem:
     """Set when the file belongs to a plugin of another repository."""
 
 
+@dataclass(frozen=True, slots=True)
+class AutomationOption:
+    """Why a card of an automation is optional, and what turns it on."""
+
+    reason: str | None = None
+    setting: str | None = None
+    default: str | None = None
+    """Value of the setting when nothing is set, as written."""
+    guide: str | None = None
+    """A page of the guides, with an optional `#section`."""
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationStep:
+    """One thing a card does."""
+
+    name: str
+    uses: str | None = None
+    """Skill, agent, command or script as written."""
+    note: str | None = None
+    waits: str | None = None
+    """What the user has to do; empty when the file only says that it waits."""
+    item: ItemRef | None = None
+    """The skill, agent or command that `uses` names."""
+    url: str | None = None
+    """Address of the script that `uses` names."""
+    file: str | None = None
+    """Script file that `uses` names, from the root of the repository of `file_plugin`."""
+    file_plugin: str | None = None
+    automation: str | None = None
+    """Id of the automation this step starts."""
+
+
+@dataclass(frozen=True, slots=True)
+class Handover:
+    """What a card passes to one that needs it."""
+
+    card: str
+    values: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationCard:
+    """A part of an automation; `needs` names cards of the same one and has no cycle."""
+
+    id: str
+    name: str
+    description: str | None = None
+    note: str | None = None
+    needs: tuple[str, ...] = ()
+    passes: tuple[Handover, ...] = ()
+    optional: AutomationOption | None = None
+    when: str | None = None
+    automation: str | None = None
+    """Id of the automation this card starts."""
+    waits: str | None = None
+    steps: tuple[AutomationStep, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Automation:
+    """A process of the repository, described in one YAML file."""
+
+    id: str
+    """File name without its extension."""
+    name: str
+    description: str | None
+    trigger: tuple[str, ...]
+    cards: tuple[AutomationCard, ...]
+    source: str
+    group: str | None = None
+    """Title the lists of automations put it under."""
+
+
 @dataclass(slots=True)
 class Model:
     """Everything read from one repository."""
@@ -319,10 +393,14 @@ class Model:
     plugins: list[Plugin] = field(default_factory=list)
     relations: list[Relation] = field(default_factory=list)
     problems: list[Problem] = field(default_factory=list)
+    automations: list[Automation] = field(default_factory=list)
+    """Left out of the JSON form when there is none."""
+    automation_groups: tuple[str, ...] = ()
+    """The order the groups are listed in, from the config; not in the JSON form."""
 
     def to_dict(self) -> dict[str, Any]:
         """Return the JSON-ready form."""
-        return {
+        data = {
             "repository": self.repository,
             "ref": self.ref,
             "marketplace": asdict(self.marketplace) if self.marketplace else None,
@@ -330,6 +408,9 @@ class Model:
             "relations": [relation.to_dict() for relation in self.relations],
             "problems": [asdict(problem) for problem in self.problems],
         }
+        if self.automations:
+            data["automations"] = [_jsonable(asdict(found)) for found in self.automations]
+        return data
 
 
 def _plugin_dict(plugin: Plugin) -> dict[str, Any]:

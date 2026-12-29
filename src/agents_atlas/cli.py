@@ -14,6 +14,7 @@ from ._discovery import RepositoryError
 from .model import Model
 from .reader import read_config, read_repository
 from .render import OptionsError, SiteOptions, build_site
+from .render._automations import check_guides
 from .render._icon import Icon, load_icon
 from .render._wiki import Guides, load_guides
 
@@ -129,6 +130,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         guides, icon, llms = None, None, True
         if args.command == "build":
             guides = load_guides(args.repo, args.config, args.guides, model.plugins)
+            check_guides(model, guides)
             icon = load_icon(args.repo, args.config)
             llms = read_config(args.repo, args.config).llms
     except (ConfigError, RepositoryError) as error:

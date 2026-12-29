@@ -9,6 +9,7 @@ from jinja2 import Environment
 from ..model import Model
 from . import _llms
 from ._assets import resolve_style, write_assets
+from ._automations import build_automation_page, build_automations_page
 from ._context import SiteContext
 from ._environment import create_environment
 from ._flow import build_flow_page
@@ -17,6 +18,7 @@ from ._home import build_home
 from ._item import build_item_page
 from ._legend import build_icons_page
 from ._links import (
+    AUTOMATIONS_PATH,
     FLOW_PATH,
     GUIDES_PATH,
     ICONS_PATH,
@@ -142,7 +144,7 @@ def _source_paths(model: Model) -> list[str]:
     for plugin in model.plugins:
         paths += [item.source for _, items in plugin.by_kind() for item in items]
         paths += [case.path for case in plugin.evals]
-    return paths
+    return paths + [automation.source for automation in model.automations]
 
 
 def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[str]:
@@ -156,6 +158,7 @@ def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[s
         guides=ctx.documents is not None,
         llms=llms,
         diagrams=any(has_diagram(guide.body) for guide in written_by_hand),
+        automations=bool(ctx.model.automations),
     )
     writer = _SiteWriter(ctx, staged, sheets)
     write_search_data(ctx, staged)
@@ -184,6 +187,8 @@ def _render(ctx: SiteContext, staged: Path, custom_style: Path | None) -> list[s
         writer.copy(path, _llms.item_page, build_item_page, target)
     if ctx.guides:
         _render_guides(ctx, writer)
+    if ctx.model.automations:
+        _render_automations(ctx, writer)
     if ctx.images:
         ctx.images.write(staged)
     if llms:
@@ -199,6 +204,20 @@ def _write_indexes(ctx: SiteContext, writer: _SiteWriter, staged: Path) -> None:
     _write_text(staged / LLMS_PATH, _llms.rooted(index, links))
     full = _llms.full_file(writer.texts, sections)
     _write_text(staged / LLMS_FULL_PATH, _llms.rooted(full, links))
+
+
+def _render_automations(ctx: SiteContext, writer: _SiteWriter) -> None:
+    links = ctx.links(AUTOMATIONS_PATH)
+    index = build_automations_page(ctx, links)
+    writer.write(links, "automations.html", index, "Automations", index.lead)
+    writer.copy(AUTOMATIONS_PATH, _llms.automations_page, build_automations_page)
+    for automation in ctx.model.automations:
+        path = ctx.pages.automation(automation.id)
+        links = ctx.links(path)
+        page = build_automation_page(ctx, links, automation)
+        description = automation.description or automation.name
+        writer.write(links, "automation.html", page, automation.name, description)
+        writer.copy(path, _llms.automation_page, build_automation_page, automation)
 
 
 def _render_guides(ctx: SiteContext, writer: _SiteWriter) -> None:

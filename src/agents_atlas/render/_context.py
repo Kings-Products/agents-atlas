@@ -112,7 +112,12 @@ class SiteContext:
             model=model,
             options=options,
             site_name=options.site_name or name or folder_name,
-            pages=PageIndex(model.plugins, list(items), guide_names),
+            pages=PageIndex(
+                model.plugins,
+                list(items),
+                guide_names,
+                [found.id for found in model.automations],
+            ),
             items=items,
             outgoing=outgoing,
             incoming=incoming,
