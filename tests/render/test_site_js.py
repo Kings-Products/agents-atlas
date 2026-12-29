@@ -971,7 +971,7 @@ class HostedPageBrowserTests(unittest.TestCase):
         return out
 
     def test_a_diagram_that_could_load_something_stays_as_code(self):
-        out = self.run_hosted("guides/draw.html", HOSTED)
+        out = self.run_hosted("guides/Draw.html", HOSTED)
 
         self.assertEqual((out["diagrams"], out["policies"]), (["harmless"], 0))
 
