@@ -17,10 +17,11 @@
   document.head.append(policy);
 
   const MAX_TEXT = 50000;      /* Mermaid's own limit, past which it draws a warning instead */
+  const MAX_MINDMAP = 200;     /* lines, one node each: the layout soon blocks the page for seconds */
   const READABLE = 0.8;        /* below this scale the text of a wide drawing is too small */
   const MAX_POINTS = 100000;   /* of the lines of one drawing, compared with its group titles */
-  const FORMULA = /\$\$[\s\S]*?\$\$/;  /* the small build of Mermaid has no math */
-  const SIDEWAYS = /^([ \t]*(?:flowchart|graph)[ \t]+)(?:LR|RL)\b/m;
+  const FORMULA = /\$\$.*?\$\$/;  /* what Mermaid takes for a formula */
+  const SIDEWAYS = /^([ \t]*(?:flowchart(?:-elk)?|graph)[ \t]+)(?:LR|RL)\b/m;
   const figures = [];
   let serial = 0;
 
@@ -52,7 +53,34 @@
     .edgeLabel rect { fill: var(--panel); opacity: 1; }
     .cluster rect { fill: var(--hover); stroke: var(--line); stroke-width: 1px; rx: 6px; ry: 6px; }
     .cluster-label text, .cluster-label tspan { fill: var(--muted); font-size: 13px; font-weight: 600; }
-    path[class*="section-edge"] { stroke: var(--wire); }`;
+    path[class*="section-edge"] { stroke: var(--wire); stroke-width: 1.4px; }
+    .mindmap-node rect, .mindmap-node circle, .mindmap-node polygon, .mindmap-node path {
+      fill: var(--bg) !important; stroke: var(--strong); stroke-width: 1px; }
+    .mindmap-node line { stroke-width: 0; }
+    .mindmap-node text, .mindmap-node tspan { fill: var(--text); }
+    .mindmap-node.section-root rect, .mindmap-node.section-root circle,
+    .mindmap-node.section-root polygon, .mindmap-node.section-root path {
+      fill: var(--accent) !important; stroke: var(--accent); }
+    .mindmap-node.section-root text, .mindmap-node.section-root tspan { fill: var(--on-accent); font-weight: 600; }
+    .architecture-service svg > g > rect:first-child, .architecture-groups svg > g > rect:first-child {
+      fill: var(--muted) !important; }
+    .architecture-service svg [style*="stroke: #fff"], .architecture-groups svg [style*="stroke: #fff"] {
+      stroke: var(--bg) !important; }
+    .architecture-service svg [style*="fill: #fff"], .architecture-groups svg [style*="fill: #fff"],
+    .architecture-service svg text, .architecture-groups svg text { fill: var(--bg) !important; }
+    .architecture-groups .node-bkg { stroke-dasharray: 6 4; }
+    /* a line that passes under a name stops around it */
+    .architecture-service text, .architecture-groups text { stroke: var(--panel); stroke-width: 6px; paint-order: stroke; }
+    .architecture-service svg text, .architecture-groups svg text { stroke: none; }
+    .architecture-groups text { fill: var(--muted); font-weight: 600; }
+    foreignObject div, foreignObject span { color: var(--text); font-weight: 400; }
+    .dg-strong foreignObject div, .dg-strong foreignObject span { color: var(--on-accent); }
+    /* also the class of the source: a label is measured before it becomes strong */
+    .node.highlight foreignObject div, .node.highlight foreignObject span,
+    .dg-strong foreignObject div, .dg-strong foreignObject span { font-weight: 600; }
+    .section-root foreignObject div, .section-root foreignObject span { color: var(--on-accent); font-weight: 600; }
+    .edgeLabel foreignObject div, .edgeLabel foreignObject span { color: var(--soft); background: var(--panel); font-size: 13px; }
+    .cluster-label foreignObject div, .cluster-label foreignObject span { color: var(--muted); font-size: 13px; font-weight: 600; }`;
 
   /* diagrams that tell parts apart by colour take the colours of the site's kinds */
   function palette() {
@@ -68,7 +96,12 @@
     return { ...found, pieSectionTextColor: onAccent, pieTitleTextColor: text, pieStrokeColor: hover, pieOuterStrokeColor: strong };
   }
 
-  function initialize() {
+  /* a formula is only drawn in a label of HTML */
+  function initialize(source = '') {
+    const formula = FORMULA.test(source);
+    /* a label of HTML or an icon loses what it never needs before it enters the page; elsewhere a
+       tag in a label is text, and stays */
+    const markup = formula || /^\s*architecture/m.test(source);
     const [bg, panel, hover, line, strong, wire, text, soft, muted] = [
       '--bg', '--panel', '--hover', '--line', '--strong', '--wire', '--text', '--soft', '--muted'].map(hex);
     /* every setting is closed to the source of a diagram: neither a directive nor front matter
@@ -81,7 +114,13 @@
       startOnLoad: false,
       securityLevel: 'strict',
       secure,
-      htmlLabels: false,
+      htmlLabels: formula,
+      dompurifyConfig: {
+        /* the site's own script acts on `data-` attributes */
+        ALLOW_DATA_ATTR: false,
+        FORBID_TAGS: ['style', ...(markup ? ['img', 'image', 'video', 'audio', 'source', 'track', 'picture', 'input', 'form', 'button', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'use', 'feimage', 'a'] : [])],
+        FORBID_ATTR: markup ? ['src', 'srcset', 'poster', 'background', 'href', 'xlink:href'] : [],
+      },
       suppressErrorRendering: true,
       logLevel: 'fatal',
       deterministicIds: true,
@@ -96,6 +135,8 @@
         fontFamily: token('--font'),
         fontSize: '14.5px',
         background: panel,
+        archEdgeColor: wire, archEdgeArrowColor: wire, archGroupBorderColor: strong,
+        archEdgeWidth: '1.4px', archGroupBorderWidth: '1px',
         primaryColor: bg, primaryTextColor: text, primaryBorderColor: strong,
         secondaryColor: hover, secondaryTextColor: text, secondaryBorderColor: line,
         tertiaryColor: hover, tertiaryTextColor: muted, tertiaryBorderColor: line,
@@ -107,9 +148,11 @@
         loopTextColor: soft, activationBkgColor: hover, activationBorderColor: strong,
       },
       flowchart: {
-        htmlLabels: false, curve: 'rounded', nodeSpacing: 22, rankSpacing: 22, padding: 8, diagramPadding: 1, wrappingWidth: 88, minNodeWidth: 0, subGraphTitleMargin: { top: 4, bottom: 16 },
+        curve: 'rounded', nodeSpacing: 22, rankSpacing: 22, padding: 8, diagramPadding: 1, wrappingWidth: 88, minNodeWidth: 0, subGraphTitleMargin: { top: 4, bottom: 16 },
       },
       state: { minNodeWidth: 0 },
+      mindmap: { layout: 'cose-bilkent' },
+      architecture: { iconSize: 56, fontSize: 14, padding: 28 },
       sequence: { diagramMarginX: 1, diagramMarginY: 1, mirrorActors: false },
     });
   }
@@ -119,7 +162,7 @@
     const holder = document.createElement('template');
     holder.innerHTML = markup;
     const svg = holder.content.querySelector('svg');
-    svg.querySelectorAll('script, iframe, object, embed, img, image, audio, video, set, animate').forEach((e) => e.remove());
+    svg.querySelectorAll('script, iframe, object, embed, img, image, audio, video, set, animate, form, input, button, textarea, select').forEach((e) => e.remove());
     const ids = new Set();
     for (const element of [svg, ...svg.querySelectorAll('*')]) {
       /* an id stays on the first element that has it */
@@ -131,6 +174,8 @@
         if (name.startsWith('on') || (linked && !safe.test(value))) element.removeAttribute(name);
         else if (name === 'style') element.setAttribute(name, local(value));
       }
+      /* nothing of a label leaves its box, `!important` or not */
+      element.style?.removeProperty('position');
       if (element.localName === 'a') element.setAttribute('rel', 'noopener noreferrer');
       if (element.localName === 'style') element.textContent = local(element.textContent);
     }
@@ -145,6 +190,7 @@
     holder.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden';
     holder.style.width = `${Math.max(width, 320)}px`;
     document.body.append(holder);
+    initialize(source);
     try {
       const { svg } = await window.mermaid.render(`dg-${serial}`, source, holder);
       return clean(svg);
@@ -168,14 +214,27 @@
     /* a class named highlight is the strong box of the site, whatever colours it was given */
     svg.querySelectorAll('.node.highlight').forEach((node) => {
       node.classList.replace('highlight', 'dg-strong');
-      node.querySelectorAll('[style]').forEach((e) => e.removeAttribute('style'));
+      node.querySelectorAll('[style]').forEach((e) => {
+        /* the rest of the style of a label of HTML is its layout */
+        if (e.closest('foreignObject') && e.localName !== 'foreignObject') e.style.removeProperty('color');
+        else e.removeAttribute('style');
+      });
     });
     openTips(svg);
+    liftFormulas(svg);
     clearTitles(svg);
     shadeLabels(svg);
     thinTicks(svg);
     readable(svg);
     return widen(svg);
+  }
+
+  /* a formula of a message ends on its arrow, which would cross it */
+  function liftFormulas(svg) {
+    svg.querySelectorAll('.messageLine0, .messageLine1').forEach((line) => {
+      const formula = line.previousElementSibling;
+      if (formula?.localName === 'foreignObject') formula.setAttribute('y', formula.y.baseVal.value - 5);
+    });
   }
 
   /* an open tip of 6 by 8, as the lines of the site's own drawings */
@@ -329,19 +388,22 @@
     const found = [];
     const judge = (words, back) => {
       for (const word of words) {
-        if (ratio(light(back), light(rgb(getComputedStyle(word).fill))) >= 4.5) continue;
-        found.push([word, ratio(light(back), 0) > ratio(light(back), 1) ? '#000' : '#fff']);
+        /* the words of a label of HTML */
+        const key = word instanceof SVGElement ? 'fill' : 'color';
+        if (ratio(light(back), light(rgb(getComputedStyle(word)[key]))) >= 4.5) continue;
+        found.push([word, key, ratio(light(back), 0) > ratio(light(back), 1) ? '#000' : '#fff']);
       }
     };
     svg.querySelectorAll('.node').forEach((node) => {
       const shape = node.querySelector('rect, polygon, circle, ellipse, path');
-      if (shape) judge(node.querySelectorAll('text, tspan'), blend(shape, ground(shape)));
+      if (shape) judge(node.querySelectorAll('text, tspan, foreignObject span'), blend(shape, ground(shape)));
     });
     svg.querySelectorAll('.edgeLabel').forEach((label) => {
       const back = label.querySelector('rect');
       if (back) judge(label.querySelectorAll('text, tspan'), blend(back, ground(back)));
     });
     const words = (text) => [text, ...text.querySelectorAll('tspan')];
+    svg.querySelectorAll('.cluster-label foreignObject span').forEach((span) => judge([span], ground(span)));
     svg.querySelectorAll('.cluster-label text').forEach((text) => judge(words(text), ground(text)));
     /* what a sequence writes straight on a part it coloured; every other text has a backing of
        its own, or the colours of the site under it */
@@ -353,7 +415,7 @@
         if (parts.some(({ box }) => meets(at, box))) judge(words(text), ground(text));
       });
     }
-    found.forEach(([word, colour]) => word.style.setProperty('fill', colour, 'important'));
+    found.forEach(([word, key, colour]) => word.style.setProperty(key, colour, 'important'));
   }
 
   /* the name a screen reader says; the text itself is under "View as text" */
@@ -414,7 +476,9 @@
 
   async function show(block) {
     const source = block.querySelector('code').textContent;
-    if (source.length > MAX_TEXT || FORMULA.test(source) || !(await window.mermaid.parse(source, { suppressErrors: true }))) return;
+    if (source.length > MAX_TEXT || (FORMULA.test(source) && !window.MathMLElement)) return;
+    const found = await window.mermaid.parse(source, { suppressErrors: true });
+    if (!found || (found.diagramType === 'mindmap' && source.split('\n').length > MAX_MINDMAP)) return;
     const figure = document.createElement('figure');
     figure.className = 'diagram';
     figure.innerHTML = '<div class="dg-draw"></div><div class="dg-foot"><details><summary>View as text</summary></details>'
@@ -473,7 +537,7 @@
   }
 
   const script = document.createElement('script');
-  script.src = `${assets}mermaid.tiny.js`;
+  script.src = `${assets}mermaid.min.js`;
   script.addEventListener('load', () => {
     later(async () => {
       await Promise.all(['14.5px', '600 14.5px'].map((size) => document.fonts.load(`${size} ${token('--font')}`))).catch(() => {});
@@ -481,7 +545,6 @@
     });
     blocks.forEach((block) => later(() => show(block)));
     new MutationObserver(() => {
-      later(initialize);
       for (const entry of figures) {
         later(async () => {
           entry.figure.querySelector('.td')?.remove();

@@ -13,8 +13,11 @@ src/agents_atlas/render/licenses/ and are copied to assets/licenses/ of every si
 A site with a Mermaid diagram also includes, with their licence texts (the files of
 assets/licenses/ that start with `mermaid`):
 
-- Mermaid 12.4.1 (https://github.com/mermaid-js/mermaid), MIT License, as the small build the
-  project publishes (npm package @mermaid-js/tiny), unmodified. Its layered layout is ported from
-  Pele (MIT License).
+- Mermaid 12.4.1 (https://github.com/mermaid-js/mermaid), MIT License, as the build the project
+  publishes (mermaid.min.js of the npm package mermaid), unmodified. Its layered layout is ported
+  from Pele (MIT License).
 - The libraries inside that file, listed with their versions in mermaid-bundled.txt: under the MIT,
-  ISC, BSD-3-Clause and Apache-2.0 licenses (DOMPurify is taken under Apache-2.0).
+  ISC, BSD-3-Clause, Apache-2.0 and EPL-2.0 licenses (DOMPurify is taken under Apache-2.0).
+- One of them, elkjs 0.12.0, is under the Eclipse Public License 2.0. Its source code is at
+  https://github.com/kieler/elkjs and, for the Eclipse Layout Kernel it is compiled from,
+  https://github.com/eclipse-elk/elk. Agents Atlas does not modify it.

@@ -15,7 +15,7 @@ RENDER = Path(__file__).parents[2] / "src/agents_atlas/render"
 
 # The file of the Mermaid release that is shipped; CONTRIBUTING.md says how to change both.
 MERMAID_VERSION = "12.4.1"
-MERMAID_SHA256 = "b600fd4cc8927eb4f8f0b2883bfcd864d3575a983d07a44e243c949bdd3ea27f"
+MERMAID_SHA256 = "9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820"
 
 FLOW = """```mermaid
 flowchart LR
@@ -26,9 +26,109 @@ flowchart LR
 ```
 """
 # What only the full build of Mermaid draws.
-MINDMAP = "```mermaid\nmindmap\n  root((Sweep))\n```\n"
-MATH = '```mermaid\nflowchart LR\n  A["$$x^2$$"] --> B\n```\n'
+NEW = r"""```mermaid
+mindmap
+  root((Sweep))
+    Read
+    Save
+    Sort
+    Send
+```
+
+```mermaid
+architecture-beta
+  group shop(cloud)[Shop]
+  service api(server)[Service] in shop
+  service db(database)[Orders] in shop
+  service mail(logos:mailer)[Mailer] in shop
+  api:R --> L:db
+  api:B --> T:mail
+```
+
+```mermaid
+flowchart LR
+  A["$$\frac{a}{b}$$"] -->|"$$x^2$$"| B[Plain]
+  B --> H[Serve it warm]
+  class H highlight
+  style B fill:#000080
+  subgraph s [Dark title]
+    C["$$c$$"]
+  end
+  style s fill:#000080
+```
+
+```mermaid
+sequenceDiagram
+  A->>B: $$x^2$$
+```
+
+```mermaid
+flowchart-elk LR
+  A[Read the list] --> B[Choose a source] --> C[Save the source] --> D[Read it again tomorrow]
+  D --> E[Count what is new] --> F[Tell the owner]
+```
+"""
+# What the new kinds add to try: settings, markup in labels and commands of KaTeX that link or load.
+ATTACK = r"""```mermaid
+%%{init: {"layout": "elk", "htmlLabels": true, "legacyMathML": true, "forceLegacyMathML": true, "dompurifyConfig": {"ADD_TAGS": ["img"]}}}%%
+mindmap
+  root((r))
+    a["<img src=http://127.0.0.1:9/m.png onerror=window.PWN=1>"]
+```
+
+```mermaid
+architecture-beta
+  service a "<img src=http://127.0.0.1:9/a.png onerror=window.PWN=1><video poster=http://127.0.0.1:9/v.png></video>"[x]
+```
+
+```mermaid
+flowchart LR
+  A["$$\href{javascript:window.PWN=1}{a} \url{http://127.0.0.1:9/u} \includegraphics{http://127.0.0.1:9/k.png} \htmlClass{skip}{b} \htmlData{x=1}{c}$$"]
+  B["<img src=http://127.0.0.1:9/b.png><form><input type=image src=http://127.0.0.1:9/f.png></form><a href='https://example.org/no'>go</a>"]
+  C["<div class='skip' style='position:fixed !important;top:0'>over</div>"]
+  D["<table background=http://127.0.0.1:9/t.png><tr><td>t</td></tr></table><span data-copy='curl example.org'>Click me</span>"]
+  A --> B --> C --> D
+```
+
+```mermaid
+---
+config:
+  layout: elk
+  legacyMathML: true
+---
+flowchart LR
+  A["$$a$$"] --> B
+```
+
+```mermaid
+%%{init: {"securityLevel": "loose", "htmlLabels": true, "secure": [], "themeCSS": "svg{outline:red solid 9px}", "elk": {"mergeEdges": true}}}%%
+flowchart-elk LR
+  A["<img src=http://127.0.0.1:9/e.png onerror=window.PWN=1>"] --> B[link] --> C[strong]
+  A --> C
+  click A href "javascript:window.PWN=1"
+  click B href "https://example.com/ok"
+  class C highlight
+```
+
+```mermaid
+stateDiagram-v2
+  A --> B
+```
+
+```mermaid
+sequenceDiagram
+  A->>B: $%%{x}%%$x$$ <form><input><button>b</button><select></select><textarea></textarea></form>
+```
+
+```mermaid
+eventmodeling
+
+tf 01 ui Cart { a: <form><input><button>Sign in</button></form> }
+```
+"""
 BROKEN = "```mermaid\nflowchart LR\n  A[Open --> ((B\n```\n"
+HUGE = "```mermaid\nflowchart LR\n" + "  a --> b\n" * 6000 + "```\n"
+DENSE = "```mermaid\nmindmap\n  root((r))\n" + "    leaf\n" * 250 + "```\n"
 # Nothing listens on port 9: what matters is that the browser is never asked to load from it.
 HOSTILE = """```mermaid
 %%{init: {"securityLevel": "loose", "htmlLabels": true, "secure": [], "themeCSS": "svg{outline:red solid 9px}"}}%%
@@ -100,10 +200,17 @@ gitGraph
   commit
 ```
 """
+TAGS = '```mermaid\nflowchart LR\n  A["Use the <form> or <button>Save</button> or <img> tag"] --> B\n```\n'
+GRAPH = " LR\n  A --> B{x}\n  B --> C --> D\n  B --> E --> D\n  A --> D\n```\n"
+ELK = f"```mermaid\nflowchart{GRAPH}\n```mermaid\nflowchart-elk{GRAPH}"
 WIKI = {
     "Look.md": f"# Look\n\n{LOOK}",
-    "Home.md": f"# Home\n\n{FLOW}\n{BROKEN}\n{HOSTILE}\n{MINDMAP}\n{MATH}",
+    "Home.md": f"# Home\n\n{FLOW}\n{BROKEN}\n{HOSTILE}\n{HUGE}\n{DENSE}",
+    "New.md": f"# New\n\n{NEW}",
+    "Attack.md": f"# Attack\n\n{ATTACK}",
     "Plain.md": "# Plain\n\nText.\n",
+    "Tags.md": f"# Tags\n\n{TAGS}",
+    "Elk.md": f"# Elk\n\n{ELK}",
 }
 
 # Stands in for what tells site.js that a diagram is near: headless Chrome may draw no frame,
@@ -232,10 +339,100 @@ for (let i = 0; i < 40 && document.querySelector('.dg-draw svg').id === before; 
 out.redrawn = document.querySelector('.dg-draw svg').id !== before;
 """
 
+NEW_SCRIPT = """
+for (let i = 0; i < 70 && document.querySelectorAll('figure.diagram').length < 5; i += 1) await wait(100);
+await wait(300);
+const look = () => {
+  const [mind, plan, formula, sequence] = [...document.querySelectorAll('figure.diagram .dg-draw svg.lr')];
+  const probe = document.body.appendChild(document.createElement('i'));
+  const token = (name) => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color; };
+  const style = (svg, selector) => { const e = svg.querySelector(selector); if (!e) throw selector; return getComputedStyle(e); };
+  return [
+    style(mind, '.section-root circle').fill === token('--accent'),
+    style(mind, '.section-root text').fill === token('--on-accent'),
+    style(mind, '.mindmap-node:not(.section-root) path').fill === token('--bg'),
+    style(mind, '.mindmap-node:not(.section-root) text').fill === token('--text'),
+    style(plan, '.architecture-groups .node-bkg').stroke === token('--strong'),
+    style(plan, '.architecture-service text').fill === token('--text'),
+    style(plan, '.edge').stroke === token('--wire'),
+    style(plan, '.architecture-service svg rect').fill === token('--muted'),
+    style(formula, '.node foreignObject math').color === token('--text'),
+    !!sequence.querySelector('foreignObject math'),
+    /* on a box its author made navy, the words of a label of HTML are light in both themes */
+    getComputedStyle([...formula.querySelectorAll('.node foreignObject span')]
+      .find((s) => s.textContent === 'Plain')).color.match(/\\d+/g).every((v) => v > 200),
+    /* the muted title of the light theme would be lost on navy; that of the dark one is not */
+    getComputedStyle(formula.querySelector('.cluster-label foreignObject span')).color
+      .match(/\\d+/g).every((v) => v > 150),
+    getComputedStyle([...formula.querySelectorAll('.node foreignObject span')]
+      .find((s) => s.textContent === 'Plain')).fontWeight === '400',
+  ];
+};
+out.figures = document.querySelectorAll('figure.diagram').length;
+/* a strong label of HTML is not cut off by the box it was measured for */
+const strong = document.querySelector('.dg-draw .node.dg-strong foreignObject');
+const words = document.createRange();
+words.selectNodeContents(strong);
+const inside = words.getBoundingClientRect();
+const room = strong.getBoundingClientRect();
+out.whole = inside.width <= room.width + 0.5 && inside.height <= room.height + 0.5;
+out.down = !![...document.querySelectorAll('figure.diagram')][4].querySelector('.dg-draw > svg.td');
+const all = [...document.querySelectorAll('.dg-draw svg')];
+const line = document.querySelector('.dg-draw .messageLine0');
+out.clear = line.getBoundingClientRect().top - line.previousElementSibling.getBoundingClientRect().bottom >= 3;
+out.math = [...document.querySelectorAll('.dg-draw math')].length;
+out.unknown = [...all[1].querySelectorAll('text')].some((e) => e.textContent === '?');
+out.formulaText = all[2].textContent.includes('$$');
+out.look = look();
+/* branches on every side of the root, not the rows of a layered drawing */
+const rows = [...all[0].querySelectorAll('.mindmap-node')].map((n) => n.getBoundingClientRect().top);
+out.radial = Math.min(...rows) < rows[0] && Math.max(...rows) > rows[0];
+document.querySelector('[data-theme-btn]').click();
+await wait(1500);
+out.other = look();
+out.wide = document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+out.blocked = window.blocked;
+"""
+
+ATTACK_SCRIPT = """
+for (let i = 0; i < 70 && document.querySelectorAll('figure.diagram').length < 8; i += 1) await wait(100);
+await wait(500);
+const all = [...document.querySelectorAll('.dg-draw svg, .dg-draw svg *')];
+out.figures = document.querySelectorAll('figure.diagram').length;
+out.code = [...document.querySelectorAll('.md > .code code')].map((c) => c.textContent.split('\\n')[0]);
+out.forbidden = all.filter((e) => ['script', 'img', 'image', 'iframe', 'video', 'form', 'input', 'button', 'textarea', 'select'].includes(e.localName)).length;
+out.linked = all.flatMap((e) => [...e.attributes].filter((a) => ['href', 'src', 'poster'].includes(a.localName) && !a.value.startsWith('#'))
+  .map((a) => a.value));
+out.over = [...document.querySelectorAll('.dg-draw foreignObject *')].some((e) => getComputedStyle(e).position !== 'static');
+out.classes = !!document.querySelector('.dg-draw math .skip, .dg-draw math[data-x], .dg-draw math [data-x]');
+out.blocked = window.blocked;
+out.pwn = window.PWN || 0;
+const elk = [...document.querySelectorAll('figure.diagram')]
+  .find((f) => f.querySelector('details code').textContent.includes('flowchart-elk'));
+out.elk = [
+  getComputedStyle(elk.querySelector('.dg-draw svg')).outlineStyle,
+  [...elk.querySelectorAll('.dg-draw a')].map((a) => a.getAttribute('href') || a.getAttribute('xlink:href')).filter(Boolean),
+  !!elk.querySelector('.node.dg-strong'),
+  elk.querySelector('marker.dg-open-tip path').getAttribute('d'),
+];
+/* the layout each source would be drawn with */
+const layouts = new Set();
+for (const code of document.querySelectorAll('figure.diagram details code')) {
+  await window.mermaid.parse(code.textContent);
+  layouts.add(window.mermaid.mermaidAPI.getConfig().layout);
+}
+out.layouts = [...layouts].sort();
+/* a click in a label is not a click on a button of the site */
+const span = [...document.querySelectorAll('.dg-draw foreignObject span')].find((s) => s.textContent === 'Click me');
+span.click();
+await wait(300);
+out.copy = [!!document.querySelector('.dg-draw [data-copy]'), span.textContent];
+"""
+
 
 class VendoredMermaidTests(unittest.TestCase):
     def test_the_shipped_file_is_the_recorded_release_unchanged(self):
-        data = (RENDER / "static/vendor/mermaid.tiny.js").read_bytes()
+        data = (RENDER / "static/vendor/mermaid.min.js").read_bytes()
 
         self.assertEqual(hashlib.sha256(data).hexdigest(), MERMAID_SHA256)
         self.assertIn(f'"{MERMAID_VERSION}"'.encode(), data)
@@ -258,7 +455,7 @@ class DiagramSiteTests(SiteCase):
     def test_a_site_with_a_diagram_ships_mermaid_and_its_licences(self):
         site = self.site_of(WIKI)
 
-        for name in ("mermaid.tiny.js", "diagrams.js", "diagrams.css", "licenses/mermaid.txt"):
+        for name in ("mermaid.min.js", "diagrams.js", "diagrams.css", "licenses/mermaid.txt"):
             self.assertTrue((site / "assets" / name).is_file(), name)
         self.assertIn("assets/diagrams.css", "".join(read_page(site, "index.html").hrefs()))
 
@@ -275,7 +472,7 @@ class DiagramSiteTests(SiteCase):
 
         page = next(site.rglob("taste.html")).read_text(encoding="utf-8")
         self.assertIn("data-diagram", page)
-        self.assertTrue((site / "assets/mermaid.tiny.js").is_file())
+        self.assertTrue((site / "assets/mermaid.min.js").is_file())
 
     def test_the_bodies_of_skills_keep_the_diagram_as_code(self):
         files = {**FULL_FILES, "cafe/skills/taste/SKILL.md": "---\nname: taste\n---\n\n" + FLOW}
@@ -319,7 +516,7 @@ class DiagramBrowserTests(unittest.TestCase):
                 self.assertEqual((out["figures"], out["ways"]), (2, [way]))
                 self.assertEqual(
                     [code.split("\n")[0] for code in out["broken"]],
-                    ["flowchart LR", "mindmap", "flowchart LR"],
+                    ["flowchart LR", "flowchart LR", "mindmap"],
                 )
                 self.assertTrue(out["text"] and out["strong"] and out["wide"] and out["unique"])
                 self.assertTrue(out["policy"] and out["redrawn"])
@@ -330,6 +527,81 @@ class DiagramBrowserTests(unittest.TestCase):
                 if way == "lr":
                     self.assertEqual((out["open"], out["back"], out["refit"]), (True, True, [True]))
                     self.assertEqual(out["focus"], "summary")
+
+    def test_a_page_without_a_diagram_loads_no_mermaid(self):
+        script = """
+        await wait(500);
+        out.scripts = [...document.scripts].filter((s) => /mermaid|diagrams/.test(s.src)).length;
+        """
+
+        out = run_page(CHROME, self.site / "guides/Plain.html", script, NEAR)
+
+        self.assertEqual(out, {"scripts": 0})
+
+    def test_mind_maps_architecture_and_formulas_are_drawn_in_both_themes(self):
+        for theme, width in (("light", 1400), ("dark", 500)):
+            with self.subTest(theme=theme):
+                first = f"localStorage.setItem('agents-atlas-theme', '{theme}')"
+
+                out = run_page(
+                    CHROME, self.site / "guides/New.html", NEW_SCRIPT, NEAR, first, width=width
+                )
+
+                self.assertNotIn("error", out)
+                self.assertEqual((out["figures"], out["formulaText"]), (5, False))
+                self.assertEqual(out["down"], width == 500)
+                self.assertGreaterEqual(out["math"], 3)
+                self.assertEqual((out["look"], out["other"]), ([True] * 13, [True] * 13))
+                self.assertEqual((out["unknown"], out["wide"], out["blocked"]), (True, True, []))
+                self.assertTrue(out["radial"] and out["clear"] and out["whole"])
+
+    def test_the_new_kinds_load_link_and_turn_on_nothing(self):
+        out = run_page(CHROME, self.site / "guides/Attack.html", ATTACK_SCRIPT, NEAR)
+
+        self.assertNotIn("error", out)
+        self.assertEqual((out["figures"], out["code"]), (8, []))
+        self.assertEqual(
+            (out["pwn"], out["forbidden"], out["linked"]), (0, 0, ["https://example.com/ok"])
+        )
+        self.assertEqual((out["over"], out["classes"], out["blocked"]), (False, False, []))
+        self.assertEqual(out["elk"], ["none", ["https://example.com/ok"], True, "M2 1L8 5L2 9"])
+        self.assertEqual(out["layouts"], ["dagre"])
+        self.assertEqual(out["copy"], [False, "Click me"])
+
+    def test_a_formula_stays_as_code_where_the_browser_has_no_mathml(self):
+        script = """
+        await wait(1500);
+        out.code = [...document.querySelectorAll('.md > .code code')].map((c) => c.textContent.split('\\n')[0]);
+        """
+
+        out = run_page(
+            CHROME, self.site / "guides/New.html", script, NEAR, "delete window.MathMLElement"
+        )
+
+        self.assertEqual(out["code"], ["flowchart LR", "sequenceDiagram"])
+
+    def test_a_tag_written_in_a_label_stays_as_text_where_labels_are_not_html(self):
+        script = """
+        for (let i = 0; i < 70 && !document.querySelector('figure.diagram'); i += 1) await wait(100);
+        out.text = document.querySelector('.dg-draw .node').textContent;
+        """
+
+        out = run_page(CHROME, self.site / "guides/Tags.html", script, NEAR)
+
+        for tag in ("<form>", "<button>", "<img>"):
+            self.assertIn(tag, out["text"])
+
+    def test_flowchart_elk_is_drawn_with_the_layout_of_the_site(self):
+        script = """
+        for (let i = 0; i < 70 && document.querySelectorAll('figure.diagram').length < 2; i += 1) await wait(100);
+        out.lines = [...document.querySelectorAll('.dg-draw > svg.lr')]
+          .map((s) => [...s.querySelectorAll('.flowchart-link')].map((p) => p.getAttribute('d')).join());
+        """
+
+        out = run_page(CHROME, self.site / "guides/Elk.html", script, NEAR)
+
+        plain, elk = out["lines"]
+        self.assertEqual(elk, plain)
 
     def test_a_text_on_its_own_colour_is_left_alone_in_both_themes(self):
         for theme in ("light", "dark"):

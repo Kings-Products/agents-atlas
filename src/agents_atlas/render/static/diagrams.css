@@ -8,6 +8,8 @@
 .dg-draw { padding: 16px 12px 8px; }
 .dg-draw svg, .dg-full svg { display: block; margin-inline: auto; font-family: var(--font); }
 .dg-draw svg { width: 100%; height: auto; }
+/* a label of HTML, drawn for a formula, stays in its box whatever classes and styles it has */
+.dg-draw foreignObject *, .dg-full foreignObject * { position: static !important; }
 .dg-foot { position: relative; padding: 0 12px 4px; font-size: var(--t-small); color: var(--muted); }
 .dg-foot summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; text-decoration: underline; text-decoration-color: var(--under); text-underline-offset: .2em; }
 .dg-foot summary:hover, .dg-open:hover { color: var(--text); }
