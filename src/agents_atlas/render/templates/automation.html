@@ -1,6 +1,5 @@
 {% extends shell.layout %}
 {% from "partials/macros.html" import crumbs, ai_line %}
-{% from "partials/cardgraph.html" import drawing, listing %}
 
 {% block main %}
 <div class="automation-page">
@@ -11,7 +10,7 @@
 {% endif %}
 </header>
 <section id="graph"><h2 class="sr">Graph</h2>
-{{ drawing(page.graph) }}
+{{ page.graph.drawing }}
 </section>
 {% if page.used_by.rows %}
 <section id="used-by"><h2>Used by</h2>
@@ -19,7 +18,7 @@
 </section>
 {% endif %}
 <section id="cards"><h2>Cards</h2>
-{{ listing(page.graph) }}
+{{ page.graph.listing }}
 </section>
 </div>
 {% endblock %}

@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Sequence
+from urllib.parse import quote
 
 from . import _markdown
 from ._config import COMMAND_NAME, CommandRule
@@ -48,7 +49,7 @@ def _command(rule: CommandRule, name: str, number: int, excerpt: str) -> Command
     folder = rule.folders.get(name)
     url = f"https://github.com/{rule.repository}"
     if folder:
-        url = f"{url}/tree/HEAD/{folder}"
+        url = f"{url}/tree/HEAD/{quote(folder)}"
     return Command(f"{rule.prefix} {name}", rule.repository, folder, url, number, excerpt)
 
 

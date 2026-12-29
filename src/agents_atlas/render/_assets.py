@@ -4,6 +4,9 @@ import re
 from importlib.resources import files
 from pathlib import Path
 
+from yaml2flow import script as graph_script
+from yaml2flow import stylesheet as graph_stylesheet
+
 from .._config import HostTheme
 from ._links import ASSETS_DIR
 from ._options import OptionsError, Style
@@ -107,13 +110,18 @@ def write_assets(
         *((DIAGRAMS_CSS,) if diagrams else ()),
         *((CARDGRAPH_CSS, AUTOMATIONS_CSS) if automations else ()),
     )
+    # The graph of cards is drawn by yaml2flow, which brings its own sheet and script.
+    library = (
+        {CARDGRAPH_CSS: graph_stylesheet(), CARDGRAPH_JS: graph_script()} if automations else {}
+    )
+    for name, text in library.items():
+        _write_text(target / name, text)
     for name in (SITE_CSS, *extra, SITE_JS, FLOW_JS, FAVICON):
-        (target / name).write_bytes(static.joinpath(name).read_bytes())
+        if name not in library:
+            (target / name).write_bytes(static.joinpath(name).read_bytes())
     if diagrams:
         (target / DIAGRAMS_JS).write_bytes(static.joinpath(DIAGRAMS_JS).read_bytes())
         (target / MERMAID_JS).write_bytes(static.joinpath("vendor", MERMAID_JS).read_bytes())
-    if automations:
-        (target / CARDGRAPH_JS).write_bytes(static.joinpath(CARDGRAPH_JS).read_bytes())
     for folder, source in (
         (FONTS_DIR, static.joinpath(FONTS_DIR)),
         (LICENSES_DIR, package.joinpath(LICENSES_DIR)),

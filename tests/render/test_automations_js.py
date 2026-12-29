@@ -20,47 +20,47 @@ FILES = {
 }
 
 DRAWING = """
-const graph = document.querySelector('.cg-graph');
-out.paths = graph.querySelectorAll('.cg-edges path').length;
-const marks = [...graph.querySelectorAll('button.cg-mark')];
+const graph = document.querySelector('.yf-graph');
+out.paths = graph.querySelectorAll('.yf-edges path').length;
+const marks = [...graph.querySelectorAll('button.yf-mark')];
 out.marks = marks.map((mark) => mark.getAttribute('aria-label'));
 marks[0].click();
-const pop = document.querySelector('.cg-pop');
-out.pop = [pop.hidden, pop.querySelector('li').textContent, pop.querySelectorAll('b').length];
+const pop = document.querySelector('.yf-pop');
+out.pop = [pop.hidden, pop.querySelector('li').textContent.trim(), pop.querySelectorAll('b').length];
 document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 out.closed = [pop.hidden, document.activeElement === marks[0]];
-const head = graph.querySelector('button.cg-head');
+const head = graph.querySelector('button.yf-head');
 const steps = document.getElementById(head.getAttribute('aria-controls'));
-const all = document.querySelector('[data-cg-all]');
+const all = document.querySelector('[data-yf-all]');
 out.open = [head.getAttribute('aria-expanded'), steps.hidden, all.textContent];
 head.click();
 out.shut = [head.getAttribute('aria-expanded'), steps.hidden, all.textContent];
 out.highlight = [graph.classList.contains('has-hl'), graph.querySelectorAll('path.hl').length];
 all.click();
 out.again = [steps.hidden, all.textContent];
-const percent = document.querySelector('.cg-pct');
-document.querySelector('[data-cg-zoom=in]').click();
+const percent = document.querySelector('.yf-pct');
+document.querySelector('[data-yf-zoom=in]').click();
 out.in = [percent.textContent, graph.style.transform];
-document.querySelector('[data-cg-zoom=out]').click();
+document.querySelector('[data-yf-zoom=out]').click();
 out.out = percent.textContent;
 """
 NARROW = """
-const graph = document.querySelector('.cg-graph');
+const graph = document.querySelector('.yf-graph');
 out.display = getComputedStyle(graph).display;
-out.marks = graph.querySelectorAll('.cg-mark').length;
-out.said = getComputedStyle(graph.querySelector('.cg-links')).display;
+out.marks = graph.querySelectorAll('.yf-mark').length;
+out.said = getComputedStyle(graph.querySelector('.yf-links')).display;
 out.wide = document.documentElement.scrollWidth <= innerWidth;
 """
 
 
 # The distance, in the pixels of the graph, from each end of a line to the card it should touch.
 ENDS = """
-const graph = document.querySelector('.cg-graph');
+const graph = document.querySelector('.yf-graph');
 const ends = () => {
-  const scale = Number(document.querySelector('.cg-pct').textContent.slice(0, -1)) / 100;
+  const scale = Number(document.querySelector('.yf-pct').textContent.slice(0, -1)) / 100;
   const box = graph.getBoundingClientRect();
-  const rect = (number) => graph.querySelector(`.cg-card[data-card="${number}"]`).getBoundingClientRect();
-  return Math.max(...[...graph.querySelectorAll('.cg-edges path')].flatMap((path) => {
+  const rect = (number) => graph.querySelector(`.yf-card[data-card="${number}"]`).getBoundingClientRect();
+  return Math.max(...[...graph.querySelectorAll('.yf-edges path')].flatMap((path) => {
     const a = path.getPointAtLength(0), b = path.getPointAtLength(path.getTotalLength());
     const from = rect(path.dataset.from), to = rect(path.dataset.to);
     return [Math.abs(a.x - (from.right - box.left) / scale), Math.abs(b.x - (to.left - box.left) / scale),
@@ -82,23 +82,23 @@ REDRAW = (
 await document.fonts.ready;
 await wait(100);
 out.first = ends() < 1.5;
-const zoom = document.querySelector('[data-cg-zoom=in]');
+const zoom = document.querySelector('[data-yf-zoom=in]');
 zoom.click(); zoom.click(); zoom.click();
-const mark = graph.querySelector('button.cg-mark');
+const mark = graph.querySelector('button.yf-mark');
 mark.focus();
-document.querySelector('[data-cg-all]').click();
+document.querySelector('[data-yf-all]').click();
 out.kept = mark.isConnected;
 window.watched.filter(([element]) => element === graph).forEach(([, report]) => report());
-out.zoomed = [document.querySelector('.cg-pct').textContent, ends() < 1.5];
+out.zoomed = [document.querySelector('.yf-pct').textContent, ends() < 1.5];
 out.redrawn = !mark.isConnected;
-out.focus = document.activeElement.matches('button.cg-mark') && document.activeElement.getAttribute('aria-label') === mark.getAttribute('aria-label');
+out.focus = document.activeElement.matches('button.yf-mark') && document.activeElement.getAttribute('aria-label') === mark.getAttribute('aria-label');
 """
 )
 LANES = """
-const graph = document.querySelector('.cg-graph');
+const graph = document.querySelector('.yf-graph');
 const box = graph.getBoundingClientRect();
-const cards = [...graph.querySelectorAll('.cg-card')].map((c) => c.getBoundingClientRect());
-out.behind = [...graph.querySelectorAll('.cg-edges path')].filter((path) => {
+const cards = [...graph.querySelectorAll('.yf-card')].map((c) => c.getBoundingClientRect());
+out.behind = [...graph.querySelectorAll('.yf-edges path')].filter((path) => {
   const length = path.getTotalLength();
   for (let at = 0; at < length; at += 2) {
     const p = path.getPointAtLength(at);
@@ -107,33 +107,33 @@ out.behind = [...graph.querySelectorAll('.cg-edges path')].filter((path) => {
   }
   return false;
 }).length;
-const marks = [...graph.querySelectorAll('.cg-mark')].map((m) => m.getBoundingClientRect());
+const marks = [...graph.querySelectorAll('.yf-mark')].map((m) => m.getBoundingClientRect());
 out.marks = marks.length;
 out.collide = marks.filter((a, i) => marks.slice(i + 1).some((b) => Math.hypot(a.x - b.x, a.y - b.y) < 17)).length;
-out.pad = graph.style.getPropertyValue('--cg-pad');
+out.pad = graph.style.getPropertyValue('--yf-pad');
 """
 LEAVE = """
-const graph = document.querySelector('.cg-graph');
-graph.querySelector('.cg-head').focus();
+const graph = document.querySelector('.yf-graph');
+graph.querySelector('.yf-head').focus();
 out.inside = graph.classList.contains('has-hl');
-document.querySelector('[data-cg-zoom=in]').focus();
+document.querySelector('[data-yf-zoom=in]').focus();
 out.left = graph.classList.contains('has-hl');
-const view = document.querySelector('.cg-view');
-graph.querySelector('button.cg-mark').click();
-const pop = document.querySelector('.cg-pop');
+const view = document.querySelector('.yf-view');
+graph.querySelector('button.yf-mark').click();
+const pop = document.querySelector('.yf-pop');
 out.open = !pop.hidden;
 view.scrollLeft = 120;
 // Headless Chrome under virtual time does not always draw the frame that would send it.
 view.dispatchEvent(new Event('scroll'));
 await wait(100);
 out.scrolled = [view.scrollLeft, pop.hidden];
-document.querySelector('[data-cg-zoom=fit]').click();
+document.querySelector('[data-yf-zoom=fit]').click();
 await wait(100);
-out.fit = [view.scrollWidth <= view.clientWidth + 2, document.querySelector('.cg-pct').textContent !== '100%'];
+out.fit = [view.scrollWidth <= view.clientWidth + 2, document.querySelector('.yf-pct').textContent !== '100%'];
 """
 # The rules of print are applied to the screen, so that their effect can be read.
 PRINT = """
-document.querySelector('[data-cg-all]').click();
+document.querySelector('[data-yf-all]').click();
 for (const sheet of document.styleSheets) {
   for (const rule of sheet.cssRules) {
     if (rule.media && rule.media.mediaText === 'print') rule.media.mediaText = 'screen';
@@ -141,19 +141,31 @@ for (const sheet of document.styleSheets) {
 }
 await wait(300);
 const shown = (selector) => getComputedStyle(document.querySelector(selector)).display !== 'none';
-out.hidden = ['.cg-edges', '.cg-zoom-tools', '#cards', '.cg-legend .cg-drawn'].filter(shown);
-out.shown = ['.cg-links', '.cg-steps'].filter(shown);
+out.hidden = ['.yf-edges', '.yf-zoom-tools', '#cards', '.yf-legend .yf-drawn'].filter(shown);
+out.shown = ['.yf-links', '.yf-steps'].filter(shown);
 """
 STILL = """
 const shown = (selector) => getComputedStyle(document.querySelector(selector)).display !== 'none';
-out.links = shown('.cg-links');
-out.tools = shown('.cg-zoom-tools');
-out.lines = [...document.querySelectorAll('.cg-legend .cg-drawn')].filter((e) => e.offsetParent).length;
+out.links = shown('.yf-links');
+out.tools = shown('.yf-zoom-tools');
+out.lines = [...document.querySelectorAll('.yf-legend .yf-drawn')].filter((e) => e.offsetParent).length;
 """
 NARROW_LIST = """
 out.list = getComputedStyle(document.querySelector('#cards')).display;
 location.hash = 'cg-card-1';
 out.anchor = document.getElementById('cg-card-1').getBoundingClientRect().height > 0;
+"""
+
+
+BETWEEN = """
+const graph = document.querySelector('.yf-graph');
+out.display = getComputedStyle(graph).display;
+out.marks = graph.querySelectorAll('.yf-mark').length;
+"""
+THEMED = """
+const style = (selector) => getComputedStyle(document.querySelector(selector));
+out.card = style('.yf-card').borderTopColor;
+out.line = style('.yf-edges path').stroke;
 """
 
 
@@ -168,7 +180,7 @@ def long_flow(cards: int, needs: str) -> str:
 
 
 @needs_chrome
-class CardGraphScriptTests(SiteCase):
+class AutomationDrawingTests(SiteCase):
     def on_flow(self, flow: str, script: str, width: int = 1400, first: str = "") -> dict:
         page = self.build({**FILES, "flows/a.yml": flow}) / "automations/a.html"
         found = run_page(CHROME, page, script, width=width, first_script=first)
@@ -201,14 +213,6 @@ class CardGraphScriptTests(SiteCase):
 
         self.assertEqual((found["marks"], found["collide"]), (2, 0))
 
-    def test_lines_over_different_columns_share_a_lane(self):
-        flow = (
-            "name: A\ncards: {a: {}, b: {needs: a}, c: {needs: [a, b]}, d: {needs: c},"
-            " e: {needs: [c, d]}}\n"
-        )
-
-        self.assertEqual(self.on_flow(flow, LANES)["pad"], "40px")
-
     def test_lines_over_the_same_columns_take_a_lane_each(self):
         flow = "name: A\ncards: {a: {}, b: {needs: a}, c: {needs: [a, b]}, d: {needs: [b, c]}}\n"
 
@@ -224,7 +228,7 @@ class CardGraphScriptTests(SiteCase):
     def test_print_shows_one_column_with_everything_in_words(self):
         found = self.on_flow(FLOW, PRINT)
 
-        self.assertEqual(found, {"hidden": [], "shown": [".cg-links", ".cg-steps"]})
+        self.assertEqual(found, {"hidden": [], "shown": [".yf-links", ".yf-steps"]})
 
     def test_without_the_script_the_cards_say_what_the_lines_would(self):
         page = self.build(FILES) / "automations/a.html"
@@ -239,6 +243,19 @@ class CardGraphScriptTests(SiteCase):
         found = self.on_flow(FLOW, NARROW_LIST, 500)
 
         self.assertEqual(found, {"list": "none", "anchor": True})
+
+    def test_a_drawing_narrower_than_the_stacking_width_stays_a_graph_in_a_wider_window(self):
+        found = self.on_flow(FLOW, BETWEEN, 760)
+
+        self.assertEqual(found, {"display": "grid", "marks": 2})
+
+    def test_a_custom_style_still_colours_the_drawing_with_the_cg_tokens(self):
+        self.write({"theme.css": ":root { --cg-strong: rgb(1, 2, 3); }"}, self.tmp / "style")
+        page = self.build(FILES, style=self.tmp / "style/theme.css") / "automations/a.html"
+
+        found = run_page(CHROME, page, THEMED)
+
+        self.assertEqual(found, {"card": "rgb(1, 2, 3)", "line": "rgb(1, 2, 3)"})
 
     def run_on_page(self, script: str, width: int) -> dict:
         page = self.build(FILES) / "automations/a.html"

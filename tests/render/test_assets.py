@@ -160,6 +160,15 @@ class HostedAssetsTests(unittest.TestCase):
             self.assertNotRegex(self.read(name), r"@media \((max|min)-width", name)
         self.assertIn("@container agents-atlas (max-width: 599px)", self.read("site.css"))
 
+    def test_a_stacked_drawing_with_nothing_below_keeps_its_space_only_in_a_host_page(self):
+        self.write(automations=True)
+
+        self.assertRegex(
+            self.read("automations.css"),
+            r"@container agents-atlas \(max-width: 559px\) \{\s*"
+            r"\.agents-atlas \.automation-page > #graph:has\(\+ #cards\) \{ margin-bottom:",
+        )
+
     def test_every_script_receives_the_document_of_the_container(self):
         self.write(diagrams=True, automations=True)
 
