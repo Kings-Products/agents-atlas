@@ -7,9 +7,10 @@ In the data, a `Markup` field of a template is a string of Markdown; any other t
 
 from collections.abc import Iterable
 
+from yaml2flow import Detail, Part
+
 from ..model import ItemRef, Plugin
 from ._automations import AutomationPage, AutomationsPage, Uses, grouped
-from ._cardgraph import Detail, Part
 from ._context import SiteContext
 from ._flow import FlowPage, Graph, Row, Said, ScriptNode, SkillFlow
 from ._format import (
@@ -523,14 +524,13 @@ def automation_page(page: AutomationPage) -> str:
     if page.used_by.rows:
         parts += ["## Used by", _uses(page.used_by)]
     parts.append("## Cards")
-    for node in page.graph.nodes:
-        card = node.card
+    for card, links in page.cards:
         parts.append(f"### {plain(card.title)}")
         if card.description:
             parts.append(paragraph(card.description))
         if card.tags:
             parts.append(f"Marks: {', '.join(tag.text for tag in card.tags)}.")
-        facts = [item("- ", _detail(detail)) for detail in (*node.links, *card.details)]
+        facts = [item("- ", _detail(detail)) for detail in (*links, *card.details)]
         parts.append("\n".join(facts))
         steps = []
         for number, step in enumerate(card.steps, 1):

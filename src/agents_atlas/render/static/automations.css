@@ -1,9 +1,29 @@
-/* What only a site with automations needs beside the graph of cards. */
+/* What only a site with automations needs beside the graph of cards, and the theme of that graph,
+   which yaml2flow draws (--yf-* properties and yf-* classes). A --style file may override them. */
 :root { --automation: #0a6c76; }
 [data-theme="dark"] { --automation: #4fc1cb; }
 .ref.automation, .i-automation { color: var(--automation); }
 .automation-page { max-width: 1480px; margin-inline: auto; }
-.automation-page > section > .cg { margin-top: 0; }
+.automation-page > section > .yf { margin-top: 0; }
+:root { --cg-strong: #7c8794; --cg-edge: #c5cbd2; --cg-hl: #0a6c76; --cg-glow: #9ff0e4; }
+[data-theme="dark"] { --cg-strong: #7c8794; --cg-edge: #3b424a; --cg-hl: #4fc1cb; --cg-glow: #0f4a50; }
+:root {
+  --yf-bg: var(--bg); --yf-panel: var(--panel); --yf-raised: var(--raised); --yf-hover: var(--hover);
+  --yf-line: var(--line); --yf-border: var(--strong); --yf-pop-border: var(--strong);
+  --yf-strong: var(--cg-strong); --yf-edge: var(--cg-edge); --yf-hl: var(--cg-hl); --yf-glow: var(--cg-glow);
+  --yf-text: var(--text); --yf-soft: var(--soft); --yf-muted: var(--muted); --yf-focus: var(--accent);
+  --yf-font: var(--font); --yf-mono: var(--mono);
+  --yf-t-small: var(--t-small); --yf-t-ui: var(--t-ui); --yf-t-body: var(--t-body);
+  --yf-s1: var(--s1); --yf-s2: var(--s2); --yf-s3: var(--s3); --yf-s4: var(--s4); --yf-s5: var(--s5);
+  --yf-r: var(--r); --yf-measure: var(--measure);
+}
+.automation-page :is(.yf, .yf-list) { overflow-wrap: inherit; }
+.automation-page :is(.yf-details, .yf-facts, .yf-sub) strong, .automation-page button.yf-btn { font-weight: var(--w-strong); }
+.automation-page :is(.yf-pop, .yf-list) h3 { font-weight: var(--w-head); }
+/* yaml2flow stacks the cards by the width of the drawing; here the width of the page decides, so
+   above it the drawing is not a query container */
+.automation-page .yf { container-type: normal; }
+@media (max-width: 720px) { .automation-page .yf { container-type: inline-size; } }
 .auto-group { margin: var(--s4) 0 var(--s2); font-size: var(--t-ui); color: var(--soft); }
 .uses { list-style: none; display: grid; gap: var(--s2); padding: 0; overflow-wrap: anywhere; }
 .uses li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
@@ -15,3 +35,5 @@ nav[aria-label="Automations"] .tree + .label { margin-top: var(--s4); }
 /* stacked, the cards of the drawing already hold everything the list says */
 @media (max-width: 720px) { .automation-page > #cards { display: none; } }
 @media print { .automation-page > #cards { display: none; } }
+/* in a host page with nothing below it, the stacked drawing keeps the space of its last card */
+@media (max-width: 720px) { .agents-atlas .automation-page > #graph:has(+ #cards) { margin-bottom: var(--s3); } }

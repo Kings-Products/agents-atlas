@@ -20,6 +20,13 @@ class CommandTests(unittest.TestCase):
             ],
         )
 
+    def test_the_folder_of_a_command_is_percent_encoded_in_its_address(self):
+        rule = CommandRule("kit", "acme/tools", {"disk": "My Scripts/Disk"})
+
+        found = find_commands("Run `kit disk`.", [rule])
+
+        self.assertEqual(found[0].url, "https://github.com/acme/tools/tree/HEAD/My%20Scripts/Disk")
+
     def test_an_ignored_command_is_not_listed(self):
         rule = CommandRule("kit", "acme/tools", {}, frozenset({"help"}))
 

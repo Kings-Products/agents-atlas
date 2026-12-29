@@ -4,8 +4,9 @@ import posixpath
 from dataclasses import dataclass
 from urllib.parse import quote, unquote, urlsplit
 
+from yaml2flow import Card, Detail, Edge, Flow, Part, Rendered, Step, Tag, render
+
 from ..model import Automation, AutomationCard, AutomationStep, ItemRef, Model, Problem
-from ._cardgraph import Card, CardGraph, Detail, Edge, Part, Step, Tag, build_card_graph
 from ._context import SiteContext
 from ._format import subject
 from ._links import AUTOMATIONS_PATH, PageLinks, github_url
@@ -23,6 +24,9 @@ class AutomationsPage:
     lead: str
     groups: list[GuideGroup]
 
+
+_PREFIX = "cg"
+"""Starts the ids of the drawing; the anchors of the cards are part of the site's addresses."""
 
 _MAX_USES = 50
 """Rows of a list of who points here; a file of aliases can ask for thousands."""
@@ -66,7 +70,9 @@ class AutomationPage:
     description: str | None
     trigger: tuple[str, ...]
     used_by: Uses
-    graph: CardGraph
+    graph: Rendered
+    cards: list[tuple[Card, list[Detail]]]
+    """Each card with what it needs, receives and passes on, in words, for the Markdown copy."""
 
 
 def grouped(model: Model) -> list[tuple[str, list[Automation]]]:
@@ -129,7 +135,7 @@ def _use(
     step: str | None,
 ) -> Use:
     href = links.automation(automation.id)
-    anchor = "" if links.markdown else f"#cg-card-{number}"
+    anchor = "" if links.markdown else f"#{_PREFIX}-card-{number}"
     return Use(automation.name, href, f"{href}{anchor}", card.name, step)
 
 
@@ -154,14 +160,36 @@ def build_automation_page(
         for card in automation.cards
         for other in card.needs
     ]
+    titles = {card.key: card.title for card in cards}
     return AutomationPage(
         name=automation.name,
         crumbs=[Crumb("Automations", links.to(AUTOMATIONS_PATH)), Crumb(automation.name)],
         description=automation.description,
         trigger=automation.trigger,
         used_by=_used_by(ctx, links, automation),
-        graph=build_card_graph(cards, edges),
+        graph=render(Flow(tuple(cards), tuple(edges)), prefix=_PREFIX),
+        cards=[(card, _links(card.key, edges, titles)) for card in cards],
     )
+
+
+def _links(key: str, edges: list[Edge], titles: dict[str, str]) -> list[Detail]:
+    """What a card needs, receives and passes on, in the words of the list of the drawing."""
+    incoming = [edge for edge in edges if edge.target == key]
+    found = []
+    if incoming:
+        needs = ", ".join(titles[edge.source] for edge in incoming)
+        found.append(Detail("Needs", (Part(needs),)))
+    found += [
+        Detail(f"Receives from {titles[edge.source]}", (Part(", ".join(edge.values)),))
+        for edge in incoming
+        if edge.values
+    ]
+    found += [
+        Detail(f"Passes to {titles[edge.target]}", (Part(", ".join(edge.values)),))
+        for edge in edges
+        if edge.source == key and edge.values
+    ]
+    return found
 
 
 def check_guides(model: Model, guides: Guides | None, hosted: bool = False) -> None:

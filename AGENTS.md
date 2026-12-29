@@ -38,8 +38,7 @@ Inside `render/`:
 | `_context.py` | Indexes of the model shared by every page: items, callers, services, code span lookup |
 | `_links.py` | Page paths (collision free), relative links and GitHub addresses |
 | `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, command, skill and agent pages, guides, Icons, and what surrounds every page |
-| `_automations.py` | The index and pages of Automations, their block of Home and the guide links |
-| `_cardgraph.py` | The graph of cards: layout, legend and the data of its edges; knows nothing of automations. Its markup, script and sheet are `templates/partials/cardgraph.html` and `static/cardgraph.{js,css}` |
+| `_automations.py` | The index and pages of Automations, their block of Home and the guide links; the graph of cards of each page is drawn by the library `yaml2flow` |
 | `_wiki.py` | Reads the guides folder and its `_Sidebar.md` |
 | `_images.py` | The images of the guides, copied into the site |
 | `_icon.py` | Reads the icon of the config and turns it into a `data:` URI |
@@ -229,8 +228,9 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
   `needs` that closes a cycle is cut.
 - A site without automations has nothing of them: `cardgraph.*` and `automations.css` are written
   only with them, and the JSON leaves the key out.
-- `_cardgraph.py` and its template, script and sheet take cards, steps, tags and edges. Nothing of
-  automations, skills or YAML goes there.
+- The graph of cards is `yaml2flow`: `cardgraph.css` and `cardgraph.js` are its sheet and script, and
+  `static/automations.css` is its theme. Its ids take the prefix `cg`, which the anchors of the cards
+  depend on. A change to the drawing itself belongs in the library.
 
 ## Drawings
 

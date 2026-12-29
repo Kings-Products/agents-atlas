@@ -93,27 +93,29 @@ class PageTests(AutomationSiteCase):
     def test_the_drawing_has_a_column_per_depth_and_the_values_of_its_edges(self):
         page = read_page(self.site_with_guides(), PAGE)
 
-        drawn = [(e.attrs["data-col"], e.attrs["data-needs"]) for e in page.find("article")]
-        source = (self.site_with_guides() / PAGE).read_text(encoding="utf-8")
-        data = source.split('class="cg-data">')[1].split("</script>")[0]
+        drawn = [(e.attrs["id"], e.attrs["data-col"]) for e in page.find("article")]
+        lines = [e.attrs for e in page.find("template", "yf-edge")]
 
-        self.assertEqual(drawn, [("0", ""), ("1", "0")])
-        self.assertEqual(json.loads(data), [{"from": 0, "to": 1, "values": ["roles to apply for"]}])
+        self.assertEqual(drawn, [("cg-card-0", "0"), ("cg-card-1", "1")])
+        self.assertEqual(
+            [(line["data-from"], line["data-to"], line["data-label"]) for line in lines],
+            [("0", "1", "Sweep passes to Apply: roles to apply for")],
+        )
 
     def test_the_list_holds_every_card_without_the_script(self):
         page = read_page(self.site_with_guides(), PAGE)
 
-        listed = page.find("ol", "cg-list")[0]
+        listed = page.find("ol", "yf-list")[0]
 
         self.assertEqual(listed.text.count("Passes to Apply"), 1)
         self.assertEqual(listed.text.count("Needs:"), 1)
-        self.assertEqual([e for e in page.find("ol", "cg-steps") if "hidden" in e.attrs], [])
+        self.assertEqual([e for e in page.find("ol", "yf-steps") if "hidden" in e.attrs], [])
 
     def test_the_legend_names_only_the_marks_used(self):
         files = {**FILES, "flows/sweep.yml": "name: A\ncards: {a: {}, b: {needs: a}}\n"}
 
         site = self.build(files)
-        legend = read_page(site, PAGE).find("ul", "cg-legend")[0]
+        legend = read_page(site, PAGE).find("ul", "yf-legend")[0]
 
         self.assertEqual(" ".join(legend.text.split()), "comes after")
 
@@ -135,6 +137,7 @@ class PageTests(AutomationSiteCase):
         page = (site / "automations/sweep.md").read_text(encoding="utf-8")
 
         self.assertIn("- Passes to Apply: roles to apply for", page)
+        self.assertIn("- Needs: Sweep\n- Receives from Sweep: roles to apply for\n", page)
         self.assertIn("1. Read (uses [`read`](../skills/read.md))", page)
         self.assertIn("[Profile, The queue](../guides/Profile.md)", page)
         self.assertIn("automations/sweep.md", (site / "llms.txt").read_text(encoding="utf-8"))
@@ -243,7 +246,7 @@ class CompositionTests(AutomationSiteCase):
     def test_a_step_links_to_its_automation(self):
         page = read_page(self.build(COMPOSED), "automations/caller.html")
 
-        steps = [e.text for e in page.find("li", "cg-step")]
+        steps = [e.text for e in page.find("li", "yf-step")]
 
         self.assertIn("Automation: Shared", " ".join(steps[0].split()))
         self.assertIn("shared.html", page.hrefs())
