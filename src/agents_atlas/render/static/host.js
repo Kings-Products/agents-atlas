@@ -49,11 +49,12 @@ window.agentsAtlas = ((page) => {
 
   /* Without a policy of its own, a diagram that could load something stays as code. The test is
      on the whole text: a brace inside a label does not tell where an `@{ }` ends, and CSS reads
-     `u\rl(` as `url(`. */
+     `u\rl(` as `url(`. The properties and details of a participant may name a picture. */
   root.querySelectorAll('[data-diagram]').forEach((block) => {
     const text = block.textContent;
-    if (/(url|image|image-set)\s*\(|@import|<img/i.test(text.replace(/\\/g, '')) || /\\[0-9a-f]/i.test(text)
-      || (text.includes('@{') && /img|\\/i.test(text))) block.removeAttribute('data-diagram');
+    if (/(url|image-set)\s*\(|@import|<img/i.test(text.replace(/\\/g, '')) || /\\[0-9a-f]/i.test(text)
+      || (text.includes('@{') && /img|\\/i.test(text))
+      || (/sequenceDiagram/i.test(text) && /properties|details/i.test(text))) block.removeAttribute('data-diagram');
   });
   root.classList.add('js');
 

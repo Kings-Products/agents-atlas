@@ -894,6 +894,36 @@ flowchart LR
 ```
 
 ```mermaid
+sequenceDiagram
+  %% properties
+  participant A
+  properties A: {"icon": "http://127.0.0.1:9/d.png"}
+  A->>A: x
+```
+
+```mermaid
+sequenceDiagram
+  %% encoded
+  participant A
+  properties A: {"icon": "\u0068ttp:\u002f\u002f127.0.0.1:9/e.png"}
+  A->>A: x
+```
+
+```mermaid
+sequenceDiagram
+  %% elsewhere
+  participant A
+  details A: another-element
+  A->>A: x
+```
+
+```mermaid
+sequenceDiagram
+  %% sequence
+  A->>B: Build image (docker)
+```
+
+```mermaid
 flowchart LR
   %% harmless
   A@{ shape: rect, label: "ok" }
@@ -973,7 +1003,7 @@ class HostedPageBrowserTests(unittest.TestCase):
     def test_a_diagram_that_could_load_something_stays_as_code(self):
         out = self.run_hosted("guides/Draw.html", HOSTED)
 
-        self.assertEqual((out["diagrams"], out["policies"]), (["harmless"], 0))
+        self.assertEqual((out["diagrams"], out["policies"]), (["sequence", "harmless"], 0))
 
     def test_the_slash_key_stays_the_hosts_where_there_is_no_search_box(self):
         out = self.run_hosted("plugins/bar.html", HOSTED)
