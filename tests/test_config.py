@@ -211,3 +211,26 @@ class ItemFolderListTests(unittest.TestCase):
         ):
             with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
                 parse_config(text, "c")
+
+
+class HostKeyTests(unittest.TestCase):
+    def test_the_templates_the_current_class_and_the_theme_are_read(self):
+        config = parse_config(
+            "host: {group: '<b>{items}</b>', item: '<a href=\"{href}\">{label}</a>',"
+            " current: active, theme: dark}",
+            "c",
+        )
+
+        self.assertEqual(config.host.group, "<b>{items}</b>")
+        self.assertEqual((config.host.current, config.host.theme), ("active", "dark"))
+
+    def test_a_bad_value_is_refused(self):
+        for text, message in (
+            ("host: {nope: 1}", "nope"),
+            ("host: {current: [a]}", "host.current must be a text"),
+            ("host: {group: '<ul></ul>'}", "host.group must hold {items}"),
+            ("host: {item: '<a>{label}</a>'}", "host.item must hold {href} and {label}"),
+            ("host: {theme: blue}", "host.theme must be one of auto, light, dark"),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ConfigError, message):
+                parse_config(text, "c")

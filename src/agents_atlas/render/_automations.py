@@ -1,6 +1,8 @@
 """The pages of Automations, the block of Home, and each automation as a graph of cards."""
 
+import posixpath
 from dataclasses import dataclass
+from urllib.parse import quote, unquote, urlsplit
 
 from ..model import Automation, AutomationCard, AutomationStep, ItemRef, Model, Problem
 from ._cardgraph import Card, CardGraph, Detail, Edge, Part, Step, Tag, build_card_graph
@@ -162,12 +164,18 @@ def build_automation_page(
     )
 
 
-def check_guides(model: Model, guides: Guides | None) -> None:
-    """Report, in the model, the `optional.guide` of a card that no guide or section answers."""
+def check_guides(model: Model, guides: Guides | None, hosted: bool = False) -> None:
+    """Report, in the model, the `optional.guide` of a card that no guide or section answers.
+
+    Args:
+        model: The read repository.
+        guides: The guides of the site, or None when none are configured.
+        hosted: Whether the pages go inside a site, whose pages an address may name.
+    """
     for automation in model.automations:
         for card in automation.cards:
             wanted = card.optional.guide if card.optional else None
-            if not wanted:
+            if not wanted or (hosted and guides is None and _is_address(wanted)):
                 continue
             name, _, section = wanted.partition("#")
             guide = _guide(guides, name)
@@ -196,8 +204,53 @@ def _anchor(guide: Guide, prefix: str, section: str) -> str | None:
     return None
 
 
+def _is_address(wanted: str) -> bool:
+    """Whether a value is the address of a page: of the web, or a path no page name can be.
+
+    The text comes from the repository, so nothing but `http` and `https` may have a scheme. A
+    relative path holds no `:`, which would read as a scheme once `./` and `..` are resolved, and
+    no address starts with `//` without naming its scheme.
+    """
+    if any(char <= " " or char in "\\\x7f" for char in wanted):
+        return False
+    try:
+        parts = urlsplit(wanted)
+    except ValueError:
+        return False
+    if parts.scheme or parts.netloc:
+        return parts.scheme in ("http", "https") and bool(parts.netloc)
+    if wanted.startswith("//") or (":" in parts.path and not parts.path.startswith("/")):
+        return False
+    return "/" in parts.path or parts.path.endswith(".html")
+
+
+def _address_part(ctx: SiteContext, links: PageLinks, address: str) -> Part:
+    """A link to a page outside the reference, named after the address.
+
+    A relative path is seen from the folder of the host page, as a link written in that page.
+    """
+    parts = urlsplit(address)
+    names = [name for name in parts.path.split("/") if name not in ("", ".", "..", "index.html")]
+    name = unquote(names[-1]).removesuffix(".html") if names else parts.netloc or address
+    words = [name, unquote(parts.fragment)] if parts.fragment else [name]
+    text = ", ".join(word.replace("-", " ").replace("_", " ") for word in words if word)
+    if parts.scheme or parts.path.startswith("/"):
+        return Part(text, address)
+    path = posixpath.normpath(posixpath.join(quote(ctx.host_folder), parts.path))
+    if parts.path.endswith("/") or posixpath.basename(parts.path) in (".", ".."):
+        path += "/"
+    query = f"?{parts.query}" if parts.query else ""
+    fragment = f"#{parts.fragment}" if parts.fragment else ""
+    return Part(text, f"{links.root}{path}{query}{fragment}" or "./")
+
+
 def _guide_part(ctx: SiteContext, links: PageLinks, wanted: str) -> Part:
-    """The link to a page of the guides; the words of the file when there is no such page."""
+    """The link to a page of the guides; the words of the file when there is no such page.
+
+    Without guides, a page inside a host site may name one of that site's pages by its address.
+    """
+    if ctx.host_folder is not None and ctx.options.guides is None and _is_address(wanted):
+        return _address_part(ctx, links, wanted)
     name, _, section = wanted.partition("#")
     guide = _guide(ctx.documents, name)
     if guide is None:

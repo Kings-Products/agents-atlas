@@ -1,9 +1,10 @@
 """Options of a site build."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
+from .._config import HostConfig
 from ._icon import Icon
 from ._wiki import Guides
 
@@ -33,6 +34,9 @@ class SiteOptions:
         guides: Hand-written pages that become part of the site.
         icon: Image that replaces the icon of the product.
         llms: Whether every page is also published as Markdown, with `llms.txt`.
+        host_page: A built page of an existing site, used as the template of every page; the
+            sidebar and the theme button are then left to that site.
+        host: How the pages fit into that site.
     """
 
     style: str | Path = Style.DEFAULT
@@ -41,3 +45,5 @@ class SiteOptions:
     guides: Guides | None = None
     icon: Icon | None = None
     llms: bool = True
+    host_page: Path | None = None
+    host: HostConfig = field(default_factory=HostConfig)

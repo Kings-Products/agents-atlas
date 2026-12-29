@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import __version__
-from ._config import ConfigError, is_repository_name
+from ._config import Config, ConfigError, is_repository_name
 from ._discovery import RepositoryError
 from .model import Model
 from .reader import read_config, read_repository
@@ -86,6 +86,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="folder of Markdown guides; wins over guides.path of the config file",
     )
+    build.add_argument(
+        "--host-page",
+        type=Path,
+        metavar="PAGE.html",
+        help="built page of your own site, holding <!-- agents-atlas:content -->, to use as the "
+        "template of every page",
+    )
     return parser
 
 
@@ -127,17 +134,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _usage_error(f"{args.repo} is not a folder")
     try:
         model = read_repository(args.repo, args.repository, args.config, dict(args.plugin_path))
-        guides, icon, llms = None, None, True
+        guides, icon, config = None, None, Config()
         if args.command == "build":
             guides = load_guides(args.repo, args.config, args.guides, model.plugins)
-            check_guides(model, guides)
+            check_guides(model, guides, hosted=args.host_page is not None)
             icon = load_icon(args.repo, args.config)
-            llms = read_config(args.repo, args.config).llms
+            config = read_config(args.repo, args.config)
     except (ConfigError, RepositoryError) as error:
         return _usage_error(str(error))
     if args.command == "inspect":
         return _inspect(model, args)
-    return _build(model, guides, icon, llms, args)
+    return _build(model, guides, icon, config, args)
 
 
 def _inspect(model: Model, args: argparse.Namespace) -> int:
@@ -147,7 +154,11 @@ def _inspect(model: Model, args: argparse.Namespace) -> int:
 
 
 def _build(
-    model: Model, guides: Guides | None, icon: Icon | None, llms: bool, args: argparse.Namespace
+    model: Model,
+    guides: Guides | None,
+    icon: Icon | None,
+    config: Config,
+    args: argparse.Namespace,
 ) -> int:
     """Write the site of the repository and report what could not be read."""
     options = SiteOptions(
@@ -156,9 +167,12 @@ def _build(
         base_url=args.base_url,
         guides=guides,
         icon=icon,
-        llms=llms,
+        llms=config.llms,
+        host_page=args.host_page,
+        host=config.host,
     )
     copies = [path for _, path in args.plugin_path]
+    notes: list[str] = []
     try:
         written = build_site(
             model,
@@ -167,12 +181,15 @@ def _build(
             folder_name=args.repo.resolve().name,
             source_roots=[args.repo, *copies],
             read_files=[args.config] if args.config else [],
+            notes=notes,
         )
     except OptionsError as error:
         return _usage_error(str(error))
     except OSError as error:
         print(f"agents-atlas: cannot write {args.output}: {error}", file=sys.stderr)
         return WRITE_ERROR_EXIT_CODE
+    for note in notes:
+        print(f"agents-atlas: {note}", file=sys.stderr)
     for problem in model.problems:
         where = f"{problem.plugin}: {problem.path}" if problem.plugin else problem.path
         print(f"agents-atlas: {where}: {problem.reason}", file=sys.stderr)

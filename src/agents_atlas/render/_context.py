@@ -61,6 +61,8 @@ class SiteContext:
     anchors: dict[str, str] = field(default_factory=dict)
     """The id of the section of each attached page, by page name."""
     images: GuideImages | None = None
+    host_folder: str | None = None
+    """The way from the output folder to the folder of the host page; None without a host page."""
     guide_anchors: dict[str, frozenset[str]] = field(default_factory=dict)
     heading_cache: dict[ItemRef, frozenset[str]] = field(default_factory=dict)
     source_cache: dict[tuple[str | None, str | None], dict[str, ItemRef]] = field(

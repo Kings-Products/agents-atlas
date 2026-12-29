@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends shell.layout %}
 {% from "partials/macros.html" import icon, ref, copy, day, model, source, ai_line %}
 {% from "partials/guides.html" import cards %}
 
@@ -19,6 +19,9 @@
 <li>{{ icon(total.kind) }}<strong>{{ total.number }}</strong> {{ total.label }}</li>
 {% endfor %}
 </ul>{% endif %}</header>
+{% if shell.hosted %}
+<div class="search" role="search"><label class="field">{{ icon('search') }}<span class="sr">Search everything</span><input type="search" data-search placeholder="Search everything" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"></label><ul class="hits" id="hits" role="listbox" aria-label="Results" hidden></ul></div>
+{% endif %}
 {% if page.install %}
 <div class="install"><p class="label">Add the {{ page.marketplace }} marketplace</p>{{ copy(page.install) }}</div>
 {% endif %}
