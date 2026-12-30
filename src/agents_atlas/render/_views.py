@@ -193,6 +193,8 @@ class Shell:
     data_script: str
     script: str
     flow_script: str
+    map_script: str
+    """The script of the drawings, for the pages that have one."""
     home: str
     flow: str
     icons: str

@@ -6,7 +6,7 @@ from jinja2 import Environment
 from markupsafe import Markup, escape
 
 from ..model import ItemRef, Plugin
-from ._assets import FAVICON, FLOW_JS, SITE_JS
+from ._assets import CARDGRAPH_JS, FAVICON, FLOW_JS, SITE_JS
 from ._automations import grouped
 from ._context import SiteContext
 from ._format import contents, folder_groups, folder_noun, installable
@@ -119,6 +119,7 @@ def build_shell(
         data_script=links.asset(DATA_JS),
         script=links.asset(SITE_JS),
         flow_script=links.asset(FLOW_JS),
+        map_script=links.asset(CARDGRAPH_JS),
         home=links.to(INDEX_PATH),
         flow=links.to(FLOW_PATH),
         icons=links.to(ICONS_PATH),

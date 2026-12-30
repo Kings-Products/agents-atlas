@@ -1,4 +1,5 @@
 import json
+import re
 
 from agents_atlas.render._hook_flow import MAX_COLUMN
 from helpers import PLUGIN, manifest, skill
@@ -25,7 +26,7 @@ class HookFlowTests(SiteCase):
 
         counted = [self.nodes(page, kind) for kind in ("moment", "hook", "script")]
         self.assertEqual(counted, [2, 2, 1])
-        self.assertEqual(len(page.find("g", "wire")), 4)
+        self.assertEqual(len(page.find("g", "yf-wire")), 4)
 
     def test_a_hook_with_no_script_still_has_a_path(self):
         value = {"Stop": [{"hooks": [{"type": "prompt", "prompt": "Ask the grinder."}]}]}
@@ -33,7 +34,7 @@ class HookFlowTests(SiteCase):
         page = self.flow(files(value))
 
         self.assertIn("A prompt to a model", page.text())
-        self.assertEqual(len(page.find("g", "wire")), 2)
+        self.assertEqual(len(page.find("g", "yf-wire")), 2)
 
     def test_hooks_have_a_block_of_their_own_beside_the_items(self):
         page = self.flow(files({"Stop": on("a.py")}, **{"skills/brew/SKILL.md": skill()}))
@@ -65,4 +66,36 @@ class HookFlowTests(SiteCase):
         page = self.flow(files({"Stop": on(*commands)}))
 
         self.assertIn("only listed", page.text())
-        self.assertEqual(page.find("g", "wire"), [])
+        self.assertEqual(page.find("g", "yf-wire"), [])
+
+    def test_each_line_opens_the_entry_of_the_whole_hook(self):
+        page = self.flow(files({"Stop": on("a.py"), "SessionStart": on("b.py")}))
+
+        drawn = [wire.attrs.get("data-said") for wire in page.find("g", "yf-wire")]
+        listed = [entry.attrs["id"] for entry in page.find("div", cls="said-body")]
+
+        self.assertEqual(sorted(drawn), sorted(listed * 2))
+
+    def test_the_columns_leave_the_sentences_of_moments_more_room(self):
+        site = self.build(files({"Stop": on("a.py")}))
+
+        html = (site / "flow.html").read_text(encoding="utf-8")
+
+        self.assertEqual(
+            re.findall(
+                r'data-column="[\w-]+" style="--yf-left:([\d.]+)%;--yf-width:([\d.]+)%', html
+            ),
+            [("2.991", "30.0"), ("40.561", "24.299"), ("72.617", "24.393")],
+        )
+
+    def test_a_script_is_written_as_code_and_words_as_plain_text(self):
+        prompt = {"type": "prompt", "prompt": "Ask the grinder."}
+        value = {"Stop": on("a.py"), "SessionStart": [{"hooks": [prompt]}]}
+
+        html = (self.build(files(value)) / "flow.html").read_text(encoding="utf-8")
+
+        script, words = html.split('<li class="yf-node script')[1:]
+        self.assertIn("<code>a.py</code>", script)
+        self.assertNotIn("plain", script.split('"')[0])
+        self.assertIn("plain", words.split('"')[0])
+        self.assertNotIn("<code>", words.split("</li>")[0].split("</ul>")[0])

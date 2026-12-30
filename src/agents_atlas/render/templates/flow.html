@@ -3,7 +3,8 @@
 {% from "partials/graph.html" import graph, legend, views %}
 {% from "partials/hooks.html" import graph as hook_graph %}
 
-{% block scripts %}<script src="{{ shell.flow_script }}"></script>{% endblock %}
+{% block scripts %}{% if page.drawn %}<script src="{{ shell.map_script }}"></script>
+{% endif %}<script src="{{ shell.flow_script }}"></script>{% endblock %}
 
 {% block body_attributes %}{% if page.mentions_shown %} class="flow-mentions"{% endif %}{% endblock %}
 

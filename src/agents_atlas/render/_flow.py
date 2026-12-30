@@ -1,19 +1,20 @@
 """The drawings of who calls whom: the Flow page, the Map of a plugin and the Flow of a skill.
 
 A drawing has one column per kind of node: scripts of other repositories, skills and agents; slash
-commands start the work as skills do, so they share the column of the skills, before them. All
-positions are computed here; `static/flow.js` repeats the vertical part when files are opened or
-nodes are filtered out, so the two must stay alike. The same relations are also listed, which is
-what small screens show.
+commands start the work as skills do, so they share the column of the skills, before them. This says
+which boxes and lines there are and in what order; `_drawing` draws them. The same relations are
+also listed, which is what small screens show.
 """
 
 from collections import Counter
 from dataclasses import dataclass
 
 from markupsafe import Markup
+from yaml2flow import Map, MapColumn, MapItem, MapLabels, MapLink, Part, Strength, TrustedLink
 
 from ..model import Agent, Command, ItemKind, ItemRef, Plugin, Relation, Skill
 from ._context import Item, SiteContext
+from ._drawing import draw
 from ._format import (
     at_line,
     counted,
@@ -25,13 +26,6 @@ from ._format import (
     relative_to_plugin,
     step_label,
 )
-from ._geometry import BOTTOM as _BOTTOM
-from ._geometry import HEAD as _HEAD
-from ._geometry import LINE as _LINE
-from ._geometry import TOP as _TOP
-from ._geometry import Wire
-from ._geometry import stack as _stack
-from ._geometry import wrapped as _wrapped
 from ._hook_flow import HookGraph, hook_graph
 from ._links import PageLinks, github_url
 from ._text import source_of, summary_of, texts_for
@@ -46,10 +40,6 @@ from ._views import (
     ref,
 )
 
-WIDTH = 1070
-"""Width the horizontal positions refer to; the page scales them to the room it has."""
-SMALLEST = 900
-"""The drawing is laid out as above in no less room than this."""
 MAX_COLUMN = 60
 MAX_LINES = 250
 """A block with a longer column or more lines is only listed: its drawing could not be followed."""
@@ -62,27 +52,6 @@ FEW_CALLS = 5
 and mentions between items: a drawing of the calls alone would look empty."""
 
 _SCRIPTS, _SKILLS, _AGENTS = "scripts", "skills", "agents"
-# Left edge and width of each column, without and with a column of scripts.
-_PLACES = {
-    False: {_SKILLS: (72, 260), _AGENTS: (738, 260)},
-    True: {_SCRIPTS: (20, 256), _SKILLS: (427, 236), _AGENTS: (814, 236)},
-}
-# The same where the room is narrower than the smallest drawing above: less space between columns.
-# The nodes stay wide enough for the heights computed below.
-NARROW = 730
-_NARROW_PLACES = {
-    False: {_SKILLS: (24, 260), _AGENTS: (446, 260)},
-    True: {_SCRIPTS: (12, 200), _SKILLS: (265, 200), _AGENTS: (518, 200)},
-}
-# A drawing of agents only has its one column at the left, so that the lines between them, which
-# leave it to the right, have the rest of the width to stay apart.
-_LONE = {_AGENTS: (72, 260)}
-_NARROW_LONE = {_AGENTS: (24, 260)}
-_LONE_BULGE = 600
-# Characters of a name that surely fit in one line of a node, at the narrowest drawing.
-_CHARS = {False: 21, True: 20}
-_FILES = 27
-_FOREIGN = 24
 _VERBS = {"calls": "calls", "mentions": "only mentions", "script": "runs"}
 
 
@@ -93,46 +62,6 @@ class ScriptNode:
     command: str
     repository: str
     url: str
-
-
-@dataclass(frozen=True, slots=True)
-class Node:
-    """A box of a drawing."""
-
-    index: int
-    kind: str
-    ref: Ref | None
-    script: ScriptNode | None
-    owner: str | None
-    """The plugin of an item drawn outside its own block."""
-    files: list[tuple[str, str | None]]
-    text: str
-    """What the filter of the page matches."""
-    y: float
-    height: float
-    aside: bool
-    """Only mentioned, from another plugin: drawn only while mentions are shown."""
-    hidden: bool
-    """Aside, on a page that starts with mentions hidden."""
-
-
-@dataclass(frozen=True, slots=True)
-class Column:
-    """The nodes of one kind."""
-
-    kind: str
-    title: str
-    href: str | None
-    left: float
-    width: float
-    """`left` and `width` are percentages of the drawing."""
-    narrow_left: float
-    narrow_width: float
-    widest: float
-    """Pixels of the column in the smallest drawing laid out as usual; narrower, it gets no more."""
-    nodes: list[Node]
-    hidden: bool
-    """The page starts with every node of the column hidden."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,9 +120,11 @@ class Graph:
     """The drawing and the list of one plugin."""
 
     name: str
-    height: float
-    columns: list[Column]
-    wires: list[Wire]
+    drawing: Markup | None
+    kinds: list[str]
+    """The kinds of the columns of the drawing."""
+    has_files: bool
+    """Whether a list of files is on the page, in a row or in a box."""
     rows: list[Row]
     unlinked: list[Row]
     """Items with no call, mention or script, from them or to them: only their names are listed."""
@@ -206,7 +137,7 @@ class Graph:
     @property
     def lineless(self) -> bool:
         """Whether there is no line to draw, so that the plugin is only listed."""
-        return not self.columns and self.too_big is None
+        return self.drawing is None and self.too_big is None
 
     @property
     def unlinked_open(self) -> bool:
@@ -251,6 +182,13 @@ class FlowPage:
     has_views: bool
     """Whether there is a drawing to switch from."""
     note: str | None
+
+    @property
+    def drawn(self) -> bool:
+        """Whether the page has a drawing."""
+        return any(
+            found and found.drawing for block in self.blocks for found in (block.graph, block.hooks)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,12 +246,12 @@ def build_flow_page(ctx: SiteContext, links: PageLinks) -> FlowPage:
         many_plugins=len(blocks) > MAX_PLUGIN_CHIPS,
         mention_count=sum(graph.mention_count for graph in graphs),
         mentions_shown=shown,
-        has_files=any(_shows_files(graph) for graph in graphs),
+        has_files=any(graph.has_files for graph in graphs),
         has_scripts=bool(ctx.scripts),
         has_calls=bool(ctx.items),
         has_hooks=bool(hooks),
         has_own_scripts=any(row.run.kind == "script" for g in hooks for _, row, _ in g.rows),
-        has_views=any(not graph.lineless for graph in graphs) or any(g.columns for g in hooks),
+        has_views=any(not graph.lineless for graph in graphs) or any(g.drawing for g in hooks),
         note=note,
     )
 
@@ -385,12 +323,6 @@ def _starts_with_mentions(ctx: SiteContext, sources: list[ItemRef]) -> bool:
         calls += len(ctx.calls(source))
         mentions += len(ctx.mentions(source))
     return calls * FEW_CALLS < calls + mentions
-
-
-def _shows_files(graph: Graph) -> bool:
-    """Whether any list of files is on the page, in a row or in a box."""
-    nodes = (node for column in graph.columns for node in column.nodes)
-    return any(row.files for row in graph.rows) or any(node.files for node in nodes)
 
 
 def _linked(ctx: SiteContext, source: ItemRef) -> bool:
@@ -534,109 +466,109 @@ def _graph(ctx: SiteContext, links: PageLinks, plugin: Plugin, prefix: str, show
     for target, row in zip(own, listed, strict=True):
         (rows if _linked(ctx, target) else unlinked).append(row)
     mentions = sum(edge.kind == "mentions" for edge in edges)
+    listing = any(row.files for row in rows)
     if not edges:
-        return Graph(plugin.name, 0, [], [], rows, unlinked, mentions, shown, None)
+        return Graph(plugin.name, None, [], listing, rows, unlinked, mentions, shown, None)
     longest = max(len(keys) for keys in columns.values())
     if longest > MAX_COLUMN or len(edges) > MAX_LINES:
         reason = (
             f"Too big to draw so that it can be read ({plural(longest, 'node')} in one column, "
             f"{plural(len(edges), 'line')}), so it is only listed."
         )
-        return Graph(plugin.name, 0, [], [], rows, unlinked, mentions, shown, reason)
+        return Graph(plugin.name, None, [], listing, rows, unlinked, mentions, shown, reason)
     aside = {target for target in outside if target not in users}
     left_out = set() if shown else aside
-    drawn, height = _columns(ctx, links, plugin, columns, scripts, aside, left_out)
-    wires = _wires(drawn, columns, edges, prefix)
-    return Graph(plugin.name, height, drawn, wires, rows, unlinked, mentions, shown, None)
-
-
-def _lone(columns: dict[str, list[ItemRef | str]]) -> bool:
-    """Whether agents are all there is to draw."""
-    # Only skills and commands run scripts, so this column empty means no script either.
-    return not columns[_SKILLS]
+    # Only skills and commands run scripts, so no skill means no script either.
+    order = [_SCRIPTS] if columns[_SCRIPTS] else []
+    order = [*order, _SKILLS, _AGENTS] if columns[_SKILLS] else [_AGENTS]
+    drawn, keys = _columns(ctx, links, plugin, order, columns, scripts, aside, left_out)
+    drawing = draw(
+        Map(
+            drawn,
+            _links(edges, keys, prefix),
+            plugin.name,
+            labels=MapLabels(opens="{label}: where it is written", dialog="Where it is written"),
+        ),
+        prefix,
+        shown,
+    )
+    kinds = [kind for kind in order if columns[kind]]
+    listing = listing or any(item.files for column in drawn for item in column.items)
+    return Graph(plugin.name, drawing, kinds, listing, rows, unlinked, mentions, shown, None)
 
 
 def _columns(
     ctx: SiteContext,
     links: PageLinks,
     plugin: Plugin,
+    order: list[str],
     columns: dict[str, list[ItemRef | str]],
     scripts: dict[str, ScriptNode],
     aside: set[ItemRef],
     left_out: set[ItemRef],
-) -> tuple[list[Column], float]:
-    """Give every node its height and place."""
-    wide = bool(columns[_SCRIPTS])
-    chars = _CHARS[wide]
-    files = {
-        key: _files(ctx, key)
-        for key in columns[_SKILLS]
-        if isinstance(key, ItemRef) and key.plugin == plugin.name
-    }
-    heights: dict[str, list[float]] = {}
-    for kind, keys in columns.items():
-        heights[kind] = []
-        for key in keys:
-            name = key if isinstance(key, str) else key.name
-            lines = _wrapped(name, chars)
-            foreign = isinstance(key, ItemRef) and key.plugin != plugin.name
-            extra = (_FILES if files.get(key) else 0) + (_FOREIGN if foreign else 0)
-            heights[kind].append(round(_HEAD + _LINE * lines + extra, 1))
-    every, _ = _stack(heights)
-    shown = {
-        kind: [tall for key, tall in zip(keys, heights[kind], strict=True) if key not in left_out]
-        for kind, keys in columns.items()
-    }
-    tops, visible = _stack(shown)
-    drawn, index = [], 0
-    for kind, keys in columns.items():
-        if kind not in _PLACES[wide] or not keys:
-            continue
-        x, width = (_LONE if _lone(columns) else _PLACES[wide])[kind]
-        narrow_x, narrow_width = (_NARROW_LONE if _lone(columns) else _NARROW_PLACES[wide])[kind]
-        places = iter(tops[kind])
-        nodes = []
-        for key, tall, full in zip(keys, heights[kind], every[kind], strict=True):
-            hidden = key in left_out
-            y = full if hidden else next(places)
-            foreign = None
-            if isinstance(key, str):
-                kind_name, link, script = "script", None, scripts[key]
-                words = [key, scripts[key].url.partition("/tree/HEAD/")[2]]
-            else:
-                kind_name, link, script = str(key.kind), ref(ctx, links, key), None
-                foreign = key.plugin if key.plugin != plugin.name else None
-                words = [key.name, *(name for name, _ in files.get(key, []))]
-            nodes.append(
-                Node(
-                    index,
-                    kind_name,
-                    link,
-                    script,
-                    foreign,
-                    files.get(key, []) if isinstance(key, ItemRef) else [],
-                    " ".join(words).lower().strip(),
-                    round(y, 1),
-                    tall,
-                    key in aside,
-                    hidden,
+) -> tuple[tuple[MapColumn, ...], dict[ItemRef | str, str]]:
+    """The boxes of each column, and the key of the box of each item and command."""
+    keys: dict[ItemRef | str, str] = {}
+    drawn = []
+    for kind in order:
+        items = []
+        for target in columns[kind]:
+            keys[target] = str(len(keys))
+            if isinstance(target, str):
+                script = scripts[target]
+                folder = script.url.partition("/tree/HEAD/")[2]
+                items.append(
+                    MapItem(
+                        keys[target],
+                        target,
+                        href=script.url,
+                        icon="script",
+                        after_icon="out",
+                        tooltip=script.repository,
+                        code=True,
+                        classes=("script",),
+                        data={"text": f"{target} {folder}".lower().strip()},
+                    )
+                )
+                continue
+            link = ref(ctx, links, target)
+            foreign = target.plugin != plugin.name
+            files = [] if foreign else _files(ctx, target)
+            data = {"text": " ".join([target.name, *(name for name, _ in files)]).lower()}
+            if target in aside:
+                data["aside"] = ""
+            items.append(
+                MapItem(
+                    keys[target],
+                    link.name,
+                    # A page of this site, under a base that only the operator sets.
+                    href=TrustedLink(link.href),
+                    icon=str(link.kind),
+                    note=f"from {target.plugin}" if foreign else "",
+                    files=tuple(Part(name, href, code=True) for name, href in files),
+                    classes=(str(target.kind),),
+                    hidden=target in left_out,
+                    data=data,
                 )
             )
-            index += 1
-        drawn.append(
-            Column(
-                kind,
-                *_column_title(kind, keys, scripts),
-                left=round(100 * x / WIDTH, 3),
-                width=round(100 * width / WIDTH, 3),
-                narrow_left=round(100 * narrow_x / NARROW, 3),
-                narrow_width=round(100 * narrow_width / NARROW, 3),
-                widest=round(SMALLEST * width / WIDTH, 1),
-                nodes=nodes,
-                hidden=all(node.hidden for node in nodes),
-            )
+        title, href = _column_title(kind, columns[kind], scripts) if items else (kind, None)
+        drawn.append(MapColumn(kind, title, tuple(items), href, "out" if href else None))
+    return tuple(drawn), keys
+
+
+def _links(edges: list[_Edge], keys: dict[ItemRef | str, str], prefix: str) -> tuple[MapLink, ...]:
+    """The lines, each opening its entry in the list."""
+    return tuple(
+        MapLink(
+            keys[edge.source],
+            keys[edge.target],
+            Strength.WEAK if edge.kind == "mentions" else Strength.STRONG,
+            edge.label,
+            edge.places[0].href,
+            f"{prefix}-{number}",
         )
-    return drawn, round(_TOP + visible + _BOTTOM, 1)
+        for number, edge in enumerate(edges)
+    )
 
 
 def _column_title(
@@ -653,97 +585,6 @@ def _column_title(
     if len(repositories) > 1:
         return "Scripts of other repositories", None
     return repositories[0], f"https://github.com/{repositories[0]}"
-
-
-def _wires(
-    drawn: list[Column],
-    columns: dict[str, list[ItemRef | str]],
-    edges: list[_Edge],
-    prefix: str,
-) -> list[Wire]:
-    """Route the lines. Each gets its own point on the side of both nodes it joins."""
-    keys = [key for column in drawn for key in columns[column.kind]]
-    nodes = [node for column in drawn for node in column.nodes]
-    at = {key: number for number, key in enumerate(keys)}
-    wide = bool(columns[_SCRIPTS])
-    lone = _lone(columns)
-    spans = {column.kind: (_LONE if lone else _PLACES[wide])[column.kind] for column in drawn}
-    kind_of = {node.index: column.kind for column in drawn for node in column.nodes}
-    ordered = [
-        (number, edge)
-        for number, edge in enumerate(edges)
-        if edge.source in at and edge.target in at
-    ]
-    ordered.sort(key=lambda pair: pair[1].kind != "mentions")
-    ends: dict[tuple[int, str], list[tuple[float, int, str]]] = {}
-    sides = {}
-    for number, edge in ordered:
-        a, b = at[edge.source], at[edge.target]
-        ka, kb = kind_of[a], kind_of[b]
-        if ka == kb:
-            side_a = side_b = "r" if ka == _AGENTS else "l"
-        else:
-            forward = spans[ka][0] < spans[kb][0]
-            side_a, side_b = ("r", "l") if forward else ("l", "r")
-        sides[number] = side_a, side_b
-        ends.setdefault((a, side_a), []).append((nodes[b].y, number, "a"))
-        ends.setdefault((b, side_b), []).append((nodes[a].y, number, "b"))
-    shift = {}
-    for found in ends.values():
-        gap = min(6, 24 / len(found))
-        for position, (_, number, end) in enumerate(sorted(found)):
-            shift[number, end] = round((position - (len(found) - 1) / 2) * gap, 2)
-    wires = []
-    for number, edge in ordered:
-        a, b = at[edge.source], at[edge.target]
-        side_a, side_b = sides[number]
-        ax, aw = spans[kind_of[a]]
-        bx, bw = spans[kind_of[b]]
-        x1 = ax + aw if side_a == "r" else ax
-        x2 = bx + bw + 3 if side_b == "r" else bx - 3
-        middle = _HEAD / 2 + _LINE / 2
-        y1 = round(nodes[a].y + middle + shift[number, "a"], 1)
-        y2 = round(nodes[b].y + middle + shift[number, "b"], 1)
-        if lone:
-            out = round(min(_LONE_BULGE, 14 + abs(y1 - y2) * 0.8), 1)
-            c1, c2 = x1 + out, x2 + out
-        elif kind_of[a] == kind_of[b]:
-            out = _bulge(kind_of[a], wide, abs(y1 - y2), number)
-            c1, c2 = x1 + out, x2 + out
-        else:
-            half = (x2 - x1) / 2
-            c1, c2 = x1 + half, x2 - half
-        head = -1 if side_b == "r" else 1
-        tip = None
-        if edge.kind != "mentions":
-            tip = f"M{x2 - 6 * head} {y2 - 4:.1f}L{x2} {y2}L{x2 - 6 * head} {y2 + 4:.1f}"
-        wires.append(
-            Wire(
-                ident=f"{prefix}-{number}",
-                kind=edge.kind,
-                source=a,
-                target=b,
-                path=f"M{x1} {y1}C{c1} {y1} {c2} {y2} {x2} {y2}",
-                tip=tip,
-                x=f"{x1} {c1} {c2} {x2} {head}",
-                offsets=f"{shift[number, 'a']} {shift[number, 'b']}",
-                label=edge.label,
-                href=edge.places[0].href,
-                hidden=nodes[a].hidden or nodes[b].hidden,
-            )
-        )
-    return wires
-
-
-def _bulge(kind: str, wide: bool, distance: float, number: int) -> float:
-    """How far a line between two nodes of one column leaves it, to the outside."""
-    if kind == _AGENTS:
-        room = 16 if wide else 66
-        side = 1
-    else:
-        room = 70 if wide or kind == _SKILLS else 16
-        side = -1
-    return side * round(min(room + number % 3 * 2, 14 + distance / 9), 1)
 
 
 def _rows(

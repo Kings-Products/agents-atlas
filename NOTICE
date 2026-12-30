@@ -22,7 +22,7 @@ assets/licenses/ that start with `mermaid`):
   https://github.com/kieler/elkjs and, for the Eclipse Layout Kernel it is compiled from,
   https://github.com/eclipse-elk/elk. Agents Atlas does not modify it.
 
-A site with automations also includes:
+A site with automations or with a drawing of who calls whom or of hooks also includes:
 
 - The style sheet and script of yaml2flow (https://github.com/Kings-Products/yaml2flow), Apache
   License 2.0, by the same author, as assets/cardgraph.css and assets/cardgraph.js.

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from agents_atlas import read_repository
-from agents_atlas.render import build_site
+from agents_atlas.render import SiteOptions, build_site
 from helpers import MARKETPLACE, PLUGIN, RepoCase, agent, manifest, marketplace, skill
 from render.chrome import find_chrome, needs_chrome, run_page
 
@@ -48,14 +48,14 @@ def dense() -> dict[str, str]:
 # Every line is clicked where the pointer would hit it, then opened from the keyboard.
 LINES = """
 document.querySelector('[data-mentions]').click();
-const wires = [...document.querySelectorAll('.wires .wire')];
-const card = () => document.querySelector('.wire-card');
+const wires = [...document.querySelectorAll('.yf-wires .yf-wire')];
+const card = () => document.querySelector('.yf-map-card');
 const entries = () => card().querySelectorAll('.wire-who').length;
 out.total = wires.length;
 out.unreached = [];
 out.keyboard = [];
 for (const wire of wires) {
-  const path = wire.querySelector('.hit');
+  const path = wire.querySelector('.yf-hit');
   const length = path.getTotalLength();
   let reached = false;
   for (let i = 1; i < 40 && !reached; i++) {
@@ -64,10 +64,10 @@ for (const wire of wires) {
     if (at.y < 0 || at.y > innerHeight) window.scrollBy(0, at.y - innerHeight / 2);
     const now = path.getPointAtLength(length * i / 40).matrixTransform(path.getScreenCTM());
     const stack = document.elementsFromPoint(now.x, now.y);
-    if (!stack[0] || !stack[0].closest('.wire') || !stack.some((e) => e.closest('.wire') === wire)) continue;
+    if (!stack[0] || !stack[0].closest('.yf-wire') || !stack.some((e) => e.closest('.yf-wire') === wire)) continue;
     stack[0].dispatchEvent(new MouseEvent('click',
       { bubbles: true, cancelable: true, detail: 1, clientX: now.x, clientY: now.y }));
-    reached = !card().hidden && wire.classList.contains('on');
+    reached = !card().hidden && wire.classList.contains('yf-on');
   }
   if (!reached) out.unreached.push(wire.getAttribute('aria-label'));
   card().querySelector('button')?.click();
@@ -87,8 +87,8 @@ out.closed = card().hidden;
 TOOLS = """
 const shown = (selector) => [...document.querySelectorAll(selector)]
   .filter((e) => e.getClientRects().length).length;
-const overlaps = () => [...document.querySelectorAll('.fdraw')].reduce((count, draw) => {
-  const boxes = [...draw.querySelectorAll('.fnode')].map((n) => n.getBoundingClientRect())
+const overlaps = () => [...document.querySelectorAll('.yf-map-draw')].reduce((count, draw) => {
+  const boxes = [...draw.querySelectorAll('.yf-node')].map((n) => n.getBoundingClientRect())
     .filter((r) => r.width);
   boxes.forEach((r, i) => boxes.slice(i + 1).forEach((s) => {
     if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1
@@ -96,34 +96,34 @@ const overlaps = () => [...document.querySelectorAll('.fdraw')].reduce((count, d
   }));
   return count;
 }, 0);
-out.mentionsHidden = shown('.wires .wire.mentions');
+out.mentionsHidden = shown('.yf-wires .yf-wire.yf-weak');
 document.querySelector('[data-mentions]').click();
-out.mentionsShown = shown('.wires .wire.mentions');
+out.mentionsShown = shown('.yf-wires .yf-wire.yf-weak');
 document.querySelector('[data-files]').click();
 await wait(100);
-out.open = document.querySelectorAll('.node-files[open]').length;
+out.open = document.querySelectorAll('.yf-files[open], .node-files[open]').length;
 out.overlaps = overlaps();
 const find = document.querySelector('[data-flow-q]');
 find.value = 'agent-3'; find.dispatchEvent(new Event('input'));
-out.filtered = [shown('.fnode.agent'), shown('[data-graph=bar]')];
+out.filtered = [shown('.yf-node.agent'), shown('[data-graph=bar]')];
 out.overlapsFiltered = overlaps();
 find.value = 'nothing at all'; find.dispatchEvent(new Event('input'));
 out.empty = !document.querySelector('[data-flow-empty]').hidden;
 out.said = document.querySelector('[data-flow-said]').textContent;
 document.querySelector('[data-flow-clear]').click();
-out.cleared = shown('.fnode.agent');
+out.cleared = shown('.yf-node.agent');
 document.querySelector('[data-flow-plugin=bar]').click();
 out.picked = [shown('[data-graph=lab]'), shown('[data-graph=bar]')];
 document.querySelector('[data-flow-plugin=""]').click();
-out.before = [shown('.fdraw'), shown('.flist')];
+out.before = [shown('.yf-map-draw'), shown('.flist')];
 document.querySelector('[data-view=list]').click();
-out.after = [shown('.fdraw'), shown('.flist')];
+out.after = [shown('.yf-map-draw'), shown('.flist')];
 """
 
 ASIDE = """
-const draw = () => document.querySelector('[data-graph=lab] .fdraw');
-const aside = () => draw().querySelector('.fnode[data-aside]');
-const clipped = () => [...document.querySelectorAll('.fnode')]
+const draw = () => document.querySelector('[data-graph=lab] .yf-map-draw');
+const aside = () => draw().querySelector('.yf-node[data-aside]');
+const clipped = () => [...document.querySelectorAll('.yf-node')]
   .filter((n) => n.getClientRects().length && n.scrollHeight > n.clientHeight + 1)
   .map((n) => `${n.textContent.trim()} ${n.scrollHeight} ${n.clientHeight} ${n.offsetWidth}`);
 const state = () => [aside().getClientRects().length, draw().offsetHeight];
@@ -141,7 +141,7 @@ out.filtered = aside().getClientRects().length;
 NARROW = """
 const shown = (selector) => [...document.querySelectorAll(selector)]
   .filter((e) => e.getClientRects().length).length;
-out.views = [shown('.fdraw'), shown('.flist')];
+out.views = [shown('.yf-map-draw'), shown('.flist')];
 out.overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
 """
 
@@ -151,11 +151,11 @@ GEOMETRY = """
 const ends = () => {
   const wrong = [];
   let count = 0;
-  document.querySelectorAll('.fdraw').forEach((draw) => {
-    const box = (id) => draw.querySelector(`.fnode[data-node="${id}"]`).getBoundingClientRect();
-    draw.querySelectorAll('.wire').forEach((wire) => {
+  document.querySelectorAll('.yf-map-draw').forEach((draw) => {
+    const box = (id) => draw.querySelector(`.yf-node[data-node="${id}"]`).getBoundingClientRect();
+    draw.querySelectorAll('.yf-wire').forEach((wire) => {
       if (!wire.getClientRects().length) return;
-      const path = wire.querySelector('.ink');
+      const path = wire.querySelector('.yf-ink');
       const at = (length) => path.getPointAtLength(length).matrixTransform(path.getScreenCTM());
       const points = [[at(0), box(wire.dataset.a)], [at(path.getTotalLength()), box(wire.dataset.b)]];
       count++;
@@ -163,7 +163,7 @@ const ends = () => {
         const side = Math.min(Math.abs(p.x - r.left), Math.abs(p.x - r.right));
         if (side > 6 || p.y < r.top || p.y > r.bottom) wrong.push(wire.getAttribute('aria-label'));
       });
-      const tip = wire.querySelector('.tip');
+      const tip = wire.querySelector('.yf-tip');
       if (tip) {
         const end = tip.getPointAtLength(tip.getTotalLength() / 2).matrixTransform(tip.getScreenCTM());
         const last = points[1][0];
@@ -173,8 +173,8 @@ const ends = () => {
   });
   return [count, wrong.slice(0, 5)];
 };
-const overlaps = () => [...document.querySelectorAll('.fdraw')].reduce((count, draw) => {
-  const boxes = [...draw.querySelectorAll('.fnode')].map((n) => n.getBoundingClientRect())
+const overlaps = () => [...document.querySelectorAll('.yf-map-draw')].reduce((count, draw) => {
+  const boxes = [...draw.querySelectorAll('.yf-node')].map((n) => n.getBoundingClientRect())
     .filter((r) => r.width);
   boxes.forEach((r, i) => boxes.slice(i + 1).forEach((s) => {
     if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 1
@@ -195,15 +195,15 @@ MOVES = (
     GEOMETRY
     + """
 out.start = ends();
-const headed = () => [...document.querySelectorAll('.fcol')].filter((c) => !c.hidden).every((column) => {
-  const label = column.querySelector('.label').getBoundingClientRect().bottom;
-  return [...column.querySelectorAll('.fnode')].every((n) => n.hidden || n.getBoundingClientRect().top >= label - 1);
+const headed = () => [...document.querySelectorAll('.yf-mcol')].filter((c) => !c.hidden).every((column) => {
+  const label = column.querySelector('.yf-mcol-title').getBoundingClientRect().bottom;
+  return [...column.querySelectorAll('.yf-node')].every((n) => n.hidden || n.getBoundingClientRect().top >= label - 1);
 });
-document.querySelector('[data-graph=lab] .node-files summary').click();
+document.querySelector('[data-graph=lab] .yf-files summary').click();
 await wait(100);
 out.one = [overlaps(), ...ends()];
 out.headed = headed();
-const open = document.querySelector('.node-files[open]').closest('.fnode');
+const open = document.querySelector('.yf-files[open]').closest('.yf-node');
 out.spill = open.scrollHeight - open.clientHeight;
 press('[data-files]');
 await wait(100);
@@ -213,12 +213,12 @@ window.resized();
 await wait(100);
 out.watched = window.watched;
 out.narrowed = [overlaps(), ...ends()];
-out.width = document.querySelector('.fdraw').offsetWidth;
+out.width = document.querySelector('.yf-map-draw').offsetWidth;
 press('[data-files]');
 type('agent-3');
 await wait(100);
 out.filtered = ends();
-const kept = () => [shown('[data-graph=lab] .fnode.skill'), shown('[data-graph=lab] .fnode.agent')];
+const kept = () => [shown('[data-graph=lab] .yf-node.skill'), shown('[data-graph=lab] .yf-node.agent')];
 out.kept = kept();
 type('\u00c1gent-3');
 out.accented = kept();
@@ -249,9 +249,10 @@ out.address = location.hash;
 CARD = (
     GEOMETRY
     + """
-const card = () => document.querySelector('.wire-card');
-const closed = () => card().hidden;
-const wire = document.querySelector('.wires a.wire.calls');
+const card = () => document.querySelector('.yf-map-card');
+/* the card is only there once a line was opened */
+const closed = () => !card() || card().hidden;
+const wire = document.querySelector('.yf-wires a.yf-wire:not(.yf-weak)');
 out.roles = [wire.getAttribute('role'), wire.getAttribute('aria-haspopup')];
 let prevented = null;
 addEventListener('click', (e) => { prevented = e.defaultPrevented; e.preventDefault(); });
@@ -280,12 +281,12 @@ type('');
 /* a point where several lines cross lists every one of them */
 press('[data-mentions]');
 out.crossing = null;
-for (const path of document.querySelectorAll('.wires .wire .hit')) {
+for (const path of document.querySelectorAll('.yf-wires .yf-wire .yf-hit')) {
   if (out.crossing) break;
   path.scrollIntoView({ block: 'center' });
   for (let i = 1; i < 40 && !out.crossing; i++) {
     const p = path.getPointAtLength(path.getTotalLength() * i / 40).matrixTransform(path.getScreenCTM());
-    const found = new Set(document.elementsFromPoint(p.x, p.y).map((e) => e.closest('.wire')).filter(Boolean));
+    const found = new Set(document.elementsFromPoint(p.x, p.y).map((e) => e.closest('.yf-wire')).filter(Boolean));
     if (found.size < 3) continue;
     path.dispatchEvent(new MouseEvent('click',
       { bubbles: true, cancelable: true, detail: 1, clientX: p.x, clientY: p.y }));
@@ -294,10 +295,10 @@ for (const path of document.querySelectorAll('.wires .wire .hit')) {
 }
 press('[data-mentions]');
 /* a node under the pointer shows its mentions too */
-const node = document.querySelector('[data-graph=lab] .fnode.skill');
-out.quiet = shown('.wires .wire.mentions');
+const node = document.querySelector('[data-graph=lab] .yf-node.skill');
+out.quiet = shown('.yf-wires .yf-wire.yf-weak');
 node.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
-out.hovered = shown('.wires .wire.mentions');
+out.hovered = shown('.yf-wires .yf-wire.yf-weak');
 """
 )
 
@@ -332,10 +333,10 @@ out.gap = document.querySelector('.fgroups').getBoundingClientRect().top - note.
 """
 
 WITHOUT_REPOSITORY = """
-const wire = document.querySelector('.wires g.wire');
+const wire = document.querySelector('.yf-wires g.yf-wire');
 out.attributes = [wire.getAttribute('role'), wire.getAttribute('tabindex')];
 wire.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-out.open = !document.querySelector('.wire-card').hidden;
+out.open = !document.querySelector('.yf-map-card').hidden;
 """
 
 
@@ -467,24 +468,24 @@ FITS = (
     GEOMETRY
     + """
 const state = () => ({
-  sideways: [...document.querySelectorAll('.fscroll')].filter((s) => s.scrollWidth > s.clientWidth + 1).length,
-  outside: [...document.querySelectorAll('.fnode, .fcol .label')].filter((n) => {
+  sideways: [...document.querySelectorAll('.yf-map-scroll')].filter((s) => s.scrollWidth > s.clientWidth + 1).length,
+  outside: [...document.querySelectorAll('.yf-node, .yf-mcol-title')].filter((n) => {
     if (!n.getClientRects().length) return false;
-    const r = n.getBoundingClientRect(), all = n.closest('.fscroll').getBoundingClientRect();
+    const r = n.getBoundingClientRect(), all = n.closest('.yf-map-scroll').getBoundingClientRect();
     return r.left < all.left - 1 || r.right > all.right + 1 || n.scrollWidth > n.clientWidth + 1;
   }).map((n) => n.textContent.trim()).slice(0, 5),
-  spilled: [...document.querySelectorAll('.fnode')]
+  spilled: [...document.querySelectorAll('.yf-node')]
     .filter((n) => n.getClientRects().length && n.scrollHeight > n.clientHeight + 1)
     .map((n) => n.textContent.trim()).slice(0, 5),
   overlaps: overlaps(),
   ends: ends(),
-  lines: [...document.querySelectorAll('.wires .hit')].filter((p) => p.getClientRects().length)
+  lines: [...document.querySelectorAll('.yf-wires .yf-hit')].filter((p) => p.getClientRects().length)
     .filter((p) => {
-      const box = p.getBoundingClientRect(), all = p.closest('.fscroll').getBoundingClientRect();
+      const box = p.getBoundingClientRect(), all = p.closest('.yf-map-scroll').getBoundingClientRect();
       return box.left < all.left - 1 || box.right > all.right + 1;
     }).length,
 });
-out.width = document.querySelector('.fdraw').clientWidth;
+out.width = document.querySelector('.yf-map-draw').clientWidth;
 out.states = [state()];
 press('[data-mentions]');
 out.states.push(state());
@@ -502,7 +503,7 @@ out.states.push(state());
 CROSSING = (
     GEOMETRY
     + """
-const rooms = document.querySelectorAll('.fscroll');
+const rooms = document.querySelectorAll('.yf-map-scroll');
 const measure = async (width) => {
   rooms.forEach((room) => { room.style.width = `${width}px`; });
   window.resized();
@@ -510,8 +511,8 @@ const measure = async (width) => {
   window.resized();
   await wait(100);
   return {
-    boxes: [...document.querySelectorAll('.fcol')].map((c) => c.getBoundingClientRect().width),
-    heights: [...document.querySelectorAll('.fdraw')].map((d) => d.offsetHeight),
+    boxes: [...document.querySelectorAll('.yf-mcol')].map((c) => c.getBoundingClientRect().width),
+    heights: [...document.querySelectorAll('.yf-map-draw')].map((d) => d.offsetHeight),
   };
 };
 press('[data-files]');
@@ -528,15 +529,15 @@ out.gutter = getComputedStyle(document.documentElement).scrollbarGutter;
 SQUEEZED = (
     GEOMETRY
     + """
-document.querySelectorAll('.fscroll').forEach((room) => { room.style.width = '600px'; });
-const paths = [...document.querySelectorAll('.wires .wire .ink')].filter((p) => p.getClientRects().length);
+document.querySelectorAll('.yf-map-scroll').forEach((room) => { room.style.width = '600px'; });
+const paths = [...document.querySelectorAll('.yf-wires .yf-wire .yf-ink')].filter((p) => p.getClientRects().length);
 out.lines = paths.length;
 out.outside = paths.filter((path) => {
-  const line = path.getBoundingClientRect(), draw = path.closest('.fdraw').getBoundingClientRect();
+  const line = path.getBoundingClientRect(), draw = path.closest('.yf-map-draw').getBoundingClientRect();
   return line.left < draw.left - 0.5 || line.right > draw.right + 0.5;
 }).length;
 document.documentElement.classList.remove('js');
-out.withoutScript = [shown('.fdraw'), shown('.flist') > 0];
+out.withoutScript = [shown('.yf-map-draw'), shown('.flist') > 0];
 """
 )
 
@@ -647,7 +648,7 @@ ROWS = (
     + """
 const view = () => [
   [...document.querySelectorAll('.calls-none')].filter((e) => e.getClientRects().length).length,
-  shown('.flist'), shown('.fdraw'),
+  shown('.flist'), shown('.yf-map-draw'),
 ];
 out.drawing = view();
 press('[data-view=list]');
@@ -664,7 +665,7 @@ START = (
     + """
 const state = () => [
   document.querySelector('[data-mentions]').getAttribute('aria-pressed'),
-  shown('.wires .wire.mentions'), shown('[data-graph=lab] .fnode[data-aside]'),
+  shown('.yf-wires .yf-wire.yf-weak'), shown('[data-graph=lab] .yf-node[data-aside]'),
 ];
 out.start = state();
 out.ends = ends();
@@ -932,6 +933,59 @@ out.shown = [shown('.flist'), shown('.lm'), shown('.lrow'), shown('.js-only')];
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# What the theme of the drawings and the sheet of a hosted page change, as the browser computes it.
+THEME = """
+const style = (selector) => getComputedStyle(document.querySelector(selector));
+const probe = document.body.appendChild(document.createElement('span'));
+probe.style.color = 'var(--agent)';
+out.agent = [style('.yf-node.agent .yf-ref').color, getComputedStyle(probe).color];
+out.frame = style('.yf-map').borderTopWidth;
+out.moment = style('.yf-node.moment').overflow;
+out.map = document.querySelector('.yf-map').clientWidth;
+out.min = style('.yf-map-draw').minWidth;
+"""
+
+
+@needs_chrome
+class DrawingThemeTests(RepoCase):
+    def setUp(self):
+        super().setUp()
+        hooks = '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "a.py"}]}]}}'
+        self.write(dense() | {"lab/hooks/hooks.json": hooks})
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.site = Path(tmp.name).resolve()
+
+    def themed(self, width: int) -> dict:
+        out = run_page(CHROME, self.site / "flow.html", THEME, width=width)
+        self.assertNotIn("error", out)
+        return out
+
+    def test_the_drawing_takes_the_look_of_the_site(self):
+        build_site(read_repository(self.root), self.site)
+
+        out = self.themed(1150)
+
+        self.assertEqual(out["agent"][0], out["agent"][1])
+        self.assertEqual(out["frame"], "0px")
+        self.assertEqual(out["moment"], "visible")
+        self.assertLess(out["map"], 900)
+        self.assertEqual(out["min"], "0px")
+
+    def test_in_a_host_page_a_narrow_column_scrolls_the_drawing(self):
+        host = self.site / "index.html"
+        host.write_text(
+            "<!DOCTYPE html><html><head><title>Docs</title></head>"
+            "<body><!-- agents-atlas:content --></body></html>",
+            encoding="utf-8",
+        )
+        build_site(read_repository(self.root), self.site, SiteOptions(host_page=host))
+
+        out = self.themed(600)
+
+        self.assertEqual(out["min"], "660px")
 
 
 PICK = """

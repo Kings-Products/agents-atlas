@@ -68,11 +68,6 @@ def many(skills: int, agents: int = 0, mention: bool = False) -> dict[str, str]:
     return files
 
 
-def top_and_height(element) -> tuple[float, float]:
-    style = dict(part.split(":") for part in element.attrs["style"].split(";"))
-    return float(style["top"][:-2]), float(style["height"][:-2])
-
-
 class FlowPageTests(SiteCase):
     def setUp(self):
         super().setUp()
@@ -89,7 +84,7 @@ class FlowPageTests(SiteCase):
         return {e.attrs["data-w"]: e.attrs["aria-label"] for e in self.wires()}.values()
 
     def wires(self):
-        return self.page.find(None, cls="wire")
+        return self.page.find(None, cls="yf-wire")
 
     def test_the_site_is_sound_and_every_page_links_the_flow(self):
         self.assertEqual(broken_links(self.site), [])
@@ -101,7 +96,10 @@ class FlowPageTests(SiteCase):
     def test_a_block_has_a_column_for_scripts_skills_and_agents(self):
         block = self.graph("lab")
 
-        self.assertEqual(re.findall(r'class="fcol (\w+)"', block), ["scripts", "skills", "agents"])
+        self.assertEqual(
+            re.findall(r'class="yf-mcol" data-column="(\w+)"', block),
+            ["scripts", "skills", "agents"],
+        )
         self.assertIn("https://github.com/acme/scripts/tree/HEAD/Scripts/Disk", block)
         self.assertIn("from far", block)
 
@@ -117,7 +115,7 @@ class FlowPageTests(SiteCase):
         )
 
     def test_every_line_of_the_drawing_has_its_entry_in_the_list_and_back(self):
-        drawn = {wire.attrs["data-w"] for wire in self.wires()}
+        drawn = {wire.attrs["data-said"] for wire in self.wires()}
         listed = {e.attrs["id"] for e in self.page.find("div", cls="said-body")}
 
         self.assertEqual(drawn, listed)
@@ -131,8 +129,10 @@ class FlowPageTests(SiteCase):
         self.assertTrue([h for h in self.page.hrefs() if re.search(r"SKILL\.md\?plain=1#L\d+$", h)])
 
     def test_the_nodes_of_a_column_do_not_overlap(self):
-        for column in re.findall(r'<div class="fcol .*?</ul></div>\n', self.html, re.DOTALL):
-            found = re.findall(r'data-h="[\d.]+" style="top:([\d.]+)px;height:([\d.]+)px"', column)
+        columns = re.findall(r'<div class="yf-mcol" .*?</ul></div>\n', self.html, re.DOTALL)
+        self.assertEqual(len(columns), 3)
+        for column in columns:
+            found = re.findall(r' style="top:([\d.]+)px;height:([\d.]+)px"', column)
             boxes = sorted((float(top), float(height)) for top, height in found)
             for (top, height), (next_top, _) in itertools.pairwise(boxes):
                 self.assertLessEqual(top + height, next_top)
@@ -155,7 +155,7 @@ class FlowPageTests(SiteCase):
 
         found = page.sections()
         self.assertEqual(found.index("map"), found.index("install") + 1)
-        self.assertTrue(page.find("div", cls="fdraw"))
+        self.assertTrue(page.find("div", cls="yf-map-draw"))
 
 
 class OtherPluginTests(SiteCase):
@@ -180,18 +180,18 @@ class OtherPluginTests(SiteCase):
 
         (node,) = [n for n in page.find("li", cls="agent") if "data-aside" in n.attrs]
         self.assertIn("hidden", node.attrs)
-        (wire,) = page.find(None, cls="mentions")
+        (wire,) = page.find(None, cls="yf-weak")
         self.assertIn("hidden", wire.attrs)
 
     def test_an_item_that_is_called_is_always_drawn(self):
         page = self.lab("Call the `far:roaster` agent.\n\nSee `far:roaster`.\n")
 
         self.assertEqual([n for n in page.find("li", cls="agent") if "hidden" in n.attrs], [])
-        self.assertEqual([w for w in page.find(None, cls="wire") if "hidden" in w.attrs], [])
+        self.assertEqual([w for w in page.find(None, cls="yf-wire") if "hidden" in w.attrs], [])
 
     def test_the_drawing_takes_no_room_for_what_it_hides(self):
-        alone = self.lab("Text.\n").find("div", cls="fdraw")[0].attrs["style"]
-        aside = self.lab("See `far:roaster`.\n").find("div", cls="fdraw")[0].attrs["style"]
+        alone = self.lab("Text.\n").find("div", cls="yf-map-draw")[0].attrs["style"]
+        aside = self.lab("See `far:roaster`.\n").find("div", cls="yf-map-draw")[0].attrs["style"]
 
         self.assertEqual(aside, alone)
 
@@ -211,7 +211,7 @@ def starts_shown(page) -> bool:
     (body,) = page.find("body")
     (button,) = [b for b in page.find("button") if "data-mentions" in b.attrs]
     shown = "flow-mentions" in body.classes
-    lines = page.find(None, cls="mentions")
+    lines = page.find(None, cls="yf-weak")
     agree = button.attrs["aria-pressed"] == str(shown).lower()
     if not agree or any("hidden" in line.attrs for line in lines) == shown:
         raise AssertionError((body.attrs, button.attrs, [line.attrs for line in lines]))
@@ -303,7 +303,7 @@ class MentionStartTests(SiteCase):
         (node,) = page.find("li", cls="agent")
         self.assertIn("data-aside", node.attrs)
         self.assertNotIn("hidden", node.attrs)
-        self.assertNotIn("hidden", page.find("div", cls="agents")[0].attrs)
+        self.assertNotIn("hidden", page.find("div", data_column="agents")[0].attrs)
 
     def test_the_sentence_of_no_calls_stays_when_mentions_start_shown(self):
         flow, _ = self.pages(mentioning(mentions=2, calls=0))
@@ -478,7 +478,7 @@ class LinelessTests(SiteCase):
 
         for name in ("calm", "far"):
             page = read_page(site, f"plugins/{name}.html")
-            self.assertEqual(page.find("div", cls="fdraw"), [], name)
+            self.assertEqual(page.find("div", cls="yf-map-draw"), [], name)
             (listed,) = page.find("ul", cls="flist")
             self.assertIn("only", listed.classes, name)
             self.assertEqual([b for b in page.find("button") if "data-view" in b.attrs], [])
@@ -487,7 +487,7 @@ class LinelessTests(SiteCase):
     def test_a_plugin_with_a_line_keeps_its_drawing(self):
         page = read_page(self.site(), "plugins/lab.html")
 
-        self.assertEqual(len(page.find("div", cls="fdraw")), 1)
+        self.assertEqual(len(page.find("div", cls="yf-map-draw")), 1)
         self.assertTrue([b for b in page.find("button") if "data-view" in b.attrs])
 
     def test_the_flow_page_offers_the_views_only_when_something_is_drawn(self):
@@ -511,15 +511,6 @@ class LinelessTests(SiteCase):
         self.assertEqual([b for b in page.find("button") if "data-files" in b.attrs], [])
 
 
-class NameWrapTests(unittest.TestCase):
-    def test_a_long_name_wraps_at_its_hyphens(self):
-        self.assertEqual(_flow._wrapped("code-documentation-code-reviewer", 24), 2)
-        self.assertEqual(_flow._wrapped("aaaaaaaaaa-bbbbbbbbbb-cccccccccc", 12), 3)
-
-    def test_a_name_with_no_place_to_break_is_cut(self):
-        self.assertEqual(_flow._wrapped("a" * 50, 24), 3)
-
-
 class AnyRepositoryTests(SiteCase):
     def flow(self, files: dict[str, str]):
         site = self.build(files)
@@ -528,14 +519,15 @@ class AnyRepositoryTests(SiteCase):
         return read_page(site, "flow.html")
 
     def columns(self, page) -> list[str]:
-        return [next(iter(c.classes - {"fcol"})) for c in page.find("div", cls="fcol")]
+        return [c.attrs["data-column"] for c in page.find("div", cls="yf-mcol")]
 
     def test_a_plugin_with_only_skills_has_one_column(self):
         page = self.flow(many(skills=2, mention=True))
 
         self.assertEqual(self.columns(page), ["skills"])
         self.assertIn("No skill or agent calls another one or a script.", page.text())
-        self.assertEqual(page.find(None, cls="calls"), [])
+        lines = page.find(None, cls="yf-wire")
+        self.assertEqual([line for line in lines if "yf-weak" not in line.classes], [])
 
     def test_a_plugin_with_only_agents_has_one_column(self):
         files = {"agents/a.md": agent("a", body="See `b-b`.\n"), "agents/b.md": agent("b-b")}
@@ -554,13 +546,13 @@ class AnyRepositoryTests(SiteCase):
         page = self.flow(many(skills=_flow.MAX_COLUMN + 1, mention=True))
 
         self.assertIn("Too big to draw", page.text())
-        self.assertEqual(page.find("div", cls="fdraw"), [])
+        self.assertEqual(page.find("div", cls="yf-map-draw"), [])
         self.assertIn(f"{_flow.MAX_COLUMN - 1} with no links", page.text())
 
     def test_a_column_at_the_limit_is_still_drawn(self):
         page = self.flow(many(skills=_flow.MAX_COLUMN, mention=True))
 
-        self.assertEqual(len(page.find("li", cls="fnode")), _flow.MAX_COLUMN)
+        self.assertEqual(len(page.find("li", cls="yf-node")), _flow.MAX_COLUMN)
 
     def test_more_lines_than_can_be_followed_are_only_listed(self):
         with mock.patch.object(_flow, "MAX_LINES", 2):
@@ -602,8 +594,8 @@ def line_of(path: str, text: str) -> int:
 def entries(page) -> dict[str, str]:
     """The text of each entry of the list, by what its line says."""
     labels = {
-        w.attrs["data-w"]: w.attrs["aria-label"].removesuffix(": where it is written")
-        for w in page.find(None, cls="wire")
+        w.attrs["data-said"]: w.attrs["aria-label"].removesuffix(": where it is written")
+        for w in page.find(None, cls="yf-wire")
     }
     return {labels[e.attrs["id"]]: e.text for e in page.find("div", cls="said-body")}
 
@@ -624,7 +616,7 @@ class LineTests(SiteCase):
         }
         found = {
             w.attrs["aria-label"].removesuffix(": where it is written"): w.attrs["href"]
-            for w in self.page.find("a", cls="wire")
+            for w in self.page.find("a", cls="yf-wire")
         }
 
         self.assertEqual(
@@ -646,11 +638,9 @@ class LineTests(SiteCase):
         self.assertIn("roasterfrom farstep 2, Roast", [" ".join(t.split()) for t in targets])
 
     def test_lines_that_only_mention_have_no_arrow_and_arrows_point_at_the_target(self):
-        for wire in re.findall(r'class="wire (\w+)".*?</a>', self.html(), re.DOTALL):
-            self.assertIn(wire, ("calls", "mentions", "script"))
-        for block in re.findall(r'<a class="wire .*?</a>', self.html(), re.DOTALL):
-            tip = re.search(r'class="tip" d="M([\d.]+) [\d.]+L([\d.]+) ', block)
-            if "wire mentions" in block:
+        for block in re.findall(r'<a class="yf-wire.*?</a>', self.html(), re.DOTALL):
+            tip = re.search(r'class="yf-tip" d="M([\d.]+) [\d.]+L([\d.]+) ', block)
+            if "yf-wire yf-weak" in block:
                 self.assertIsNone(tip)
                 continue
             start, end = map(
@@ -679,7 +669,7 @@ class DrawingTests(SiteCase):
                 [float(n) for n in w.attrs["data-x"].split()],
                 w.attrs["data-o"],
             )
-            for w in page.find(None, cls="wire")
+            for w in page.find(None, cls="yf-wire")
         }
 
     def test_a_line_inside_a_column_leaves_it_to_the_outside(self):
@@ -714,16 +704,15 @@ class DrawingTests(SiteCase):
     def test_lines_that_only_mention_are_drawn_under_the_calls(self):
         page = read_page(self.build(FILES), "flow.html")
 
-        kinds = [" ".join(w.classes - {"wire"}) for w in page.find(None, cls="wire")]
-        self.assertEqual(kinds[0], "mentions")
-        self.assertNotIn("mentions", kinds[1:])
+        weak = ["yf-weak" in w.classes for w in page.find(None, cls="yf-wire")]
+        self.assertEqual(weak, [True, False, False, False])
 
     def test_the_files_of_a_skill_are_linked_and_found_by_the_filter(self):
         page = read_page(self.build(FILES), "flow.html")
 
         base = "https://github.com/acme/tools/blob/HEAD/lab/skills/brew/notes.md"
         self.assertIn(base, page.hrefs())
-        for tag, cls in (("li", "fnode"), ("li", "lrow")):
+        for tag, cls in (("li", "yf-node"), ("li", "lrow")):
             texts = [e.attrs["data-text"] for e in page.find(tag, cls=cls)]
             self.assertTrue([t for t in texts if "brew" in t and "notes.md" in t], cls)
 
@@ -731,7 +720,7 @@ class DrawingTests(SiteCase):
         page = read_page(self.build(FILES), "flow.html")
 
         self.assertTrue(page.find("li", cls="lg-out"))
-        self.assertIn("acme/scripts", page.find("span", cls="outside-repo")[0].text)
+        self.assertIn("acme/scripts", page.find("p", cls="yf-mcol-title")[0].text)
 
     def test_scripts_of_several_repositories_share_a_column_with_no_one_name(self):
         config = (
@@ -831,7 +820,7 @@ class LimitTests(SiteCase):
             with self.subTest(limit=limit), mock.patch.object(_flow, "MAX_LINES", limit):
                 page = read_page(self.build(many(skills=1, agents=3)), "flow.html")
 
-                self.assertEqual(bool(page.find("div", cls="fdraw")), drawn)
+                self.assertEqual(bool(page.find("div", cls="yf-map-draw")), drawn)
 
     def test_as_many_plugins_as_fit_are_buttons(self):
         names = [f"p{n}" for n in range(_flow.MAX_PLUGIN_CHIPS)]
@@ -860,7 +849,7 @@ class SharedNameTests(SiteCase):
             "flow.html",
         )
 
-        (wire,) = page.find(None, cls="wire")
+        (wire,) = page.find(None, cls="yf-wire")
         self.assertEqual(
             wire.attrs["aria-label"], "review (skill) calls review (agent): where it is written"
         )
@@ -872,16 +861,109 @@ class WireMarkupTests(SiteCase):
             with self.subTest(repository=repository):
                 page = read_page(self.build(FILES, repository=repository), "flow.html")
 
-                wires = page.find(None, cls="wire")
+                wires = page.find(None, cls="yf-wire")
                 self.assertEqual({w.tag for w in wires}, {tag})
                 for wire in wires:
                     self.assertNotIn("role", wire.attrs)
                     self.assertNotIn("tabindex", wire.attrs)
 
-    def test_the_plugin_page_loads_the_script_of_the_drawings(self):
+    def test_a_page_with_a_drawing_loads_its_scripts_and_sheets(self):
         site = self.build(FILES)
 
-        self.assertIn("../assets/flow.js", read_page(site, "plugins/lab.html").hrefs())
+        for name, assets in (("flow.html", "assets/"), ("plugins/lab.html", "../assets/")):
+            with self.subTest(page=name):
+                hrefs = read_page(site, name).hrefs()
+                wanted = ("site.css", "cardgraph.css", "maps.css", "cardgraph.js", "flow.js")
+                found = [h for h in hrefs if h.removeprefix(assets) in wanted]
+                self.assertEqual(found, [assets + asset for asset in wanted])
+        for name in ("index.html", "skills/brew.html", "agents/grinder.html"):
+            with self.subTest(page=name):
+                hrefs = read_page(site, name).hrefs()
+                self.assertEqual([h for h in hrefs if "cardgraph" in h or "maps.css" in h], [])
+
+    def test_a_page_without_a_drawing_loads_no_library(self):
+        site = self.build(many(skills=2))
+
+        for name in ("flow.html", "plugins/solo.html", "skills/s0.html", "index.html"):
+            with self.subTest(page=name):
+                hrefs = read_page(site, name).hrefs()
+                self.assertEqual([h for h in hrefs if "cardgraph" in h or "maps.css" in h], [])
+        found = [*(site / "assets").glob("cardgraph.*"), *(site / "assets").glob("maps.css")]
+        self.assertEqual(found, [])
+
+
+def boxes(html: str, kind: str) -> list[str]:
+    """The markup of each box of that kind in the drawings of a page."""
+    parts = html.split('<li class="yf-node ')[1:]
+    return [part for part in parts if part.startswith(kind)]
+
+
+class DrawnBoxTests(SiteCase):
+    def test_a_script_box_links_its_folder_and_names_the_repository(self):
+        site = self.build(FILES)
+
+        [box] = boxes((site / "flow.html").read_text(encoding="utf-8"), "script")
+
+        self.assertIn(
+            'href="https://github.com/acme/scripts/tree/HEAD/Scripts/Disk" title="acme/scripts"',
+            box,
+        )
+
+    def test_a_box_of_another_plugin_says_so_and_lists_no_files(self):
+        brew = FILES["lab/skills/brew/SKILL.md"] + "\nUse the `far:pour` skill.\n"
+        files = {
+            **FILES,
+            "lab/skills/brew/SKILL.md": brew,
+            "far/skills/pour/SKILL.md": skill("pour"),
+            "far/skills/pour/recipe.md": "Recipe.\n",
+        }
+        html = (self.build(files) / "plugins/lab.html").read_text(encoding="utf-8")
+
+        [box] = [box for box in boxes(html, "skill") if ">pour</span>" in box]
+
+        self.assertIn("from far", box)
+        self.assertNotIn("recipe.md", box)
+
+    def test_the_boxes_of_pages_keep_their_links_under_any_base_url(self):
+        hooks = '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "a.py"}]}]}}'
+        files = {**FILES, "lab/hooks/hooks.json": hooks}
+        for base in ("//cdn.example.com/atlas", "https://x.org/my docs"):
+            site = self.build(files, base_url=base)
+            for name, kinds in (
+                ("flow.html", ("skill", "agent", "hook")),
+                ("plugins/lab.html", ("skill", "agent")),
+            ):
+                html = (site / name).read_text(encoding="utf-8")
+                for kind in kinds:
+                    with self.subTest(base=base, page=name, kind=kind):
+                        found = boxes(html, kind)
+
+                        self.assertTrue(found)
+                        for box in found:
+                            self.assertIn(f'<a class="yf-ref" href="{base}/', box)
+
+    def test_a_drawing_starts_with_the_mentions_its_page_starts_with(self):
+        site = self.build(many(skills=2, mention=True))
+
+        for name in ("flow.html", "plugins/solo.html"):
+            with self.subTest(page=name):
+                [drawn] = read_page(site, name).find("div", cls="yf-map")
+
+                self.assertIn("yf-weak-shown", drawn.attrs["class"])
+
+    def test_a_drawing_has_no_legend_nor_toggle_of_its_own(self):
+        html = (self.build(FILES) / "flow.html").read_text(encoding="utf-8")
+
+        self.assertIn("yf-weak", html)
+        self.assertNotIn("data-yf-weak", html)
+        self.assertNotIn("yf-legend", html)
+
+    def test_a_drawing_is_not_marked_as_having_a_list_of_the_library(self):
+        # The sheet of the library hides a drawing so marked on paper and in narrow windows.
+        html = (self.build(FILES) / "flow.html").read_text(encoding="utf-8")
+
+        self.assertIn("yf-map-draw", html)
+        self.assertNotIn("data-listed", html)
 
 
 class SkillFolderFlowTests(SiteCase):
@@ -967,15 +1049,15 @@ class AgentsOnlyDrawingTests(SiteCase):
 
     def reach(self, page) -> list[float]:
         """How far right of its end each line goes, in the units of the drawing."""
-        lines = [e.attrs["data-x"].split()[:2] for e in page.find(cls="wire")]
+        lines = [e.attrs["data-x"].split()[:2] for e in page.find(cls="yf-wire")]
         return [float(control) - float(end) for end, control in lines]
 
     def test_agents_alone_stand_at_the_left_with_their_lines_spread_to_the_right(self):
         page = self.drawing({})
 
-        (column,) = page.find("div", cls="fcol")
-        self.assertIn("--left:6.729%", column.attrs["style"])
-        self.assertIn("--narrow-left:3.288%", column.attrs["style"])
+        (column,) = page.find("div", cls="yf-mcol")
+        self.assertIn("--yf-left:6.729%", column.attrs["style"])
+        self.assertIn("--yf-narrow-left:3.288%", column.attrs["style"])
         self.assertGreater(max(self.reach(page)), 300)
 
     def test_a_line_between_agents_very_far_apart_reaches_no_further_than_the_cap(self):
@@ -986,8 +1068,8 @@ class AgentsOnlyDrawingTests(SiteCase):
     def test_beside_skills_the_agents_stay_at_the_right(self):
         page = self.drawing({"skills/s/SKILL.md": skill("s", body="Call the `step-0` agent.\n")})
 
-        _, column = page.find("div", cls="fcol")
-        self.assertIn("--left:68.972%", column.attrs["style"])
+        _, column = page.find("div", cls="yf-mcol")
+        self.assertIn("--yf-left:68.972%", column.attrs["style"])
 
 
 class FlowWithoutOneKindTests(SiteCase):
@@ -1036,10 +1118,10 @@ class CommandFlowTests(SiteCase):
         self.page = read_page(self.site, "flow.html")
 
     def test_commands_come_first_in_the_column_of_the_skills_which_says_so(self):
-        column = self.page.find("div", cls="fcol")[1]
+        column = self.page.find("div", cls="yf-mcol")[1]
         kinds = [
             "command" if "command" in node.classes else "skill"
-            for node in self.page.find("li", cls="fnode")
+            for node in self.page.find("li", cls="yf-node")
             if node.classes & {"command", "skill"}
         ]
 
@@ -1063,7 +1145,7 @@ class CommandFlowTests(SiteCase):
 
         page = read_page(self.build(files), "plugins/cafe.html")
 
-        titles = [e.text.strip() for e in page.find("p", cls="label")]
+        titles = [e.text.strip() for e in page.find("p", cls="yf-mcol-title")]
         self.assertIn("Commands", titles)
 
     def test_the_flow_of_a_command_starts_with_its_own_kind(self):

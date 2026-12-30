@@ -1,0 +1,59 @@
+/* The theme of the drawings of who calls whom, which yaml2flow draws (--yf-* properties and yf-*
+   classes), loaded after its sheet on the pages that have one. A --style file may override it. */
+.yf-map {
+  --yf-map-frame: 0; --yf-map-panel: transparent; --yf-map-wire: var(--wire); --yf-map-code: var(--code); --yf-map-min: 0px;
+  --yf-bg: var(--bg); --yf-raised: var(--raised); --yf-hover: var(--hover); --yf-line: var(--line);
+  --yf-border: var(--strong); --yf-pop-border: var(--strong);
+  --yf-text: var(--text); --yf-soft: var(--soft); --yf-muted: var(--muted); --yf-focus: var(--accent);
+  --yf-font: var(--font); --yf-mono: var(--mono);
+  --yf-t-small: var(--t-small); --yf-t-ui: var(--t-ui); --yf-t-body: var(--t-body);
+  --yf-s1: var(--s1); --yf-s2: var(--s2); --yf-s3: var(--s3); --yf-s4: var(--s4); --yf-s5: var(--s5);
+  --yf-r: var(--r);
+}
+.yf-map a { text-decoration-color: var(--under); }
+.yf-map a:hover { text-decoration-color: currentColor; }
+
+/* a title keeps to one line under the top of the drawing; a repository wraps as anywhere else */
+.yf-map .yf-mcol-title { display: block; height: auto; margin-top: var(--s4); white-space: nowrap; font-weight: var(--w-strong); }
+.yf-map .yf-mcol-title > span { overflow: visible; pointer-events: none; }
+.yf-map .yf-mcol-title > a > span { display: block; overflow: visible; min-width: auto; white-space: normal; overflow-wrap: anywhere; }
+
+.yf-node.command .yf-ref { color: var(--command); }
+.yf-node.skill .yf-ref { color: var(--skill); }
+.yf-node.agent .yf-ref { color: var(--agent); }
+.yf-node.script .yf-ref { color: var(--script); }
+.yf-node.script { border-style: dashed; }
+
+/* hooks */
+.yf-node.hook .yf-ref { color: var(--hook); font-weight: 400; }
+/* something that happens, not an item of the site: round, without a type icon, and the line leaves
+   from a dot, so nothing seems to call the hook */
+.yf-node.moment { overflow: visible; background: var(--panel); border-radius: 17px; }
+.yf-node.moment > .yf-ref { padding-inline: 16px; }
+.yf-node.moment::after { content: ""; position: absolute; right: -5px; top: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--wire); }
+.yf-node.moment.yf-hot::after { background: var(--text); }
+.yf-node.hook .yf-detail { padding: 0 10px 0 35px; }
+/* dashed means outside the plugin; the script of a hook is a file of the plugin */
+.yf-node.script.own { border-style: solid; }
+
+/* what a line opens: its entry in the list, as the list shows it */
+.yf-map-card > button { font-weight: var(--w-strong); }
+.yf-map-count { font-weight: var(--w-strong); }
+.yf-map-card :is(.ref, .where) code { background: none; padding: 0; }
+.yf-map-card a.where { color: var(--muted); }
+.yf-map-card pre code { background: none; padding: 0; border-radius: 0; overflow-wrap: inherit; }
+.yf-map-card .excerpt { margin: 2px 0; }
+.yf-map-card .said-body + .said-body { border-top: 1px solid var(--line); margin-top: var(--s3); padding-top: var(--s3); }
+.yf-map-card .code { clear: both; margin-top: var(--s3); }
+.yf-map-card .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-small); }
+
+@container yf-map (max-width: 899px) {
+  .yf-node.hook .yf-detail { padding-left: 11px; }
+  /* words are not broken as a name is, and keep the lines of their smaller letters */
+  .yf-node.plain > .yf-ref > span { line-height: inherit; }
+  /* a command keeps the lines its box was given: the dashed border already says it is outside */
+  .yf-node.script > .yf-ref { font-size: .9em; }
+  .yf-node.script .yf-after { display: none; }
+  /* without the script nothing draws the lines again to meet the columns, which move closer */
+  html:not(.js) .yf-map-draw { display: none; }
+}

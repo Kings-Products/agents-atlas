@@ -1,6 +1,7 @@
 """The static files of the site: scripts, icon, sheets, fonts and licences of what is shipped."""
 
 import re
+from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
 
@@ -25,6 +26,7 @@ MERMAID_LICENSES = "mermaid"
 """How the names of the licence texts of Mermaid and of what its file holds start."""
 STYLE_CSS = "style.css"
 AUTOMATIONS_CSS = "automations.css"
+MAPS_CSS = "maps.css"
 CARDGRAPH_CSS = "cardgraph.css"
 CARDGRAPH_JS = "cardgraph.js"
 FONTS_DIR = "fonts"
@@ -48,10 +50,20 @@ _HOSTED_WIDTHS = {
     "(max-width: 600px)": "(max-width: 559px)",
 }
 # A drawing scrolls sideways in a column, so only a phone trades it for its list.
-_DRAWING_QUERY = "@media (max-width: 1100px) {\n  .fscroll,"
-_HOSTED_DRAWING_QUERY = "@container agents-atlas (max-width: 599px) {\n  .fscroll,"
+_DRAWING_QUERY = "@media (max-width: 1100px) {\n  .yf-map-scroll,"
+_HOSTED_DRAWING_QUERY = "@container agents-atlas (max-width: 599px) {\n  .yf-map-scroll,"
 # What the browser draws itself, scrollbars and form fields, follows the theme of the container.
 _COLOR_SCHEME = ':root { color-scheme: light; }\n[data-theme="dark"] { color-scheme: dark; }\n'
+
+
+@dataclass(frozen=True, slots=True)
+class Sheets:
+    """The names of the stylesheets to load, in order."""
+
+    every: list[str]
+    """Of every page."""
+    drawing: list[str]
+    """Of a page with a drawing of boxes and lines."""
 
 
 def resolve_style(style: str | Path) -> Path | None:
@@ -78,9 +90,10 @@ def write_assets(
     llms: bool = False,
     diagrams: bool = False,
     automations: bool = False,
+    drawings: bool = False,
     hosted: HostTheme | None = None,
     layered: bool = True,
-) -> list[str]:
+) -> Sheets:
     """Write the assets folder.
 
     Args:
@@ -90,11 +103,12 @@ def write_assets(
         llms: Whether the pages point at their Markdown, which brings its own sheet.
         diagrams: Whether some page has a diagram: only then is Mermaid part of the site.
         automations: Whether the site has automations, with their graph of cards.
+        drawings: Whether some page draws boxes and lines of who calls whom.
         hosted: The theme setting when the pages go inside a host page, else None.
         layered: Whether the host's sheets are loaded in a cascade layer.
 
     Returns:
-        The names of the stylesheets to load, in order.
+        The stylesheets to load.
 
     Raises:
         OptionsError: The custom sheet of a hosted site is not UTF-8 text.
@@ -110,13 +124,16 @@ def write_assets(
         *((DIAGRAMS_CSS,) if diagrams else ()),
         *((CARDGRAPH_CSS, AUTOMATIONS_CSS) if automations else ()),
     )
-    # The graph of cards is drawn by yaml2flow, which brings its own sheet and script.
+    # The graph of cards and the drawings are yaml2flow's, which brings its own sheet and script.
     library = (
-        {CARDGRAPH_CSS: graph_stylesheet(), CARDGRAPH_JS: graph_script()} if automations else {}
+        {CARDGRAPH_CSS: graph_stylesheet(), CARDGRAPH_JS: graph_script()}
+        if automations or drawings
+        else {}
     )
     for name, text in library.items():
         _write_text(target / name, text)
-    for name in (SITE_CSS, *extra, SITE_JS, FLOW_JS, FAVICON):
+    theme = (MAPS_CSS,) if drawings else ()
+    for name in (SITE_CSS, *extra, *theme, SITE_JS, FLOW_JS, FAVICON):
         if name not in library:
             (target / name).write_bytes(static.joinpath(name).read_bytes())
     if diagrams:
@@ -131,13 +148,18 @@ def write_assets(
             if item.name.startswith(MERMAID_LICENSES) and not diagrams:
                 continue
             (target / folder / item.name).write_bytes(item.read_bytes())
-    sheets = [SITE_CSS, *extra]
+    every = [SITE_CSS, *extra]
+    drawing = [*every]
+    if drawings:
+        # With automations the library's sheet is already there; it goes before its theme.
+        drawing += [*(() if automations else (CARDGRAPH_CSS,)), MAPS_CSS]
     if custom_style is not None:
         (target / STYLE_CSS).write_bytes(custom_style.read_bytes())
-        sheets.append(STYLE_CSS)
+        every.append(STYLE_CSS)
+        drawing.append(STYLE_CSS)
     if hosted is not None:
-        _adapt_to_host(target, sheets, hosted, layered)
-    return sheets
+        _adapt_to_host(target, list(dict.fromkeys([*every, *drawing])), hosted, layered)
+    return Sheets(every, drawing)
 
 
 def _adapt_to_host(target: Path, sheets: list[str], theme: HostTheme, layered: bool) -> None:
@@ -146,8 +168,8 @@ def _adapt_to_host(target: Path, sheets: list[str], theme: HostTheme, layered: b
     The sheets apply only inside the container, and the scripts see only the container.
     """
     static = files(__package__).joinpath("static")
-    # What a host page needs goes after the sheets of the package and before the user's own.
-    last = [name for name in sheets if name != STYLE_CSS][-1]
+    # What a host page needs goes after the sheets of every page and before the user's own.
+    last = [name for name in sheets if name not in (STYLE_CSS, CARDGRAPH_CSS, MAPS_CSS)][-1]
     for name in sheets:
         try:
             sheet = (target / name).read_text(encoding="utf-8-sig")

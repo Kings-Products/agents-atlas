@@ -4,7 +4,18 @@ import posixpath
 from dataclasses import dataclass
 from urllib.parse import quote, unquote, urlsplit
 
-from yaml2flow import Card, Detail, Edge, Flow, Part, Rendered, Step, Tag, render
+from yaml2flow import (
+    Card,
+    Detail,
+    Edge,
+    Flow,
+    Part,
+    Rendered,
+    Step,
+    Tag,
+    TrustedLink,
+    render,
+)
 
 from ..model import Automation, AutomationCard, AutomationStep, ItemRef, Model, Problem
 from ._context import SiteContext
@@ -295,7 +306,9 @@ def _guide_part(ctx: SiteContext, links: PageLinks, wanted: str) -> Part:
     found = _anchor(guide, prefix, section) if section else None
     names = heading_names(guide.body, prefix, wiki=True, title=guide.heading)
     heading = guide.heading if found == "" else names.get(found or "", section)
-    return Part(f"{guide.title}, {heading}" if section else guide.title, page)
+    title = f"{guide.title}, {heading}" if section else guide.title
+    # A page of this site, under a base that only the operator sets.
+    return Part(title, TrustedLink(page))
 
 
 def _card(ctx: SiteContext, links: PageLinks, card: AutomationCard) -> Card:
@@ -341,7 +354,8 @@ def _card(ctx: SiteContext, links: PageLinks, card: AutomationCard) -> Card:
 def _automation_detail(ctx: SiteContext, links: PageLinks, ident: str) -> Detail:
     """A link to another automation; its id as words when no file answers it."""
     found = next((a for a in ctx.model.automations if a.id == ident), None)
-    part = Part(found.name, links.automation(ident)) if found else Part(ident)
+    # A page of this site, under a base that only the operator sets.
+    part = Part(found.name, TrustedLink(links.automation(ident))) if found else Part(ident)
     return Detail("Automation", (part,))
 
 
@@ -356,7 +370,8 @@ def _step(ctx: SiteContext, links: PageLinks, step: AutomationStep) -> Step:
     if step.uses:
         href = step.url or _file_url(ctx, step)
         if step.item in ctx.items:
-            href = links.item(step.item)
+            # A page of this site; the other addresses come from the repository and stay checked.
+            href = TrustedLink(links.item(step.item))
         uses = Part(step.uses, href, code=True)
     tags, details = [], []
     if step.note:
