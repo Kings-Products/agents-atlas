@@ -137,7 +137,7 @@ The site is published by each release. To publish a text or site fix without one
 |---|---|
 | Target | `main` or an `epic/**` branch |
 | Scope | One change per pull request |
-| Title | `[MINOR] Add the parser`: `[PATCH]`, `[MINOR]` or `[NONE]`, with an optional card bracket before it (`[KTK-1][PATCH] ...`). The maintainer fixes it when it is wrong and re-runs the check |
+| Title | `[MINOR] Add the parser`: `[PATCH]`, `[MINOR]` or `[NONE]`, with an optional card bracket before it (`[KTK-1][PATCH] ...`). Only pull requests into `main` need the type. The maintainer fixes it when it is wrong and re-runs the check |
 | `[MAJOR]` | Only when the maintainer asks: the project stays on 0.x |
 | Drafts | CI runs only on pull requests that are ready for review |
 | Checks | `Result` is the check that must pass |

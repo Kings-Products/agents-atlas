@@ -1,7 +1,8 @@
 {% extends shell.layout %}
 {% from "partials/macros.html" import icon, ref, source, crumbs, facts, section_head, ai_line %}
 
-{% block scripts %}<script src="{{ shell.flow_script }}"></script>{% endblock %}
+{% block scripts %}{% if page.drawn %}<script src="{{ shell.map_script }}"></script>
+{% endif %}<script src="{{ shell.flow_script }}"></script>{% endblock %}
 
 {% block body_attributes %}{% for section in page.sections if section.id == 'map' and section.data.mentions_shown %} class="flow-mentions"{% endfor %}{% endblock %}
 

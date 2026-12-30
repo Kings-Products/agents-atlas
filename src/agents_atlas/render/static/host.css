@@ -25,6 +25,8 @@
 .agents-atlas .hits { width: min(560px, 100%); }
 .agents-atlas:not(.js) .search { display: none; }
 /* a drawing wider than the column scrolls sideways */
-.agents-atlas .fscroll .fdraw { min-width: 660px; }
+.agents-atlas .yf-map-scroll .yf-map-draw { min-width: 660px; }
+/* The block of code of a line keeps the font of the other blocks. */
+.agents-atlas .yf-map-card pre code { font: inherit; }
 /* The index of the page comes right after the buttons of its head. */
 .agents-atlas .doc-body > .text-toc { margin-top: var(--s5); }

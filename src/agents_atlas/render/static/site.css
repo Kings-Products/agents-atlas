@@ -579,23 +579,7 @@ html:not(.js) .js-only { display: none; }
 .fhead .muted { font-size: var(--t-small); }
 .fhead .seal { margin-left: auto; }
 .too-big { padding: var(--s4) var(--s5) 0; font-size: var(--t-ui); }
-.fscroll { overflow-x: auto; container-type: inline-size; }
-.fdraw { position: relative; min-width: 900px; }
-.fcol { position: absolute; left: var(--left); width: var(--width); top: 0; bottom: 0; z-index: 1; pointer-events: none; }
-.fcol .label { margin-top: var(--s4); line-height: 21px; white-space: nowrap; }
-.fcol .outside-title { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); text-decoration: none; }
-.fcol .label a, .fcol .fnode { pointer-events: auto; }
-.fcol ul { list-style: none; }
-.fnode { position: absolute; left: 0; width: 100%; overflow: hidden; background: var(--bg); border: 1px solid var(--strong); border-radius: var(--r); font-size: var(--t-ui); line-height: 1.4; }
-.fnode > .ref { display: flex; padding: 6px 10px; }
-.fnode > .ref > span, .fnode > .ref > code { line-height: 20.3px; overflow-wrap: anywhere; }
-.fnode:focus-within { overflow: visible; }
-.fnode:has(details[open]) { overflow: visible; z-index: 2; }
-.fnode.hot { border-color: currentColor; background: var(--raised); }
-.fnode.dim { opacity: .42; }
-.fnode.script { border-style: dashed; }
-.fnode.script .i-out { margin-left: auto; }
-.node-from { display: block; padding: 0 10px 4px; font-size: var(--t-small); color: var(--muted); line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the files of a skill in its row of the list */
 .node-files { font-size: var(--t-small); border-top: 1px solid var(--line); }
 .node-files summary { display: flex; align-items: center; gap: .4em; padding: 3px 10px; color: var(--soft); min-height: 26px; cursor: pointer; }
 .node-files ul { list-style: none; padding: 0 10px 8px 28px; }
@@ -604,28 +588,10 @@ html:not(.js) .js-only { display: none; }
 .node-files summary::-webkit-details-marker, .said summary::-webkit-details-marker { display: none; }
 .node-files summary::marker, .said summary::marker { content: ""; }
 .node-files[open] > summary .i-chevron, .said[open] > summary .i-chevron { transform: rotate(90deg); }
-.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.wire { cursor: pointer; }
-.wire path { fill: none; vector-effect: non-scaling-stroke; }
-.wire .hit { stroke: transparent; stroke-width: 9; pointer-events: stroke; }
-.flow-mentions .wire .hit { stroke-width: 5; }
-.wire .ink, .wire .tip { stroke: var(--wire); stroke-width: 1.4; pointer-events: none; }
-.wire.mentions { display: none; }
-.wire.mentions .ink { stroke-dasharray: 3 4; }
-.flow-mentions .wire.mentions, .wire.mentions.on { display: inline; }
-.wire[hidden] { display: none; }
-.wire.off { opacity: .22; }
-.wire.on .ink, .wire.on .tip, .wire:hover .ink, .wire:hover .tip { stroke: var(--text); stroke-width: 2; }
-.wire:focus { outline: none; }
-.wire:focus-visible { opacity: 1; }
-.wire:focus-visible .ink, .wire:focus-visible .tip { stroke: var(--accent); stroke-width: 4; }
-.wire-card { position: fixed; z-index: 30; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(680px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; background: var(--raised); border: 1px solid var(--strong); border-radius: var(--r); padding: var(--s4); }
-.wire-card > .btn { float: right; margin-left: var(--s3); }
-.wire-card .said-body + .said-body { border-top: 1px solid var(--line); margin-top: var(--s3); padding-top: var(--s3); }
 .wire-who { display: flex; flex-wrap: wrap; gap: 2px .6em; font-size: var(--t-ui); font-weight: var(--w-strong); }
 .wire-who .muted { font-weight: 400; }
 .flist { display: none; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 var(--s5); padding: var(--s3) var(--s5) var(--s5); list-style: none; }
-.flow-as-list .fscroll { display: none; }
+.flow-as-list .yf-map-scroll { display: none; }
 .flow-as-list .flist, html:not(.js) .flist, .flist.only { display: grid; }
 .lrow { border-top: 1px solid var(--line); padding: var(--s4) 0; font-size: var(--t-ui); min-width: 0; }
 .lrow > .ref { font-weight: var(--w-strong); font-size: var(--t-body); }
@@ -645,7 +611,6 @@ html:not(.js) .js-only { display: none; }
 .flow-mentions .lm, html:not(.js) .lm { display: block; }
 /* the mentions listed below already say what the item does */
 .flow-mentions .calls-none, html:not(.js) .calls-none { display: none; }
-html:not(.js) g.wire { cursor: default; }
 .lrow .node-files { border: 0; }
 .lrow .node-files summary { padding: 2px 0; }
 .lrow .node-files ul { padding-left: 1.4em; }
@@ -697,19 +662,6 @@ html:not(.js) g.wire { cursor: default; }
 }
 
 /* ---------- hooks in Flow ---------- */
-.fnode.hook > .ref { font-weight: 400; }
-/* something that happens, not an item of the site: round, without a type icon, and the line leaves
-   from a dot, so nothing seems to call the hook */
-.fnode.moment { overflow: visible; background: var(--panel); border-radius: 17px; }
-.fnode.moment > .ref { padding-inline: 16px; }
-.fnode.moment::after { content: ""; position: absolute; right: -5px; top: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--wire); }
-.fnode.moment.hot::after { background: var(--text); }
-.node-line { display: block; padding: 0 16px; font-size: var(--t-small); line-height: 20px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fnode.hook .node-line { padding: 0 10px 0 35px; }
-.node-line code { background: none; padding: 0; font-size: 12px; }
-/* dashed means outside the plugin; the script of a hook is a file of the plugin */
-.fnode.script.own { border-style: solid; }
-.fnode.script.own code { background: none; padding: 0; }
 .fgroup.hook-group + .fgroup { margin-top: var(--s3); }
 .lg-moment { border: 1px solid var(--strong); border-radius: 12px; padding: 0 10px; }
 .lg circle { fill: var(--soft); stroke: none; }
@@ -719,27 +671,8 @@ html:not(.js) g.wire { cursor: default; }
 .hooks .inputs dd code { overflow-wrap: anywhere; white-space: pre-wrap; }
 .hook-said .inputs { margin-top: var(--s2); }
 .hook-said .code { margin-top: var(--s2); }
-.wire-card .code { clear: both; margin-top: var(--s3); }
-.wire-card .code pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-small); }
-@container (max-width: 899px) { .node-line { font-size: 12px; } .fnode.hook .node-line { padding-left: 11px; } .node-line code { font-size: 11px; } }
-/* too narrow for the drawing as it comes: the columns move closer, and the script redraws the
-   lines; without it the list says the same */
-@container (max-width: 899px) {
-  .fdraw { min-width: 0; }
-  /* no box wider than in the smallest usual drawing: files would wrap less, the page would get
-     shorter and lose its scrollbar, and the wider room would bring the usual drawing back */
-  .fcol {
-    --box: min(var(--narrow-width), var(--widest));
-    width: var(--box);
-    left: calc(var(--narrow-left) + (var(--narrow-width) - var(--box)) / 2);
-  }
-  html:not(.js) .fdraw { display: none; }
-  /* a command keeps the lines its box was given: the dashed border already says it is outside */
-  .fnode.script > .ref { font-size: .9em; }
-  .fnode.script .i-out { display: none; }
-}
 @media (max-width: 1100px) {
-  .fscroll, .views, .wide-only { display: none; }
+  .yf-map-scroll, .views, .wide-only { display: none; }
   .flist { display: grid; }
 }
 @media (max-width: 860px) {

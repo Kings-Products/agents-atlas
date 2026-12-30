@@ -143,7 +143,9 @@ class HostPageTests(HostCase):
         self.assertIn("<style>@layer agents-atlas-host {body { background:", html)
         self.assertIn(
             '<link rel="stylesheet" href="../assets/site.css">\n'
-            '<link rel="stylesheet" href="../assets/llms.css">\n</head>',
+            '<link rel="stylesheet" href="../assets/llms.css">\n'
+            '<link rel="stylesheet" href="../assets/cardgraph.css">\n'
+            '<link rel="stylesheet" href="../assets/maps.css">\n</head>',
             html,
         )
 

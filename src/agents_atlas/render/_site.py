@@ -11,7 +11,7 @@ from jinja2 import Environment
 
 from ..model import Model
 from . import _llms
-from ._assets import resolve_style, write_assets
+from ._assets import Sheets, resolve_style, write_assets
 from ._automations import build_automation_page, build_automations_page
 from ._context import SiteContext
 from ._environment import create_environment
@@ -49,7 +49,7 @@ class _SiteWriter:
         self,
         ctx: SiteContext,
         output: Path,
-        stylesheets: list[str],
+        sheets: Sheets,
         host: HostPage | None,
         destination: Path,
     ) -> None:
@@ -58,13 +58,13 @@ class _SiteWriter:
         Args:
             ctx: The site.
             output: Folder the pages are written to.
-            stylesheets: Names of the sheets to load.
+            sheets: The sheets to load.
             host: The page to render into, or None for a site of its own.
             destination: Folder the site is published to, which URLs of the host page depend on.
         """
         self._ctx = ctx
         self._output = output
-        self._stylesheets = stylesheets
+        self._sheets = sheets
         self._host = host
         self._destination = destination
         self._place = host.menu_place() if host and not host.has_menu_marker else None
@@ -82,10 +82,12 @@ class _SiteWriter:
         title: str | None,
         description: str,
         open_plugin: str | None = None,
+        drawn: bool = False,
     ) -> None:
-        """Render one page at the path of `links`."""
+        """Render one page at the path of `links`; `drawn` when it has a drawing of lines."""
         tree = self._trees.tree(links, open_plugin)
-        shell = build_shell(self._ctx, links, self._stylesheets, title, description, tree)
+        sheets = self._sheets.drawing if drawn else self._sheets.every
+        shell = build_shell(self._ctx, links, sheets, title, description, tree)
         html = self._env.get_template(template).render(shell=shell, page=page)
         if self._host:
             html = self._into_host(links, shell, title, description, open_plugin, html)
@@ -259,6 +261,9 @@ def _render(
     (staged / ".nojekyll").write_text("", encoding="utf-8")
     llms = ctx.options.llms
     written_by_hand = [*ctx.documents.pages, *ctx.documents.attachments] if ctx.documents else []
+    # Built first: whether the site has a drawing decides which assets it ships, and a plugin has
+    # one on its page when it has one on this page.
+    flow = build_flow_page(ctx, ctx.links(FLOW_PATH))
     sheets = write_assets(
         staged,
         custom_style,
@@ -266,6 +271,7 @@ def _render(
         llms=llms,
         diagrams=any(has_diagram(guide.body) for guide in written_by_hand),
         automations=bool(ctx.model.automations),
+        drawings=flow.drawn,
         hosted=ctx.options.host.theme if host else None,
         layered=host is None or host.unlayerable() is None,
     )
@@ -276,8 +282,7 @@ def _render(
     writer.write(links, "home.html", home, None, home.lead)
     writer.copy(INDEX_PATH, _llms.home_page, build_home)
     links = ctx.links(FLOW_PATH)
-    flow = build_flow_page(ctx, links)
-    writer.write(links, "flow.html", flow, "Flow", flow.lead)
+    writer.write(links, "flow.html", flow, "Flow", flow.lead, drawn=flow.drawn)
     writer.copy(FLOW_PATH, _llms.flow_page, build_flow_page)
     links = ctx.links(ICONS_PATH)
     legend = "Legend of icons, colours and borders."
@@ -286,7 +291,9 @@ def _render(
         path = ctx.pages.plugin(plugin.name)
         links = ctx.links(path)
         page = build_plugin_page(ctx, links, plugin)
-        writer.write(links, "plugin.html", page, plugin.name, page.lead, plugin.name)
+        writer.write(
+            links, "plugin.html", page, plugin.name, page.lead, plugin.name, drawn=page.drawn
+        )
         writer.copy(path, _llms.plugin_page, build_plugin_page, plugin)
     for target, item in ctx.items.items():
         path = ctx.pages.item(target)

@@ -115,7 +115,9 @@ class WholeSiteTests(SiteCase):
             self.assertEqual(parsed.find("img"), [], page.name)
             self.assertFalse([e for e in parsed.elements if "onerror" in e.attrs], page.name)
             draws = page.name == "flow.html" or page.parent.name == "plugins"
-            self.assertEqual(len(parsed.find("script")), 4 if draws else 3, page.name)
+            # The script of the library is only on a page that has a drawing.
+            drawn = bool(parsed.find("div", cls="yf-map"))
+            self.assertEqual(len(parsed.find("script")), 3 + draws + drawn, page.name)
             self.assertFalse([h for h in parsed.hrefs() if h.startswith(("javascript:", "data:"))])
         self.assertNotIn("</script>", (site / "assets/data.js").read_text(encoding="utf-8"))
 

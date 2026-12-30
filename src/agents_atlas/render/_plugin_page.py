@@ -95,6 +95,11 @@ class PluginPage:
     note: str | None
     sections: list[Section]
 
+    @property
+    def drawn(self) -> bool:
+        """Whether the page has a drawing."""
+        return any(s.id == SectionId.MAP and s.data.drawing for s in self.sections)
+
 
 def build_plugin_page(ctx: SiteContext, links: PageLinks, plugin: Plugin) -> PluginPage:
     """Build the data of the page of a plugin or skill folder."""

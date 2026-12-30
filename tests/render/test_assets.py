@@ -9,8 +9,8 @@ from agents_atlas.render._assets import resolve_style, write_assets
 from agents_atlas.render._options import OptionsError, Style
 
 
-def _css() -> str:
-    return files("agents_atlas.render").joinpath("static", "site.css").read_text(encoding="utf-8")
+def _css(name: str = "site.css") -> str:
+    return files("agents_atlas.render").joinpath("static", name).read_text(encoding="utf-8")
 
 
 def _tokens(block: str) -> dict[str, str]:
@@ -74,7 +74,8 @@ class ContrastTests(unittest.TestCase):
                 self.assertEqual(len({tokens[name] for name in types}), len(types))
 
     def test_a_focused_line_is_drawn_apart_from_the_others(self):
-        self.assertIn(".wire:focus-visible", _css())
+        # The library outlines a focused line with this colour.
+        self.assertIn("--yf-focus: var(--accent)", _css("maps.css"))
 
     def test_the_contrast_formula_matches_the_known_extremes(self):
         self.assertAlmostEqual(contrast("#000000", "#FFFFFF"), 21.0)
@@ -99,7 +100,8 @@ class WriteAssetsTests(unittest.TestCase):
         sheets = write_assets(self.output, None)
 
         assets = self.output / "assets"
-        self.assertEqual(sheets, ["site.css"])
+        self.assertEqual((sheets.every, sheets.drawing), (["site.css"], ["site.css"]))
+        self.assertEqual(list(assets.glob("cardgraph.*")), [])
         self.assertTrue((assets / "site.js").is_file())
         self.assertTrue((assets / "flow.js").is_file())
         self.assertTrue((assets / "favicon.svg").is_file())
@@ -129,8 +131,18 @@ class WriteAssetsTests(unittest.TestCase):
 
         sheets = write_assets(self.output, custom)
 
-        self.assertEqual(sheets, ["site.css", "style.css"])
+        self.assertEqual(sheets.every, ["site.css", "style.css"])
         self.assertEqual((self.output / "assets/style.css").read_text(), custom.read_text())
+
+    def test_the_sheets_of_a_drawing_go_between_those_of_every_page_and_the_custom_one(self):
+        custom = self.output.parent / "mine.css"
+        custom.write_text("", encoding="utf-8")
+
+        sheets = write_assets(self.output, custom, drawings=True)
+
+        self.assertEqual(sheets.drawing, ["site.css", "cardgraph.css", "maps.css", "style.css"])
+        self.assertEqual(sheets.every, ["site.css", "style.css"])
+        self.assertTrue((self.output / "assets/cardgraph.js").is_file())
 
 
 class AutomationAssetsTests(unittest.TestCase):
@@ -138,7 +150,7 @@ class AutomationAssetsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             sheets = write_assets(Path(tmp) / "site", None, automations=True)
 
-        self.assertIn("guides.css", sheets)
+        self.assertIn("guides.css", sheets.every)
 
 
 class HostedAssetsTests(unittest.TestCase):
@@ -148,13 +160,14 @@ class HostedAssetsTests(unittest.TestCase):
         self.output = Path(tmp.name) / "site"
 
     def write(self, **options) -> list[str]:
-        return write_assets(self.output, None, hosted=HostTheme.AUTO, **options)
+        sheets = write_assets(self.output, None, hosted=HostTheme.AUTO, **options)
+        return list(dict.fromkeys([*sheets.every, *sheets.drawing]))
 
     def read(self, name: str) -> str:
         return (self.output / "assets" / name).read_text(encoding="utf-8")
 
     def test_no_sheet_measures_the_window(self):
-        sheets = self.write(guides=True, llms=True, diagrams=True, automations=True)
+        sheets = self.write(guides=True, llms=True, diagrams=True, automations=True, drawings=True)
 
         for name in sheets:
             self.assertNotRegex(self.read(name), r"@media \((max|min)-width", name)

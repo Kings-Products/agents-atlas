@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import re
 import unittest
 
 from agents_atlas.cli import main
@@ -47,13 +48,15 @@ PAGE = "automations/sweep.html"
 
 
 class AutomationSiteCase(SiteCase):
-    def site_with_guides(self, profile="# Profile\n\n## The queue\n\nText.\n", files=FILES):
+    def site_with_guides(
+        self, profile="# Profile\n\n## The queue\n\nText.\n", files=FILES, **options
+    ):
         folder = self.tmp / "wiki"
         self.write({"Profile.md": profile}, folder)
         self.model = self.read(files, repository="acme/tools")
         guides = load_guides(self.root, None, folder, self.model.plugins)
         check_guides(self.model, guides)
-        return self.build_model(self.model, guides=guides)
+        return self.build_model(self.model, guides=guides, **options)
 
 
 class PageTests(AutomationSiteCase):
@@ -89,6 +92,17 @@ class PageTests(AutomationSiteCase):
         self.assertIn("../skills/read.html", hrefs)
         self.assertIn("../guides/Profile.html#text-the-queue", hrefs)
         self.assertIn("sweep.html", hrefs)
+
+    def test_the_cards_keep_their_links_under_any_base_url(self):
+        for base in ("//cdn.example.com/atlas", "https://x.org/my docs"):
+            with self.subTest(base=base):
+                site = self.site_with_guides(base_url=base)
+
+                html = (site / PAGE).read_text(encoding="utf-8")
+
+                cards = "".join(re.findall(r"<article .*?</article>", html, re.DOTALL))
+                for path in ("skills/read.html", PAGE, "guides/Profile.html#text-the-queue"):
+                    self.assertIn(f'href="{base}/{path}"', cards)
 
     def test_the_drawing_has_a_column_per_depth_and_the_values_of_its_edges(self):
         page = read_page(self.site_with_guides(), PAGE)
@@ -438,8 +452,7 @@ class WithoutAutomationsTests(SiteCase):
         for name, data in self.tree(site).items():
             if not name.startswith("assets/"):
                 self.assertNotIn(b"utomation", data, name)
-                self.assertNotIn(b"cardgraph", data, name)
-        self.assertFalse(list((site / "assets").glob("cardgraph.*")))
+        self.assertFalse(list((site / "assets").glob("automations.*")))
 
     def test_a_folder_with_no_automation_changes_nothing(self):
         files = {**FILES, "flows/sweep.yml": ""}

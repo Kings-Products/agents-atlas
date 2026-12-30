@@ -62,7 +62,7 @@ To have an AI set the tool up, give it
 | [Jinja](https://github.com/pallets/jinja) | Python dependency: page templates | BSD-3-Clause |
 | [markdown-it-py](https://github.com/executablebooks/markdown-it-py) | Python dependency: Markdown | MIT |
 | [PyYAML](https://github.com/yaml/pyyaml) | Python dependency: YAML | MIT |
-| [yaml2flow](https://github.com/Kings-Products/yaml2flow) | Python dependency: the graph of cards of automations; its sheet and script are part of a site with automations | Apache-2.0 |
+| [yaml2flow](https://github.com/Kings-Products/yaml2flow) | Python dependency: the drawings of the site and the graph of cards of automations; its sheet and script are part of a site with either | Apache-2.0 |
 
 Versions, notices and licence texts are in
 [NOTICE](https://github.com/Kings-Products/agents-atlas/blob/main/NOTICE).

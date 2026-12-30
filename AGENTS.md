@@ -38,21 +38,21 @@ Inside `render/`:
 | `_context.py` | Indexes of the model shared by every page: items, callers, services, code span lookup |
 | `_links.py` | Page paths (collision free), relative links and GitHub addresses |
 | `_home.py`, `_plugin_page.py`, `_item.py`, `_guides.py`, `_legend.py`, `_shell.py` | Data of Home, plugin pages, command, skill and agent pages, guides, Icons, and what surrounds every page |
-| `_automations.py` | The index and pages of Automations, their block of Home and the guide links; the graph of cards of each page is drawn by the library `yaml2flow` |
+| `_automations.py` | The index and pages of Automations, their block of Home and the guide links; the graph of cards of each page is drawn by the library `yaml2flow`, as every drawing of the site is |
 | `_wiki.py` | Reads the guides folder and its `_Sidebar.md` |
 | `_images.py` | The images of the guides, copied into the site |
 | `_icon.py` | Reads the icon of the config and turns it into a `data:` URI |
 | `_flow.py` | The drawings of who calls whom: the Flow page, the Map of a plugin, the Flow of a command or skill |
 | `_hooks.py` | Hooks in words and rows, for the sections, the search and the drawing |
 | `_hook_flow.py` | The drawing of the hooks of a plugin, on the Flow page |
-| `_geometry.py` | The measures and the line shared by the drawings |
+| `_drawing.py` | A drawing of boxes and lines through `yaml2flow`, with the icons of the site and without the list and legend of the library |
 | `_views.py`, `_format.py` | Typed values handed to the templates and the short texts they show |
 | `_markdown.py`, `_text.py` | Safe Markdown, and the links of a repository's text |
 | `_host.py`, `_menu.py`, `_scope.py` | A site inside a page of an existing one (`--host-page`): the host page as template, the groups that go into its menu, and CSS rewritten to apply only inside the container |
 | `_evals.py`, `_sources.py` | The rules of the evals table, and the raw sections of a body |
 | `_llms.py`, `_rewrite.py` | The Markdown copy of each page, `llms.txt` and `llms-full.txt`; Markdown of a repository parsed and written again |
 | `_search.py`, `_assets.py`, `_output.py`, `_options.py`, `_environment.py` | Search index, static files, output folder safety, options, Jinja |
-| `templates/`, `static/`, `licenses/` | Pages, `site.css` (tokens first: what `--style` overrides), `site.js`, `flow.js` (drawings only), fonts, licence texts |
+| `templates/`, `static/`, `licenses/` | Pages, `site.css` (tokens first: what `--style` overrides), `maps.css` (the theme of the drawings), `site.js`, `flow.js` (drawings only), fonts, licence texts |
 
 A page is a list of `Section`s, each drawn by `templates/sections/<id>.html`: a new section is one
 entry of that list and one template. The sidebar shows the site's name (the marketplace's or plugin's) beside the
@@ -205,7 +205,8 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
 - Pages say only what the file says: no default and no invented description. A matcher that is a
   pattern is shown as written. Nothing calls a hook, so it has its own drawing and no calls.
 - A site without hooks shows nothing of them and the JSON leaves `hooks` out when empty. Only
-  `site.css`, `site.js` and `flow.js` carry the support for every site.
+  `site.css`, `site.js` and `flow.js` carry the support for every site, and `maps.css` for every
+  site with a drawing.
 - What runs is told by the command only when it is sure: else the command is shown. A file is linked
   only when it is written below the plugin's root, since a hook runs in the user's folder.
 - One file is read up to `_MAX_HOOKS` hooks and `_MAX_FILE_CHARS` characters; what is cut or left
@@ -226,18 +227,23 @@ the `commands` key of the manifest or entry): `ItemKind.COMMAND`, `SlashCommand`
 - Only those keys are followed, and names, lists, the text kept of one file and its problems have
   the limits of `_automations.py`; what is cut, unknown or does not resolve is a problem, and a
   `needs` that closes a cycle is cut.
-- A site without automations has nothing of them: `cardgraph.*` and `automations.css` are written
-  only with them, and the JSON leaves the key out.
+- A site without automations has nothing of them: `automations.css` is written only with them,
+  `cardgraph.*` only with them or with a drawing, and the JSON leaves the key out.
 - The graph of cards is `yaml2flow`: `cardgraph.css` and `cardgraph.js` are its sheet and script, and
   `static/automations.css` is its theme. Its ids take the prefix `cg`, which the anchors of the cards
-  depend on. A change to the drawing itself belongs in the library.
+  depend on. A change to the drawing itself belongs in the library. A site with a drawing of boxes
+  and lines has those two files too.
 
 ## Drawings
 
-- No layout library: `_flow.py` computes every position and path, so the same model gives the same
-  drawing and it can be read without JavaScript.
-- `static/flow.js` repeats the vertical arithmetic when files are opened or nodes are filtered out.
-  Change the two together: heights, gaps, margins and the point where a line leaves a node.
+- `yaml2flow` places and draws the boxes and lines, in Python, so the same model gives the same
+  drawing and it can be read without JavaScript. `_flow.py` and `_hook_flow.py` say which columns,
+  boxes and lines there are and in what order; `_drawing.py` hands them over. A change to the places,
+  the lines, the highlight or the card of a line belongs in the library.
+- Ids of a drawing start with `draw-`, and the ident of a line (its row in the list) must not.
+- `static/maps.css` is the theme of the drawings, written only with one. `static/flow.js` holds the
+  tools around them (mentions, search, filter, view, files, address) and tells a drawing with
+  `yf:layout` or `yf:close` when it changed what the drawing shows.
 - A plugin with a column longer than `MAX_COLUMN` or more lines than `MAX_LINES` is only listed, and
   the page says so. Above `MAX_PLUGIN_CHIPS` plugins the filter is a `<select>`.
 - Where calls are few (`FEW_CALLS`) the Flow page, or the Map of a plugin, starts with its mentions
@@ -323,11 +329,13 @@ either one breaks publishing. `README.md` is also the PyPI page, so its links ar
 - Everything committed is in English.
 - Workflow YAML never holds inline script logic: it only calls reusable workflows and actions. A step
   that needs multi-line shell is a stop-and-ask, not a `run:` block.
-- One workflow per PR (`pr.yml`: Verify, Tests and Docs, Result). Automatic runs only on ready (non-draft) PRs.
+- One workflow per PR (`pr.yml`: Verify, Tests and Docs, Result, Self-update). Automatic runs only on ready (non-draft) PRs.
   `title-recheck.yml` depends on the job name `Verify` and the step name `PR title`.
+- Self-update merges by itself, once green, only the Kings Agent's `[NONE]` PRs that change nothing outside `.github/`.
 - CI runs on PRs to `main` and `epic/**`: work that takes several PRs goes through an epic branch.
 - The version comes from git tags (hatch-vcs); never write it in a file.
-- The release type is the PR title prefix: `[MAJOR]`, `[MINOR]`, `[PATCH]` or `[NONE]`. The project stays
+- The release type is the PR title prefix: `[MAJOR]`, `[MINOR]`, `[PATCH]` or `[NONE]`, demanded only on
+  PRs into `main`: a PR into an epic releases nothing. The project stays
   on 0.x until the owner decides on 1.0.0: never open a `[MAJOR]` PR without being asked.
 - Third-party actions, if ever needed, are pinned by commit SHA with the version in a comment;
   `actions/*` and `Kings-Platform/*` use the tag.
