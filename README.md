@@ -4,7 +4,7 @@
 
 <div align="center">
 
-A command line tool that builds a static reference site of your plugins, skills, agents, commands and hooks.
+A command line tool that builds the documentation of your plugins, skills, agents, commands and hooks, ready to publish as a site.
 
 [Documentation](https://kings-products.github.io/agents-atlas/) · [Getting started](https://kings-products.github.io/agents-atlas/getting-started/) · [Features](https://kings-products.github.io/agents-atlas/features/) · [PyPI](https://pypi.org/project/agents-atlas/)
 
@@ -77,7 +77,7 @@ pip install agents-atlas
 ## Quick start
 
 ```bash
-# Build the reference site of a repository, then open site/index.html
+# Build the documentation of a repository, then open site/index.html
 agents-atlas build path/to/repo -o site
 
 # The same pages inside a page of your own site
