@@ -1,6 +1,12 @@
-# Agents Atlas
+<h1 align="center">
+    <img width="380" src="https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/logo.svg" alt="Agents Atlas"/>
+</h1>
 
-<p align="center"><img width="380" src="https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/logo.svg" alt="Agents Atlas"/></p>
+<div align="center">
+
+A command line tool that builds a static reference site of your plugins, skills, agents, commands and hooks.
+
+[Documentation](https://kings-products.github.io/agents-atlas/) · [Getting started](https://kings-products.github.io/agents-atlas/getting-started/) · [Features](https://kings-products.github.io/agents-atlas/features/) · [PyPI](https://pypi.org/project/agents-atlas/)
 
 [![Version](https://img.shields.io/pypi/v/agents-atlas?label=version&color=orange)](https://pypi.org/project/agents-atlas/)
 [![CI](https://img.shields.io/github/actions/workflow/status/Kings-Products/agents-atlas/main.yml?branch=main&event=push&label=CI)](https://github.com/Kings-Products/agents-atlas/actions/workflows/main.yml?query=branch%3Amain)
@@ -8,13 +14,25 @@
 [![Documentation](https://img.shields.io/badge/GitHub_Pages-documentation-8250df?logo=githubpages&logoColor=white)](https://kings-products.github.io/agents-atlas/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-brightgreen)](https://github.com/Kings-Products/agents-atlas/blob/main/LICENSE)
 
-Documentation for your agent extensions: plugins, skills, agents and hooks.
+</div>
 
-A Python command line tool that reads a plugin marketplace, a plugin or folders of skills, agents and commands,
-and generates a static reference site. It also draws who calls whom and the automations you describe, and it can put
-its pages inside a documentation site you already have. For now, it reads only Claude Code extensions.
+<p align="center">
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/assets/demo-dark.png"/>
+        <img width="97%" src="https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/assets/demo-light.png" alt="Flow page of a generated site, showing which skills call which agents and scripts"/>
+    </picture>
+</p>
 
-<p align="center"><img width="97%" src="https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/assets/demo.png" alt="Flow page of a generated site, showing which skills call which agents and scripts"/></p>
+## Highlights
+
+For now, it reads only Claude Code extensions.
+
+- **[What is read](https://kings-products.github.io/agents-atlas/features/):** a plugin marketplace, one plugin, or folders of skills, agents and commands
+- **[Flow](https://kings-products.github.io/agents-atlas/features/pages/#flow):** a drawing of who calls whom, and where each call was written
+- **[Automations](https://kings-products.github.io/agents-atlas/features/automations/):** what you describe in YAML, drawn step by step
+- **[Guides](https://kings-products.github.io/agents-atlas/features/guides/):** your Markdown pages, such as a wiki, as part of the site
+- **[Existing site](https://kings-products.github.io/agents-atlas/features/existing-site/):** the pages can go inside a documentation site you already have
+- **[Text for AI](https://kings-products.github.io/agents-atlas/reference/output/#text-for-ai):** `llms.txt` and a Markdown copy of the pages
 
 ## Requirements
 
@@ -54,6 +72,9 @@ To have an AI set the tool up, give it
 
 ## Third-party software
 
+<details>
+<summary>Libraries, fonts, icons and logos it uses, with their licences</summary>
+
 | Name | What for | Licence |
 |---|---|---|
 | [Mermaid](https://github.com/mermaid-js/mermaid) | Draws the `mermaid` blocks of guides; part of a site only when it has one | MIT; its file also holds libraries under MIT, ISC, BSD-3-Clause, Apache-2.0 and EPL-2.0 |
@@ -64,6 +85,8 @@ To have an AI set the tool up, give it
 | [markdown-it-py](https://github.com/executablebooks/markdown-it-py) | Python dependency: Markdown | MIT |
 | [PyYAML](https://github.com/yaml/pyyaml) | Python dependency: YAML | MIT |
 | [yaml2flow](https://github.com/Kings-Products/yaml2flow) | Python dependency: the drawings of the site and the graph of cards of automations; its sheet and script are part of a site with either | Apache-2.0 |
+
+</details>
 
 Versions, notices and licence texts are in
 [NOTICE](https://github.com/Kings-Products/agents-atlas/blob/main/NOTICE).
