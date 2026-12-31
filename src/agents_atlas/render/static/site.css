@@ -560,7 +560,7 @@ h1, .facts dd { overflow-wrap: anywhere; min-width: 0; }
 .flow-step { font-weight: var(--w-strong); }
 .flow-say p { color: var(--soft); }
 /* By the width of the drawing, not of the window: the menu and "On this page" take their part of it. */
-@container (max-width: 700px) {
+@container (max-width: 760px) {
   .flow { grid-template-columns: minmax(0, 1fr); padding: var(--s4); }
   .flow-list { margin-left: 22px; padding-top: var(--s2); }
   .flow-list::before { display: none; }
