@@ -18,8 +18,8 @@ A command line tool that builds a static reference site of your plugins, skills,
 
 <p align="center">
     <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/assets/demo-dark.png"/>
-        <img width="97%" src="https://raw.githubusercontent.com/Kings-Products/agents-atlas/main/docs/assets/demo-light.png" alt="Flow page of a generated site, showing which skills call which agents and scripts"/>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/wiki/Kings-Products/agents-atlas/images/demo-dark.webp"/>
+        <img width="97%" src="https://raw.githubusercontent.com/wiki/Kings-Products/agents-atlas/images/demo-light.webp" alt="Tour of a generated site: search, a skill page, the Flow, an automation, a guide, the pages inside another site and the text for AI"/>
     </picture>
 </p>
 
