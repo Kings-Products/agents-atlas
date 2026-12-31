@@ -30,7 +30,10 @@ class ItemPageTests(SiteCase):
 
         self.assertIn('<div class="flow-box"><div class="flow">', page)
         self.assertIn(".flow-box { container-type: inline-size; }", sheet)
-        self.assertRegex(sheet, r"@container \(max-width: \d+px\) \{\s*\.flow \{ grid-template-columns: minmax\(0, 1fr\)")
+        self.assertRegex(
+            sheet,
+            r"@container \(max-width: \d+px\) \{\s*\.flow \{ grid-template-columns: minmax\(0, 1fr\)",
+        )
 
     def test_a_skill_page_has_its_sections_in_reading_order(self):
         self.assertEqual(
