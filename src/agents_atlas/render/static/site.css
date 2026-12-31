@@ -537,6 +537,7 @@ h1, .facts dd { overflow-wrap: anywhere; min-width: 0; }
 }
 
 /* ---------- drawing of one skill ---------- */
+.flow-box { container-type: inline-size; }
 .flow { display: grid; grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); align-items: center; padding: var(--s5); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
 .node { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 12px; background: var(--bg); border: 1px solid var(--strong); border-radius: var(--r); font-size: var(--t-ui); line-height: 1.4; position: relative; max-width: 100%; }
 .node .ref { font-weight: var(--w-strong); }
@@ -558,6 +559,18 @@ h1, .facts dd { overflow-wrap: anywhere; min-width: 0; }
 .flow-say { font-size: var(--t-small); line-height: 1.45; }
 .flow-step { font-weight: var(--w-strong); }
 .flow-say p { color: var(--soft); }
+/* By the width of the drawing, not of the window: the menu and "On this page" take their part of it. */
+@container (max-width: 760px) {
+  .flow { grid-template-columns: minmax(0, 1fr); padding: var(--s4); }
+  .flow-list { margin-left: 22px; padding-top: var(--s2); }
+  .flow-list::before { display: none; }
+  .flow-list li { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+  .flow-list li::before { left: -12px; width: 12px; top: 30px; }
+  .flow-list li::after, .flow-list li:only-child::after { display: block; left: -12px; top: 0; }
+  .flow-list li:first-child::after { top: -8px; }
+  .flow-list li:last-child::after { bottom: auto; height: 30px; }
+  .flow-list li:only-child::after { top: -8px; height: 38px; }
+}
 
 /* ---------- Flow page and Map ---------- */
 html:not(.js) .js-only { display: none; }
@@ -676,15 +689,6 @@ html:not(.js) .js-only { display: none; }
   .flist { display: grid; }
 }
 @media (max-width: 860px) {
-  .flow { grid-template-columns: minmax(0, 1fr); padding: var(--s4); }
-  .flow-list { margin-left: 22px; padding-top: var(--s2); }
-  .flow-list::before { display: none; }
-  .flow-list li { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
-  .flow-list li::before { left: -12px; width: 12px; top: 30px; }
-  .flow-list li::after, .flow-list li:only-child::after { display: block; left: -12px; top: 0; }
-  .flow-list li:first-child::after { top: -8px; }
-  .flow-list li:last-child::after { bottom: auto; height: 30px; }
-  .flow-list li:only-child::after { top: -8px; height: 38px; }
   .fhead, .flist { padding-inline: var(--s4); }
   .fhead .seal { margin-left: 0; }
 }
